@@ -186,6 +186,19 @@ export class Rpc {
   }
 
   /**
+   * Waits until this RPC node sees `address`. Friendbot answers once the
+   * account exists on the network, which can be before the RPC node has
+   * ingested that ledger.
+   */
+  async waitForAccount(address: string, timeoutMs = 30_000): Promise<void> {
+    const end = Date.now() + timeoutMs;
+    while ((await this.xlmBalance(address)) === null) {
+      if (Date.now() > end) throw new Error(`account ${address} is not visible on Stellar RPC after ${timeoutMs / 1000} s`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+
+  /**
    * Builds a transaction with resources and footprint given by the caller
    * (no simulation), so a call that simulation would reject can still be
    * submitted and fail on chain.

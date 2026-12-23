@@ -54,7 +54,7 @@ export async function createGuestWallets(rpc: Rpc, n: number, onProgress: (s: st
   const employer = Keypair.random();
   const workers = Array.from({ length: n }, () => Keypair.random());
   onProgress("Funding temporary testnet accounts (friendbot)…");
-  await Promise.all([employer, ...workers].map((k) => fundWithFriendbot(k.publicKey())));
+  await Promise.all([employer, ...workers].map((k) => fundWithFriendbot(rpc, k.publicKey())));
   const w: Wallets = {
     mode: "guest",
     createdAt: new Date().toISOString(),

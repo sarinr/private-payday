@@ -48,10 +48,10 @@ export async function friendbot(ctx: Ctx, kp: Keypair): Promise<void> {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const r = await fetch(`${ctx.friendbot}?addr=${kp.publicKey()}`);
-      if (r.ok) return;
+      if (r.ok) return await ctx.rpc.waitForAccount(kp.publicKey());
       last = `HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`;
       // An account that already exists was funded by an earlier attempt.
-      if (/already funded|createAccountAlreadyExist|op_already_exists/i.test(last)) return;
+      if (/already funded|createAccountAlreadyExist|op_already_exists/i.test(last)) return await ctx.rpc.waitForAccount(kp.publicKey());
       if (!(r.status === 429 || r.status >= 500)) break;
     } catch (e) {
       last = (e as Error).message;

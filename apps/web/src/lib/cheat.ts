@@ -14,12 +14,13 @@ export interface CheatResult {
   scale: number;
 }
 
-export async function fundWithFriendbot(address: string): Promise<void> {
+/** Funds a new account from friendbot and waits until the RPC node sees it. */
+export async function fundWithFriendbot(rpc: Rpc, address: string): Promise<void> {
   let last = "";
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const r = await fetch(`${FRIENDBOT_URL}?addr=${address}`);
-      if (r.ok) return;
+      if (r.ok) return await rpc.waitForAccount(address);
       last = `HTTP ${r.status}`;
       if (r.status !== 429 && r.status < 500) break;
     } catch (e) {
@@ -39,7 +40,7 @@ export async function probeFee(rpc: Rpc, payer: string): Promise<bigint> {
 export async function tryToCheat(rpc: Rpc, onStep: (s: CheatStep) => void): Promise<CheatResult> {
   onStep("account");
   const visitor = Keypair.random(); // lives in this function only
-  await fundWithFriendbot(visitor.publicKey());
+  await fundWithFriendbot(rpc, visitor.publicKey());
 
   // Fees at click time: scale the saved resource fee by today's price of the probe.
   onStep("pricing");
