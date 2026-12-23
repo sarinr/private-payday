@@ -2,6 +2,10 @@
 
 Confidential payroll on Stellar: salary amounts are not published, and anyone can check that every worker with an accepted agreement was paid exactly what they agreed. The contract cannot force an employer to open, fund or finish a run: verification reports an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `FAILED`.
 
+**Live demo (Stellar testnet): https://private-payday.pages.dev** — verify the official run in your browser, try to cheat, or run a payroll with temporary test wallets.
+
+![The verify page checking the official demo run: VERIFIED, seven checks passed](docs/verify-page.png)
+
 It is for employers who pay a team in stablecoins and do not want to publish salaries, for workers who want proof of their agreed pay before payday, and for anyone who needs to check that a payroll was met without seeing any salary.
 
 ## Quick start
@@ -170,7 +174,7 @@ The test suite runs this file and fails if this README's copy differs from it.
 
 ## Web app
 
-`apps/web` is a static app that talks to Stellar testnet directly. Run it locally:
+`apps/web` is a static app that talks to Stellar testnet directly. It is live at https://private-payday.pages.dev (Cloudflare Pages; `pnpm --filter @payday/web deploy:pages` after `wrangler login`). Run it locally:
 
 ```sh
 pnpm --filter @payday/web dev
@@ -183,7 +187,7 @@ Then open `http://localhost:5173`. Screens, each with a passing browser test aga
 - **Guest mode** (`/guest`): temporary test wallets for an employer and three workers. Employer: create a company, download the vault key backup, offer salaries, open, fund, pay everyone (it continues after a reload). Worker: open the sealed terms, see the salary, accept or decline, see payments. Auditor: amounts per run, total check, CSV export. Wallet backup download and load.
 - **Prover check** (`/prover-check`): one registration proof and one payment proof in the browser.
 
-Tested with Playwright in Chromium, Firefox and WebKit, and in Chromium and WebKit at phone sizes (Pixel 7, iPhone 15 emulation). Proving runs in a Web Worker.
+Tested with Playwright in Chromium, Firefox and WebKit, and in Chromium and WebKit at phone sizes (Pixel 7, iPhone 15 emulation), against the production build and against the live site. Proving runs in a Web Worker.
 
 ## Repository layout
 
@@ -224,7 +228,6 @@ Testnet scripts: `pnpm run deploy:testnet`, `pnpm run redeploy:testnet` (deploy,
 - Losing the vault key locks the funds in the vault.
 - The demo uses a test dollar (PTD), not USDC, and a 300-second reclaim delay.
 - Companies created at the same moment conflict on the factory's shared auditor counter. `create_company` retries a conflict, up to 3 attempts; five companies created at once on testnet were all created. With many more at once, a creation can still fail after its third attempt: nothing is created, and the employer has to try again. Each failed attempt costs about 0.01 XLM.
-- There is no hosted version of the web app yet.
 
 ## Security, licence and credits
 

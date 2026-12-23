@@ -79,7 +79,17 @@ Browser tests run with Playwright against the production build, served with the 
 | Two visitors can try to cheat at once | `e2e/cheat.spec.ts` | pass | | | |
 | A full guest payroll reaches `VERIFIED`, continues after a reload mid-payroll, and no known test salary or key appears in the console, any URL or the public pages | `e2e/guest.spec.ts` (`GUEST_BROWSERS=firefox,safari` adds engines) | pass | pass | pass | |
 | A worker declines; a wallet backup is downloaded, forgotten and loaded | `e2e/guest-extras.spec.ts` | pass | | | |
+| A direct `/verify` link works, and again after a reload, cross-origin isolated | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
+| No page reports a Content-Security-Policy violation | every spec (`e2e/fixtures.ts`) | pass | pass | pass | pass |
 | Proving works with threads when isolated and with one thread when not, and the prover setup file loads under `require-corp` | `e2e/prover.spec.ts` (`EXPECT_ISOLATED=false` with `NO_ISOLATION=1` for one thread) | pass | pass | pass | |
+
+### Live site
+
+The same tests pass against https://private-payday.pages.dev (deployed from commit `2f07fec`, 23 Dec 2026): `BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari pnpm --filter @payday/web exec playwright test`, 34 passed. Guest payroll ran in Chromium, Firefox and WebKit at the same time, and two visitors tried to cheat at the same time. Every page, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers`; served HTML, scripts and wasm are byte-identical to the build. For three guest runs and one guest company with no run, `pnpm verify <vault> 202612` and the live verify page gave the same result and the same seven check results.
+
+Proving time on the live site, same machine, registration proof (including downloading the prover and its setup file) then payment proof, isolated with 8 threads: Chromium 4.31 s, 1.64 s; Firefox 3.31 s, 1.87 s; WebKit 2.86 s, 1.16 s.
+
+### Local build
 
 Proving time in the browser, measured on 23 December 2026 on the development machine (macOS), registration proof (including loading the prover) then payment proof:
 
