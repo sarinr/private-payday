@@ -1,0 +1,186 @@
+# Architecture
+
+Private Payday is confidential payroll on Stellar testnet. Salary amounts are not published, and anyone can check from the blockchain that every worker with an accepted agreement was paid exactly the salary both sides signed. The on-chain proofs are not zero-knowledge; the limits of this privacy are in [PRIVACY.md](PRIVACY.md).
+
+## Components
+
+| Component | What it does |
+|---|---|
+| `PayrollVault` (`contracts/vault`) | One per company. Holds agreements, runs and the escrow, runs the match check, and pays. It is itself a confidential token account |
+| `PaydayFactory` (`contracts/factory`) | Creates companies: registers the company's auditor key, deploys a vault and opens the vault's confidential account, in one transaction. No admin |
+| `ConfidentialUSDC` (`contracts/confidential-usdc`) | OpenZeppelin's `ConfidentialToken` (v0.8.0) with `NoHooks` over a SEP-41 asset. No admin functions |
+| Verifier and auditor registry | OpenZeppelin's example contracts, unmodified (`contracts/testdata`) |
+| `DemoFaucet` (`contracts/demo-faucet`) | "Payday Test Dollar" (PTD), a SEP-41 test token with a mint capped per call (100,000) and per address (1,000,000) |
+| `@payday/core` (`packages/core`) | Commitments, sealed terms, match check, payments, contract clients, verification, auditor decryption. No Node-only imports in its main entry |
+| `@payday/cli` (`packages/cli`) | `payday verify` and `payday demo` |
+| Web app (`apps/web`) | Static app: verify page, "Try to cheat", guest mode with employer, worker and auditor screens |
+| Scripts (`scripts/`) | Deploy, redeploy, smoke test, roster measurement, keepalive, wasm checks |
+
+The CLI and the web app talk to Stellar RPC directly. There is no server. Saved copies of demo runs and the "Try to cheat" data are committed in `deployments/`.
+
+## Trust
+
+| Party | Trusted for | Not trusted for |
+|---|---|---|
+| Employer | Opening and funding runs, producing payment proofs | Declaring who was paid, how much, or that a run is complete |
+| Worker | Keeping their own key | Anything about other workers |
+| Auditor | Keeping the auditor key secret | Moving money (the key cannot) |
+| OpenZeppelin contracts and circuits | Token soundness and amount hiding | |
+
+The employer cannot pay more or less than agreed, leave a roster member unpaid and still settle, withdraw the escrow, skip a period, or change a signed salary alone. The contract cannot force an employer to open, fund or finish a run. Verification shows an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `FAILED`.
+
+## Cryptography
+
+Points are on the Grumpkin curve with OpenZeppelin's Pedersen generators `G` and `H`. Two moduli are kept apart: point coordinates live in the BN254 scalar field `r_mod`; blinding values are reduced modulo the Grumpkin group order `q`.
+
+**Agreement.** `r_a` is uniform in `[1, r_mod)` from a CSPRNG, fresh per agreement. `C_agreed = v·G + r_a·H`, where `v` is the salary in 7-decimal units, a multiple of 10 and below 2^127.
+
+**Sealed terms.** The employer seals `(v, r_a)` to the worker's viewing key `PVK_w = vk·H`:
+
+```
+e        = random nonzero scalar          R_o = e·H
+s        = Poseidon2(13, x(e·PVK_w), y(e·PVK_w))      (OpenZeppelin's ECDH)
+sealed_v = v   + Poseidon2(0x50500001, s, nonce)   mod r_mod
+sealed_r = r_a + Poseidon2(0x50500002, s, nonce)   mod r_mod
+```
+
+The worker computes `s` from `vk·R_o`, opens `(v, r_a)`, and accepts only if `v·G + r_a·H` equals the commitment on chain. The vault stores the sealed terms.
+
+**Match check.** A confidential transfer contains `C_transfer = v'·G + r_t·H`. The employer publishes `delta = (r_t − r_a) mod q`; the vault accepts only `delta < q` and `C_transfer == C_agreed + delta·H`. Equality with `v' ≠ v` would give a relation between `G` and `H` (discrete logarithm on Grumpkin). `r_a` is uniform and secret, so `delta` hides the salary. Anyone who learns `r_t` for a payment can compute `r_a`; only the payer, the worker and the worker's auditor can derive `r_t`.
+
+**Funding.** When a run opens, the vault adds the roster's commitments: `c_sum = Σ C_agreed`. To fund, the employer reveals `total = Σ v` and `r_sum = Σ r_a mod q`; the vault checks `c_sum == total·G + r_sum·H` and pulls exactly `total`. Both values are stored in the run.
+
+**Keys.** The vault's spending key is 32 random bytes made by the employer's client; a contract address cannot sign, so the key must be backed up, and losing it locks the escrow. Each company has an auditor key whose public point is registered when the company is created. Workers registered by the demo and the web app use the default auditor (id 0), whose operator can read every payment those workers receive.
+
+**Proofs.** Transfers and registrations are proved with bb.js 0.87.0, keccak transcript, non-zk flavour, the only kind the on-chain verifier accepts. Every payment uses a fresh random `sigma`.
+
+## Contracts
+
+`soroban-sdk` 28.0.0, OpenZeppelin `stellar-confidential` 0.8.0, target `wasm32v1-none`.
+
+### PaydayFactory
+
+```rust
+fn __constructor(e, token, usdc, auditors, vault_wasm: BytesN<32>, reclaim_delay_secs: u64);
+fn vault_address(e, employer, salt: BytesN<32>) -> Address;
+fn create_company(e, employer, salt, name, auditor_point: BytesN<64>, register_data: Bytes) -> Address; // employer auth
+fn is_company(e, vault) -> bool;
+fn next_auditor_id(e) -> u32;
+fn config(e) -> FactoryConfig;
+```
+
+The deploy salt is `sha256(xdr(employer) || salt)`, so nobody can take another employer's vault address. The vault's registration proof is bound to the vault address, so clients call `vault_address` first. Auditor ids start at 1. The factory holds the auditor registry's `manager` role and has no key rotation. Every `create_company` reads and writes the shared auditor counter, and the auditor registry entry for the new id is the only footprint key that depends on it. Two calls built against the same ledger state therefore conflict, and the later one fails on chain with a storage error for a key outside its footprint. `FactoryClient.createCompany` in `@payday/core`, used by the CLI and the web app, retries only that failure, once it is final: after 1 to 3 seconds it simulates again and rebuilds the transaction with the registry entries for the next 8 ids in its footprint, with the same salt and therefore the same vault address, up to 3 attempts in total.
+
+### PayrollVault
+
+```rust
+fn open_account(e, register_data: Bytes);                                   // once, in the deploy transaction
+fn offer_agreement(e, worker, c_agreed, sealed: SealedTerms, start_period: u32) -> u32;   // employer
+fn withdraw_offer(e, agreement_id);                                         // employer
+fn accept_agreement(e, agreement_id, c_agreed);                             // worker
+fn decline_agreement(e, agreement_id);                                      // worker
+fn end_agreement(e, caller, agreement_id, last_period);                     // either party
+fn open_run(e, period, pay_by: u64);                                        // employer
+fn cancel_run(e, period);                                                   // employer
+fn fund_run(e, period, total: i128, r_sum: BytesN<32>);                     // employer
+fn settle(e, period, agreement_id, transfer_data: Bytes, delta: BytesN<32>); // anyone
+fn release_item(e, period, agreement_id);                                   // worker
+fn reclaim_item(e, period, agreement_id, transfer_data, delta);             // employer
+fn get_company / get_agreement / get_sealed_terms / live_agreements / get_run / get_items / next_period
+```
+
+Rules:
+
+- **Offers.** The worker must be registered on the token and must not be the employer or the vault. Offers plus active agreements are at most `MAX_ACTIVE = 25`. `start_period` is a valid `YYYYMM` after the last opened period.
+- **Accept.** The repeated `c_agreed` must equal the stored commitment, and the start period must still be unopened.
+- **End.** A worker may choose any last period from the last opened one; an employer only from the next unopened one (and not before the start), so a worker cannot be dropped just before a run opens. A date can only move earlier. A worker's end before the start period ends the agreement at once.
+- **Open run.** The first run uses the earliest start period among active agreements (any period if there are none); every later run is the next calendar month. The same first-run rule applies after the first run is cancelled. The contract builds the roster from all active agreements covering the period. An empty roster closes the run as `Settled` with total 0. Reopening a cancelled period increments `reopened`.
+- **Cancel run.** Only the latest run, only while `Open` and `now <= pay_by`. Its items and roster are deleted; `roster_len` stays as history; the previous last opened period is restored.
+- **Fund run.** `total > 0`, `r_sum < q`, and the funding check. Then the vault pulls `total`, deposits it into its own confidential account and merges.
+- **Settle.** Run `Funded`, item `Pending`, `delta < q`, a valid `C_transfer`, and the match check. The vault updates state before calling `confidential_transfer(vault, worker, transfer_data)`; the worker comes from storage. Late payment is allowed. The run becomes `Settled` when every item is settled, or `ClosedIncomplete` when none is pending and at least one was reclaimed.
+- **Reclaim.** Allowed after `release_item`, or once `pay_by + reclaim_delay_secs` has passed. Same match check; pays the employer's own confidential account.
+- No other function moves funds. The vault is not upgradeable.
+- **Storage.** On write, entries with fewer than 29 days left are extended to 30 days. Expired entries are archived and can be restored. Exported vault items use plain comments, not doc comments, which keeps the wasm small (on-chain code pays rent by size).
+
+Errors:
+
+| Code | Name | Code | Name |
+|---|---|---|---|
+| 1 | `NotEmployer` | 12 | `InvalidPeriod` |
+| 2 | `NotWorker` | 13 | `PeriodOutOfOrder` |
+| 3 | `AlreadyOpen` | 14 | `PayByInPast` |
+| 4 | `AgreementNotFound` | 15 | `RunNotFound` |
+| 5 | `InvalidAgreementStatus` | 16 | `InvalidRunStatus` |
+| 6 | `CommitmentMismatch` | 17 | `FundingMismatch` |
+| 7 | `InvalidCommitment` | 18 | `ItemNotFound` |
+| 8 | `WorkerNotRegistered` | 19 | `ItemNotPending` |
+| 9 | `TooManyAgreements` | 20 | `PaymentDoesNotMatchAgreement` |
+| 10 | `EndTooEarly` | 21 | `ReclaimNotAllowed` |
+| 11 | `InvalidScalar` | 22 | `MalformedTransferData` |
+
+Events: `agreement_offered`, `agreement_status`, `run_opened`, `run_funded`, `item_settled`, `item_released`, `item_reclaimed`, `run_closed`. None carries a salary, a blinding value or a key.
+
+### Invariants
+
+Each has a test named after it in `contracts/vault/src/test/invariants.rs`, and the property test checks INV-1 to INV-9 over random action sequences.
+
+| ID | Invariant |
+|---|---|
+| INV-1 | An item is `Settled` only if its transfer succeeded in the same transaction |
+| INV-2 | A settled payment equals the agreed amount exactly |
+| INV-3 | A run is `Settled` if and only if every roster item is `Settled` |
+| INV-4 | A roster contains every agreement that is active for that period, and no others |
+| INV-5 | A funded run received exactly the sum of its agreed amounts |
+| INV-6 | An item is settled or reclaimed at most once, never both |
+| INV-7 | Vault funds move only through `settle` and `reclaim_item` |
+| INV-8 | An accepted commitment never changes |
+| INV-9 | Runs cover consecutive months with no gaps |
+| INV-10 | No salary, blinding value or key appears in contract events |
+
+### Cost
+
+Measured on Stellar testnet on 23 December 2026: a `settle` with a real proof used 109,383,270 CPU instructions (27% of the 400M limit) and 8,069,748 bytes of memory; its transaction was 16.7 KB. With 25 agreements, local metering of the compiled vault (`cargo test -p payday-factory cost_max_roster`) gives 18.8M CPU for `open_run` and 51.3M for `fund_run`; the test fails if any operation passes 70% of a testnet per-transaction limit.
+
+## Verification
+
+`verifyRun` in `@payday/core` reads from Stellar RPC and runs seven checks:
+
+| # | Check |
+|---|---|
+| 1 | The vault's code hash equals the published hash, and `factory.is_company(vault)` is true |
+| 2 | The token code, its verifier, auditor registry and underlying asset, the verifier code and the sha256 of its six verification keys match the deployment; the verifier has no admin and no `manager` |
+| 3 | Every roster agreement is `Active` or `Ended` with `accepted_at > 0`, for the same worker and commitment as the item |
+| 4 | The roster's commitments add up to `c_sum`, the item count equals `roster_len`, and `c_sum == total·G + r_sum·H` |
+| 5 | For every settled or reclaimed item, `C_transfer == C_agreed + delta·H` |
+| 6 | For every settled item, the token emitted a transfer from the vault to that worker in the settling transaction |
+| 7 | The settled count equals the roster length and the run is `Settled` |
+
+Check 6 reads events from RPC, which keeps them for about 7 days. Without them it uses a saved copy of the run's events (`deployments/runs/`, labelled "from saved copy"); with neither it is "not checked" and the result is `VERIFIED (6 of 7 checks)`, never a plain `VERIFIED`. Results: `FAILED` if any check fails; `INCOMPLETE` if the run is not funded or not fully paid; otherwise `VERIFIED`.
+
+`payday verify` with no arguments checks the official demo run named in `deployments/testnet-demo.json`. It prints the reclaim delay (300 s is labelled a demo setting), the reopened count when above 0, totals with the token's unit, and no amount except the public total. Exit codes: 0, 2, 1.
+
+## The demo
+
+`pnpm demo` checks that the committed wasm equals the code on testnet, checks that RPC is healthy and ledgers close, prices a small state write, and scales the measured costs of a run (0.72–0.75 XLM on 23 December 2026). It tops up the employer from extra friendbot accounts when its margin is short and stops with a plain message if a transaction would pass the fee cap or the run would cost more than it can fund. It then creates a company and five workers, offers sealed salaries that each worker checks before accepting, opens and funds a run, pays everyone, submits one underpayment that fails on chain with error 20, saves the run's events and verifies the run. RPC calls and friendbot retry temporary errors.
+
+## Web app
+
+React and Vite, static files in `apps/web/dist`, served with the headers in `apps/web/public/_headers`: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, so proving can use threads, and a Content Security Policy that allows only Stellar RPC, friendbot, `crs.aztec.network` and `data:` for connections (bb.js loads its inlined wasm from a `data:` URL). Without cross-origin isolation it proves with one thread and says so.
+
+| Screen | What it does |
+|---|---|
+| `/verify/:vault/:period` | Runs `verifyRun` in the browser. Shows the result, the seven checks, the reclaim delay, the reopened count, the total with its unit, and one row per worker without amounts. The home page opens the official run |
+| Try to cheat | Creates a friendbot account, prices the transaction at click time (the saved resource fee scaled by the current price of a small state write), submits the saved underpayment and shows error 20 with the transaction link. Each visitor uses their own account |
+| `/guest` | Temporary wallets for an employer and three workers in `sessionStorage`, marked testnet only |
+| Employer | Create company; the vault key backup must be downloaded before funding; offer, open, fund; "Pay everyone", one worker after another, continuing from the first unpaid worker after a reload |
+| Worker | Opens the sealed terms, shows the salary, refuses to accept terms that do not match, accepts or declines, shows payments checked against the balance on chain |
+| Auditor | Decrypts the vault's payments with the company auditor key, checks the sum against the run total, exports CSV |
+| `/prover-check` | One registration proof and one payment proof from random data |
+
+Proofs run in a Web Worker; bb.js is served intact from `/bb`. Secrets never go into a URL or a log. Wallet state can be downloaded and loaded as a backup file, because RPC drops old events.
+
+## Deployment
+
+`scripts/deploy.ts` deploys from the committed wasm, in this order: test dollar, verifier, the six verification keys from OpenZeppelin v0.8.0 (sha256-checked), the deployer's verifier `manager` role revoked and admin renounced, auditor registry, default worker auditor (id 0), token, vault code, factory, auditor `manager` granted to the factory, the deployer's auditor `manager` role revoked and admin renounced. It reads the roles back and writes `deployments/<profile>.json`. The default auditor's secret is written to `.secrets/` (git-ignored) and never printed.
+
+`pnpm run redeploy:testnet` redeploys after a testnet reset and runs the official demo and the "Try to cheat" preparation. The "Try to cheat" run has one paid worker and one pending item, so it stays `Funded`; its saved underpayment's footprint comes from the paid item's settle with two keys swapped, so no exact payment for the pending item is ever built, and the vault key is discarded.

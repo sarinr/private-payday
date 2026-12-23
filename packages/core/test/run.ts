@@ -1,0 +1,7 @@
+import { results } from "./harness.ts";
+for (const f of ["./fixtures.test.ts", "./terms.test.ts", "./curve.test.ts", "./verify.test.ts", "./wallet.test.ts", "./example.test.ts", "./create-company.test.ts"]) {
+  console.log(f.replace("./", "").replace(".test.ts", ""));
+  await import(f);
+}
+console.log(`\n${results.pass} passed, ${results.fail} failed`);
+process.exit(results.fail ? 1 : 0);

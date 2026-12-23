@@ -1,0 +1,41 @@
+# Contracts on every push and pull request. No caches: every run starts cold.
+name: contracts
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Contracts (tests, clippy, wasm hashes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Stellar CLI 30.0.1 (release binary, sha256 checked)
+        run: |
+          curl -sSfL -o stellar.tgz https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz
+          echo "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f  stellar.tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf stellar.tgz -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build contracts
+        run: stellar contract build
+
+      - name: Rebuilt wasm equals the committed and deployed wasm
+        run: sh scripts/check-wasm.sh --rebuilt
+
+      - name: Contract tests
+        run: cargo test
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings

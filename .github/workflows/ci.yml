@@ -1,0 +1,31 @@
+# Core library and CLI on every push and pull request. No caches.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: Core and CLI tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+      - run: pnpm install --frozen-lockfile
+      - name: Committed wasm matches SHA256SUMS and the deployment
+        run: sh scripts/check-wasm.sh
+      - name: Typecheck
+        run: |
+          pnpm exec tsc -p tsconfig.json
+          pnpm --filter @payday/core typecheck
+          pnpm --filter @payday/cli typecheck
+      - name: Tests
+        run: pnpm -r test

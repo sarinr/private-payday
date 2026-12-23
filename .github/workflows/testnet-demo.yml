@@ -1,0 +1,65 @@
+# The full demo on Stellar testnet, cold: by hand and once a day, not on push.
+name: testnet-demo
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testnet-demo
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    name: pnpm install && pnpm demo (testnet)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+
+      - name: Cold install and demo, timed
+        run: |
+          /usr/bin/time -v -o time.txt sh -c 'pnpm install --frozen-lockfile && pnpm demo' 2>&1 | tee demo.log
+          {
+            echo "## Testnet demo"
+            echo
+            echo '```'
+            grep -E "Fee check|XLM spent|rejected:|Result:|Done in" demo.log || true
+            echo '```'
+            echo
+            echo "| Measure | Value |"
+            echo "|---|---|"
+            echo "| Wall time (install + demo) | $(grep 'Elapsed (wall clock)' time.txt | awk '{print $NF}') |"
+            echo "| Peak memory (max RSS) | $(( $(grep 'Maximum resident set size' time.txt | awk '{print $NF}') / 1024 )) MB |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "Result: VERIFIED" demo.log
+
+      - name: Official run, and saved-copy fallbacks with RPC events hidden
+        run: |
+          pnpm verify
+          pnpm test:live
+
+      - name: Browsers
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium firefox webkit
+
+      - name: Web app against testnet (verify page, Try to cheat, full guest payroll, no leaks)
+        run: |
+          pnpm --filter @payday/web build
+          GUEST_BROWSERS=firefox pnpm --filter @payday/web exec playwright test --project chrome --project firefox --project safari
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-log
+          path: |
+            demo.log
+            time.txt
+            apps/web/test-results

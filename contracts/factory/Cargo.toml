@@ -1,0 +1,24 @@
+[package]
+name = "payday-factory"
+description = "PaydayFactory: creates companies (auditor key + vault + vault account) in one transaction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+confidential-usdc = { path = "../confidential-usdc" }
+payday-vault = { path = "../vault" }
+stellar-confidential = { workspace = true }
+stellar-contract-utils = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,25 @@
+// Serves dist/ with the headers from dist/_headers and the SPA fallback from
+// dist/_redirects, the way Cloudflare Pages will, so tests see production headers.
+import { createServer } from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+
+const root = join(process.cwd(), "dist");
+const port = Number(process.env.PORT ?? 4173);
+const headers = {};
+for (const line of readFileSync(join(root, "_headers"), "utf8").split("\n")) {
+  const m = /^\s+([A-Za-z-]+):\s*(.+)$/.exec(line);
+  if (m) headers[m[1]] = m[2];
+}
+// NO_ISOLATION=1 drops the cross-origin isolation headers, to test the one-thread fallback.
+if (process.env.NO_ISOLATION) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy"]) delete headers[h];
+const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".txt": "text/plain" };
+
+createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://x");
+  let file = normalize(join(root, decodeURIComponent(url.pathname)));
+  if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+  if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, "index.html");
+  res.writeHead(200, { ...headers, "Content-Type": types[extname(file)] ?? "application/octet-stream" });
+  res.end(readFileSync(file));
+}).listen(port, () => console.log(`serving dist with production headers on http://localhost:${port}`));

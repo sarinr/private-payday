@@ -1,0 +1,49 @@
+{
+  "network": "testnet",
+  "date": "2026-12-23T08:41:03.745Z",
+  "companies": 5,
+  "seconds": 20.004,
+  "pass": true,
+  "rows": [
+    {
+      "company": 1,
+      "ok": true,
+      "vault": "CC3HCOMF4QBWBYIPAE76APCQITV73YKSXRVEFPH5K6MQSHXJZ5MVK2PO",
+      "auditor_id": 68,
+      "attempts": 2,
+      "tx": "https://stellar.expert/explorer/testnet/tx/ea2a1118723a4e274f1157f607c1954641ecdbea3abb51a9cabde6d9257aae60"
+    },
+    {
+      "company": 2,
+      "ok": true,
+      "vault": "CC45MAFWSGX34FAYCBD6AQRO6VY6WNEZGMNL7ZDHGX3KLYHRTSYXKJO2",
+      "auditor_id": 66,
+      "attempts": 2,
+      "tx": "https://stellar.expert/explorer/testnet/tx/4a466f697f42d942afd6ce172d09180520a87797460abb71831440e73f642e5f"
+    },
+    {
+      "company": 3,
+      "ok": true,
+      "vault": "CAXTMRFWW4VHWDGZ64JOVTL6ACAOLDMR5LPXVPB7YP6Y6I3OX322WZCU",
+      "auditor_id": 64,
+      "attempts": 1,
+      "tx": "https://stellar.expert/explorer/testnet/tx/cb496c5dd31c77b13c3f2d505cc0b685b1df9db87353ae55395c41b1cc4d19fe"
+    },
+    {
+      "company": 4,
+      "ok": true,
+      "vault": "CB7TSO72GZSFV4ZQOXCBSYRZI3QNJCKAUTLWJANYDND7JYKULJ3KKNJ5",
+      "auditor_id": 65,
+      "attempts": 2,
+      "tx": "https://stellar.expert/explorer/testnet/tx/70993de8f32478e4217f2dcc1026d29d5bf582e4d49fa843cf0406d875f6ff91"
+    },
+    {
+      "company": 5,
+      "ok": true,
+      "vault": "CC33Y4XLRN6DZNWOF7NYBMLKLDUWRDTJMU6ZY6BFCCPD3HNWLRUAGWV5",
+      "auditor_id": 67,
+      "attempts": 2,
+      "tx": "https://stellar.expert/explorer/testnet/tx/b1b2ca65ddac5a5ba0cd3eaa77c1aff0f98336ce5bae9c8ce8c4dcc375523461"
+    }
+  ]
+}

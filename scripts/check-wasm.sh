@@ -1,0 +1,27 @@
+#!/bin/sh
+# Checks the committed wasm: each file matches SHA256SUMS, and the deployment
+# file names the same hashes. With --rebuilt, also checks that the freshly
+# built contracts in target/ are byte-identical to the committed files.
+set -eu
+cd "$(dirname "$0")/.."
+(cd deployments/wasm && sha256sum -c SHA256SUMS 2>/dev/null || shasum -a 256 -c SHA256SUMS)
+# The deployment file names the hashes that are on testnet.
+if [ -f deployments/testnet-demo.json ]; then
+  node -e '
+const fs = require("fs");
+const dep = JSON.parse(fs.readFileSync("deployments/testnet-demo.json", "utf8"));
+const sums = Object.fromEntries(fs.readFileSync("deployments/wasm/SHA256SUMS", "utf8").trim().split("\n").map(l => { const [h, f] = l.split(/\s+/); return [f.replace(/\.wasm$/, ""), h]; }));
+let bad = 0;
+for (const [n, h] of Object.entries(dep.wasm_hashes)) if (sums[n] !== h) { console.error(`${n}: deployment ${h} != committed ${sums[n]}`); bad++; }
+if (bad) process.exit(1);
+console.log("deployment hashes match the committed wasm");
+'
+fi
+if [ "${1:-}" = "--rebuilt" ]; then
+  for c in payday_vault payday_factory confidential_usdc demo_faucet; do
+    built=$( (sha256sum "target/wasm32v1-none/release/$c.wasm" 2>/dev/null || shasum -a 256 "target/wasm32v1-none/release/$c.wasm") | cut -c1-64)
+    want=$(grep " $c.wasm" deployments/wasm/SHA256SUMS | cut -c1-64)
+    if [ "$built" != "$want" ]; then echo "$c.wasm: rebuilt $built != committed $want" >&2; exit 1; fi
+    echo "$c.wasm: rebuilt == committed ($want)"
+  done
+fi

@@ -1,0 +1,38 @@
+{
+  "name": "private-payday",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12",
+    "pnpm": ">=12.3.4"
+  },
+  "scripts": {
+    "build:contracts": "sh scripts/build-wasm.sh",
+    "test:contracts": "sh scripts/test-contracts.sh",
+    "test": "pnpm -r test",
+    "deploy:testnet": "tsx scripts/deploy.ts",
+    "smoke:testnet": "tsx scripts/smoke-testnet.ts",
+    "measure:testnet": "tsx scripts/measure-max-roster.ts",
+    "verify": "payday verify",
+    "demo": "payday demo",
+    "redeploy:testnet": "tsx scripts/redeploy.ts",
+    "cheat:testnet": "tsx scripts/cheat-run.ts",
+    "companies:testnet": "tsx scripts/companies-at-once.ts",
+    "keepalive:testnet": "tsx scripts/keepalive.ts",
+    "limits:testnet": "tsx scripts/limits.ts",
+    "test:live": "pnpm --filter @payday/cli test:live",
+    "check:wasm": "sh scripts/check-wasm.sh"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7",
+    "@payday/core": "workspace:*",
+    "@payday/cli": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "pnpm@12.3.4"
+}

@@ -1,0 +1,292 @@
+// Stellar RPC access (stellar-sdk 17). Reads go through simulation from a
+// null account, so verification needs no funded account.
+import {
+  Account,
+  Address,
+  Contract,
+  Keypair,
+  SorobanDataBuilder,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+
+export { Address, Keypair, xdr, scValToNative, nativeToScVal };
+
+const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+/** Signs transactions for one Stellar account. */
+export interface Signer {
+  publicKey: string;
+  /** Signs a base64 transaction envelope and returns the signed envelope. */
+  sign(txXdr: string, passphrase: string): Promise<string>;
+}
+
+/** A signer backed by a local keypair (CLI and guest wallets). */
+export function keypairSigner(kp: Keypair): Signer {
+  return {
+    publicKey: kp.publicKey(),
+    async sign(txXdr, passphrase) {
+      const tx = TransactionBuilder.fromXDR(txXdr, passphrase);
+      tx.sign(kp);
+      return tx.toXDR();
+    },
+  };
+}
+
+/** A transaction that was applied on chain. */
+export interface Sent {
+  hash: string;
+  ledger: number;
+  returnValue?: xdr.ScVal;
+  feeCharged: string;
+  sorobanData?: xdr.SorobanTransactionData;
+  envelopeBytes: number;
+}
+
+/**
+ * A transaction that failed. `contractError` is the contract's error code when
+ * it is readable; `status` is the final on-chain status (`FAILED`) when the
+ * transaction was included, and undefined when it never reached a ledger or
+ * its outcome is unknown.
+ */
+export class TxFailed extends Error {
+  constructor(
+    message: string,
+    readonly hash?: string,
+    readonly contractError?: number,
+    readonly status?: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Extracts `Error(Contract, #N)` from a simulation or diagnostic message. */
+export function contractErrorCode(text: string): number | undefined {
+  // Simulation text: "Error(Contract, #20)". Diagnostic JSON: {"error":{"contract":20}}.
+  const m = /Error\(Contract, #(\d+)\)/.exec(text) ?? /"error"\s*:\s*\{\s*"contract"\s*:\s*(\d+)/.exec(text);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** ScVal builders for contract arguments. */
+export const sc = {
+  addr: (a: string) => new Address(a).toScVal(),
+  u32: (n: number) => nativeToScVal(n, { type: "u32" }),
+  u64: (n: bigint | number) => nativeToScVal(BigInt(n), { type: "u64" }),
+  i128: (n: bigint) => nativeToScVal(n, { type: "i128" }),
+  bytes: (b: Uint8Array) => xdr.ScVal.scvBytes(Buffer.from(b)),
+  str: (s: string) => nativeToScVal(s, { type: "string" }),
+  sym: (s: string) => xdr.ScVal.scvSymbol(s),
+};
+
+/** Transient RPC failures worth retrying: up to 5 times, with increasing delay. */
+function isTransient(e: unknown): boolean {
+  const t = String((e as { message?: string })?.message ?? JSON.stringify(e));
+  return /queue full|retry later|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|503|502|504|429|TRY_AGAIN_LATER/i.test(t);
+}
+
+async function withRetry<T>(_label: string, fn: () => Promise<T>, attempts = 5): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= attempts || !isTransient(e)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * 2 ** (i - 1)));
+    }
+  }
+}
+
+/** A Stellar RPC client: views through simulation, and submission that waits for the result. */
+export class Rpc {
+  readonly server: rpc.Server;
+  passphrase = "";
+  protocol = 0;
+  /** XLM fees charged per signing account, in stroops, for every transaction this client submitted (failed ones too). */
+  readonly spent = new Map<string, bigint>();
+  /** Fees charged per transaction label, in stroops. */
+  readonly spentByLabel = new Map<string, bigint[]>();
+
+  private recordFee(account: string, label: string, fee: unknown) {
+    const f = BigInt(String(fee ?? 0));
+    this.spent.set(account, (this.spent.get(account) ?? 0n) + f);
+    this.spentByLabel.set(label, [...(this.spentByLabel.get(label) ?? []), f]);
+  }
+
+  constructor(readonly url: string) {
+    this.server = new rpc.Server(url, { allowHttp: url.startsWith("http://") });
+  }
+
+  async init(): Promise<this> {
+    const n = await this.server.getNetwork();
+    this.passphrase = n.passphrase;
+    this.protocol = Number(n.protocolVersion);
+    return this;
+  }
+
+  private build(source: Account, op: xdr.Operation, fee = "10000000") {
+    return new TransactionBuilder(source, { fee, networkPassphrase: this.passphrase }).addOperation(op).setTimeout(300).build();
+  }
+
+  /** Simulates a call. Throws with the simulation error text on failure. */
+  async simulate(op: xdr.Operation, source?: string): Promise<rpc.Api.SimulateTransactionSuccessResponse> {
+    const acct = source ? await withRetry("getAccount", () => this.server.getAccount(source)) : new Account(NULL_ACCOUNT, "0");
+    const sim = await withRetry("simulate", () => this.server.simulateTransaction(this.build(acct, op)));
+    if (rpc.Api.isSimulationError(sim)) throw new TxFailed(sim.error, undefined, contractErrorCode(sim.error));
+    return sim as rpc.Api.SimulateTransactionSuccessResponse;
+  }
+
+  /** A read-only contract call; returns the native value. */
+  async view<T = unknown>(contract: string, fn: string, args: xdr.ScVal[] = []): Promise<T> {
+    const sim = await this.simulate(new Contract(contract).call(fn, ...args));
+    return scValToNative(sim.result!.retval) as T;
+  }
+
+  /**
+   * Simulate, sign, send and wait. `adjust` may change the simulated
+   * resources and footprint before signing; the fee follows its resource fee.
+   */
+  async send(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder): Promise<Sent> {
+    const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
+    const tx = this.build(source, op);
+    const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
+    if (rpc.Api.isSimulationError(sim)) {
+      throw new TxFailed(`${label}: simulation failed: ${sim.error}`, undefined, contractErrorCode(sim.error));
+    }
+    let assembled;
+    try {
+      assembled = rpc.assembleTransaction(tx, sim).build();
+      if (adjust) {
+        const data = adjust(new SorobanDataBuilder((sim as rpc.Api.SimulateTransactionSuccessResponse).transactionData.build())).build();
+        assembled = TransactionBuilder.cloneFrom(assembled, { sorobanData: data }).build();
+      }
+    } catch (e) {
+      const fee = (sim as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee;
+      throw new TxFailed(`${label}: cannot build the transaction (resource fee ${fee} stroops): ${(e as Error).message}`);
+    }
+    return this.submit(signer, assembled.toXDR(), label);
+  }
+
+  /** Classic (non-Soroban) operation: build, sign, send, wait. No simulation. */
+  async sendClassic(signer: Signer, op: xdr.Operation, label: string): Promise<Sent> {
+    const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
+    const tx = new TransactionBuilder(source, { fee: "1000", networkPassphrase: this.passphrase }).addOperation(op).setTimeout(300).build();
+    return this.submit(signer, tx.toXDR(), label);
+  }
+
+  /** The account's native balance in stroops, or null if the account does not exist. */
+  async xlmBalance(address: string): Promise<bigint | null> {
+    const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrPublicKey() }));
+    const r = await withRetry("getLedgerEntries", () => this.server.getLedgerEntries(key));
+    const e = r.entries[0];
+    if (!e) return null;
+    const v = e.val as unknown as { account?: { balance: unknown } };
+    return BigInt(String(v.account?.balance ?? 0));
+  }
+
+  /**
+   * Builds a transaction with resources and footprint given by the caller
+   * (no simulation), so a call that simulation would reject can still be
+   * submitted and fail on chain.
+   */
+  async sendPrepared(signer: Signer, op: xdr.Operation, data: xdr.SorobanTransactionData, label: string): Promise<Sent> {
+    const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
+    const fee = (BigInt(data.resourceFee.toString()) + 100_000n).toString();
+    const tx = new TransactionBuilder(source, { fee, networkPassphrase: this.passphrase, sorobanData: data })
+      .addOperation(op)
+      .setTimeout(300)
+      .build();
+    return this.submit(signer, tx.toXDR(), label, true);
+  }
+
+  private async submit(signer: Signer, txXdr: string, label: string, expectFailure = false): Promise<Sent> {
+    const signed = TransactionBuilder.fromXDR(await signer.sign(txXdr, this.passphrase), this.passphrase);
+    const envelopeBytes = Buffer.from(signed.toXDR(), "base64").length;
+    const sent = await withRetry(label, () => this.server.sendTransaction(signed));
+    if (sent.status === "ERROR") throw new TxFailed(`${label}: rejected before inclusion: ${JSON.stringify(sent.errorResult)}`);
+    const got = await withRetry(label, () => this.server.pollTransaction(sent.hash, { attempts: 90, sleepStrategy: () => 2000 }));
+    this.recordFee(signer.publicKey, label, (got as { resultXdr?: { feeCharged?: unknown } }).resultXdr?.feeCharged);
+    if (got.status !== "SUCCESS") {
+      const diag = expectFailure ? await this.diagnostics(sent.hash) : "";
+      throw new TxFailed(`${label}: ${got.status}`, sent.hash, contractErrorCode(diag), got.status);
+    }
+    const ok = got as rpc.Api.GetSuccessfulTransactionResponse;
+    const env = signed.toEnvelope() as unknown as { v1?: { tx?: { ext?: { sorobanData?: xdr.SorobanTransactionData } } } };
+    return {
+      hash: sent.hash,
+      ledger: ok.ledger,
+      returnValue: ok.returnValue,
+      feeCharged: String(ok.resultXdr.feeCharged),
+      sorobanData: env.v1?.tx?.ext?.sorobanData,
+      envelopeBytes,
+    };
+  }
+
+  /** The transaction's diagnostic events, as JSON text (for error codes). */
+  async diagnostics(hash: string): Promise<string> {
+    const r = await this.rawGetTransaction(hash);
+    return JSON.stringify(r?.diagnosticEventsJson ?? []);
+  }
+
+  async rawGetTransaction(hash: string): Promise<Record<string, any> | undefined> {
+    const r = await fetch(this.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash, xdrFormat: "json" } }),
+    }).then((x) => x.json());
+    return r.result;
+  }
+
+  /** Actual resource use from the applied transaction's core_metrics events. */
+  async coreMetrics(hash: string): Promise<{ metrics: Record<string, number>; calls: string[] }> {
+    const r = await this.rawGetTransaction(hash);
+    const metrics: Record<string, number> = {};
+    const calls: string[] = [];
+    for (const ev of r?.diagnosticEventsJson ?? []) {
+      const b = ev.event.body.v0;
+      const t0 = b.topics?.[0]?.symbol;
+      if (t0 === "core_metrics") metrics[b.topics[1].symbol] = Number(b.data.u64);
+      if (t0 === "fn_call") calls.push(b.topics[2]?.symbol);
+    }
+    return { metrics, calls };
+  }
+
+  /** The wasm hash a contract instance runs, or null for a non-wasm contract. */
+  async contractWasmHash(contract: string): Promise<string | null> {
+    const inst = await this.contractInstance(contract);
+    const exe = inst.executable as { type: string; wasmHash?: { value?: Uint8Array } | Uint8Array };
+    if (exe.type !== "contractExecutableWasm" || !exe.wasmHash) return null;
+    const h = exe.wasmHash instanceof Uint8Array ? exe.wasmHash : exe.wasmHash.value!;
+    return Buffer.from(h).toString("hex");
+  }
+
+  /** Instance storage of a contract, as native key → value. */
+  async instanceStorage(contract: string): Promise<Map<string, unknown>> {
+    const inst = await this.contractInstance(contract);
+    const out = new Map<string, unknown>();
+    for (const e of (inst.storage ?? []) as { key: xdr.ScVal; val: xdr.ScVal }[]) {
+      out.set(JSON.stringify(scValToNative(e.key)), scValToNative(e.val));
+    }
+    return out;
+  }
+
+  private async contractInstance(contract: string): Promise<{ executable: unknown; storage?: unknown[] }> {
+    const key = xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(contract).toScAddress(),
+        key: xdr.ScVal.scvLedgerKeyContractInstance(),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    );
+    const r = await withRetry("getLedgerEntries", () => this.server.getLedgerEntries(key));
+    const entry = r.entries[0];
+    if (!entry) throw new Error(`contract ${contract} not found (or archived)`);
+    const v = entry.val as unknown as { contractData: { val: { instance: { executable: unknown; storage?: unknown[] } } } };
+    return v.contractData.val.instance;
+  }
+
+  async latestLedger(): Promise<number> {
+    return (await this.server.getLatestLedger()).sequence;
+  }
+}

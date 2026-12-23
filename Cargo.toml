@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["contracts/confidential-usdc", "contracts/demo-faucet", "contracts/vault", "contracts/factory"]
+exclude = ["contracts/testdata", "vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "=28.0.0"
+stellar-confidential = "=0.8.0"
+stellar-contract-utils = "=0.8.0"
+stellar-tokens = "=0.8.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true
+
+[workspace.lints.clippy]
+# Token amounts are written as whole units, then the 7 decimal places:
+# 1_000_0000000 is 1,000.0000000. That grouping is deliberate.
+inconsistent_digit_grouping = "allow"

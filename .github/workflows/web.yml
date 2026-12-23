@@ -1,0 +1,30 @@
+# Web app on every push and pull request: build, then the browser tests that only read from testnet.
+name: web
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web app (build, verify page, prover)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck and build
+        run: |
+          pnpm --filter @payday/web typecheck
+          pnpm --filter @payday/web build
+      - name: Browsers
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium
+      - name: Verify page and prover (reads only)
+        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/prover.spec.ts --project chrome --project phone-chrome

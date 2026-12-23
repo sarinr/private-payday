@@ -1,0 +1,31 @@
+{
+  "name": "@payday/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "payday verify and the one-command testnet demo",
+  "bin": {
+    "payday": "./bin/payday.mjs"
+  },
+  "scripts": {
+    "test": "tsx test/run.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:live": "tsx test/live.ts"
+  },
+  "dependencies": {
+    "@payday/core": "workspace:*",
+    "@stellar/stellar-sdk": "17.4.0",
+    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7",
+    "tsx": "4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "typescript": "5.9.3"
+  },
+  "exports": {
+    "./payroll": "./src/payroll.ts",
+    "./verify": "./src/verify-cmd.ts",
+    "./demo": "./src/demo.ts",
+    "./preflight": "./src/preflight.ts"
+  }
+}

@@ -1,0 +1,136 @@
+// Extends the lifetime of the demo deployment: contract instances, their code,
+// and the storage entries the demo runs and the "Try to cheat" run depend on.
+// Archived entries are restored first.
+//
+// The keys come from the footprints of read-only simulations (views), so the
+// list follows the contracts' real storage layout. The script prints the XLM
+// cost and stops; pass --yes to submit.
+//
+// Usage: pnpm exec tsx scripts/keepalive.ts [--days 60] [--yes]
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc as rpcNs, xdr } from "@stellar/stellar-sdk";
+import { Rpc, keypairSigner, sc, type SavedRun } from "@payday/core";
+import { CIRCUIT_IDS } from "@payday/core";
+import { NETWORK, ROOT, friendbotFund, link, loadDeployment } from "./lib/net.ts";
+
+const days = Number(process.argv[process.argv.indexOf("--days") + 1]) || 60;
+const go = process.argv.includes("--yes");
+const LEDGERS_PER_DAY = 17_280;
+
+const dep = loadDeployment();
+const rpc = await new Rpc(NETWORK.rpc).init();
+const keys = new Map<string, xdr.LedgerKey>();
+const add = (k: xdr.LedgerKey) => keys.set((k as unknown as { toXDR(f: string): string }).toXDR("base64"), k);
+
+async function footprintOf(contract: string, fn: string, args: xdr.ScVal[] = []) {
+  try {
+    const sim = await rpc.simulate(new Contract(contract).call(fn, ...args));
+    const d = sim.transactionData.build() as unknown as { resources: { footprint: { readOnly: xdr.LedgerKey[]; readWrite: xdr.LedgerKey[] } } };
+    for (const k of [...d.resources.footprint.readOnly, ...d.resources.footprint.readWrite]) add(k);
+  } catch (e) {
+    console.warn(`  skipped ${fn} on ${contract}: ${String((e as Error).message).slice(0, 120)}`);
+  }
+}
+
+// Vaults to keep: every saved demo run, plus the "Try to cheat" run.
+const runs: { vault: string; period: number }[] = [];
+const runsDir = join(ROOT, "deployments/runs");
+if (existsSync(runsDir)) {
+  for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json"))) {
+    const s = JSON.parse(readFileSync(join(runsDir, f), "utf8")) as SavedRun;
+    runs.push({ vault: s.vault, period: s.period });
+  }
+}
+const cheatPath = join(ROOT, "deployments/testnet-demo.cheat.json");
+if (existsSync(cheatPath)) {
+  const c = JSON.parse(readFileSync(cheatPath, "utf8"));
+  runs.push({ vault: c.vault, period: c.period });
+}
+
+console.log(`collecting keys for ${runs.length} demo run(s) and the shared contracts`);
+const C = dep.contracts;
+await footprintOf(C.factory, "config");
+await footprintOf(C.underlying, "decimals");
+for (const [, id] of Object.entries(CIRCUIT_IDS)) await footprintOf(C.verifier, "get_verification_key", [sc.u32(id)]);
+await footprintOf(C.auditors, "get_key", [sc.u32(0)]);
+for (const { vault, period } of runs) {
+  await footprintOf(C.factory, "is_company", [sc.addr(vault)]);
+  await footprintOf(vault, "get_company");
+  await footprintOf(vault, "get_run", [sc.u32(period)]);
+  await footprintOf(vault, "get_items", [sc.u32(period)]);
+  await footprintOf(vault, "live_agreements");
+  const items = await rpc.view<{ agreement_id: number; worker: string }[]>(vault, "get_items", [sc.u32(period)]).catch(() => []);
+  const company = await rpc.view<{ auditor_id: number }>(vault, "get_company").catch(() => null);
+  if (company) await footprintOf(C.auditors, "get_key", [sc.u32(company.auditor_id)]);
+  await footprintOf(C.token, "confidential_balance", [sc.addr(vault)]);
+  for (const it of items) {
+    await footprintOf(vault, "get_agreement", [sc.u32(it.agreement_id)]);
+    await footprintOf(vault, "get_sealed_terms", [sc.u32(it.agreement_id)]);
+    await footprintOf(C.token, "confidential_balance", [sc.addr(it.worker)]);
+  }
+}
+// Code entries: the vault code is not read by any view, so add it explicitly.
+for (const hash of Object.values(dep.wasm_hashes)) {
+  add(xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(hash, "hex") as never })));
+}
+
+const all = [...keys.values()];
+const entries = await rpc.server.getLedgerEntries(...all);
+const latest = entries.latestLedger;
+const archivedKeys = all.filter((k) => {
+  const e = entries.entries.find((x) => (x.key as unknown as { toXDR(f: string): string }).toXDR("base64") === (k as unknown as { toXDR(f: string): string }).toXDR("base64"));
+  return !e || (e.liveUntilLedgerSeq ?? 0) < latest;
+});
+console.log(`${all.length} ledger keys, ${archivedKeys.length} archived or missing`);
+
+const payer = Keypair.random();
+await friendbotFund(payer.publicKey());
+const signer = keypairSigner(payer);
+const extendTo = days * LEDGERS_PER_DAY;
+
+async function priced(op: xdr.Operation, fp: xdr.LedgerKey[], readOnly: boolean) {
+  const source = await rpc.server.getAccount(payer.publicKey());
+  const data = new SorobanDataBuilder();
+  if (readOnly) data.setReadOnly(fp);
+  else data.setReadWrite(fp);
+  const tx = new TransactionBuilder(source, { fee: "100", networkPassphrase: rpc.passphrase, sorobanData: data.build() }).addOperation(op).setTimeout(300).build();
+  const sim = await rpc.server.simulateTransaction(tx);
+  if (rpcNs.Api.isSimulationError(sim)) throw new Error(sim.error);
+  return { tx, sim: sim as rpcNs.Api.SimulateTransactionSuccessResponse };
+}
+
+// Batches of at most 100 keys per transaction.
+const batches = <T>(xs: T[], n = 100) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+let total = 0n;
+const plan: { label: string; op: xdr.Operation; fp: xdr.LedgerKey[]; readOnly: boolean; fee: bigint }[] = [];
+for (const b of batches(archivedKeys)) {
+  const op = Operation.restoreFootprint({});
+  const { sim } = await priced(op, b, false);
+  plan.push({ label: `restore ${b.length} entries`, op, fp: b, readOnly: false, fee: BigInt(sim.minResourceFee) });
+}
+for (const b of batches(all)) {
+  const op = Operation.extendFootprintTtl({ extendTo });
+  try {
+    const { sim } = await priced(op, b, true);
+    plan.push({ label: `extend ${b.length} entries to ${days} days`, op, fp: b, readOnly: true, fee: BigInt(sim.minResourceFee) });
+  } catch (e) {
+    console.warn(`  cannot price extension (archived entries must be restored first): ${String((e as Error).message).slice(0, 160)}`);
+  }
+}
+for (const p of plan) {
+  total += p.fee;
+  console.log(`  ${p.label}: ${(Number(p.fee) / 1e7).toFixed(2)} XLM`);
+}
+console.log(`estimated total: ${(Number(total) / 1e7).toFixed(2)} XLM (resource fees from simulation; 1 XLM = 10^7 stroops)`);
+if (!go) {
+  console.log("dry run: nothing submitted. Re-run with --yes to pay and submit.");
+  process.exit(0);
+}
+for (const p of plan) {
+  const { tx, sim } = await priced(p.op, p.fp, p.readOnly);
+  const assembled = rpcNs.assembleTransaction(tx, sim).build();
+  const sent = await rpc.server.sendTransaction(TransactionBuilder.fromXDR(await signer.sign(assembled.toXDR(), rpc.passphrase), rpc.passphrase));
+  const got = await rpc.server.pollTransaction(sent.hash, { attempts: 60 });
+  console.log(`  ${p.label}: ${got.status} ${link(sent.hash)}`);
+}
