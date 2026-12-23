@@ -4,6 +4,7 @@ import "../polyfills.ts";
 import { CircuitProver, setUltraHonkBackendLoader } from "stellar-confidential-token-sdk";
 import register from "stellar-confidential-token-sdk/circuits/register.json";
 import transfer from "stellar-confidential-token-sdk/circuits/transfer.json";
+import withdraw from "stellar-confidential-token-sdk/circuits/withdraw.json";
 
 const isolated = (self as unknown as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
 const threads = isolated ? Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 8)) : 1;
@@ -25,9 +26,10 @@ setUltraHonkBackendLoader(async () => {
 const provers = {
   register: new CircuitProver(register as never),
   transfer: new CircuitProver(transfer as never),
+  withdraw: new CircuitProver(withdraw as never),
 };
 
-export type ProveRequest = { id: number; circuit: "register" | "transfer"; inputs: Record<string, string> };
+export type ProveRequest = { id: number; circuit: "register" | "transfer" | "withdraw"; inputs: Record<string, string> };
 export type ProveResponse =
   | { id: number; ok: true; proof: Uint8Array; publicInputs: string[]; ms: number }
   | { id: number; ok: false; error: string; setup: boolean };

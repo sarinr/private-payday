@@ -108,4 +108,5 @@ function prove(circuit: ProveRequest["circuit"], inputs: Record<string, string>)
 export const workerProvers: Provers = {
   register: { prove: (i: Record<string, string>) => prove("register", i) } as unknown as Provers["register"],
   transfer: { prove: (i: Record<string, string>) => prove("transfer", i) } as unknown as Provers["transfer"],
+  withdraw: { prove: (i: Record<string, string>) => prove("withdraw", i) } as unknown as Provers["transfer"],
 };

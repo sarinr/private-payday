@@ -24,6 +24,7 @@ import {
   scValToNative,
   toBytes32,
   unhex,
+  withdrawToSelf,
   type Opening,
   type Rpc,
   type Signer,
@@ -125,7 +126,7 @@ export async function openRun(rpc: Rpc, period = PERIOD_NOW): Promise<void> {
 export async function fundRun(rpc: Rpc, onProgress: (s: string) => void): Promise<void> {
   const w = getWallets()!;
   const co = w.company!;
-  if (!co.backupDownloaded) throw new Error("download the vault key backup first: without it the escrow could be lost");
+  if (!co.backupDownloaded && !co.backupSkipped) throw new Error("download the vault key backup first: without it the escrow could be lost");
   const vc = new VaultClient(rpc, co.vault);
   const items = await vc.items(co.period!);
   const terms = items.map((it) => {
@@ -247,6 +248,20 @@ export async function acceptOffer(rpc: Rpc, vault: string, wk: WorkerRecord, id:
 export async function declineOffer(rpc: Rpc, vault: string, wk: WorkerRecord, id: number): Promise<string> {
   const op = new Contract(vault).call("decline_agreement", sc.u32(id));
   return (await rpc.send(workerSigner(wk), op, "decline_agreement")).hash;
+}
+
+/** Withdraws `amount` of a guest worker's pay to their own public account. */
+export async function withdrawPay(rpc: Rpc, index: number, amount: bigint, onStep: (s: "merging" | "proving" | "submitting") => void) {
+  const wk = getWallets()!.workers[index]!;
+  return withdrawToSelf(rpc, workerProvers.withdraw!, {
+    token: C.token,
+    auditors: C.auditors,
+    account: wk.address,
+    signer: workerSigner(wk),
+    keys: workerKeys(wk),
+    amount,
+    onStep,
+  });
 }
 
 export { fromBytes, unhex };

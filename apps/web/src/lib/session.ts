@@ -22,6 +22,8 @@ export interface CompanyRecord {
   auditorSecret: string;
   auditorId: number;
   backupDownloaded: boolean;
+  /** The guest chose to go on without the vault key backup (test money only). */
+  backupSkipped?: boolean;
   agreements: AgreementRecord[];
   period?: number;
   /** The vault's spendable opening after the last payment we made, as strings. */
