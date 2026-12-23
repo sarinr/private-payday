@@ -24,9 +24,9 @@ Auditor keys can read but cannot move money.
 
 ## Limits
 
-- The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. The token's verifier accepts only non-zero-knowledge UltraHonk proofs, and OpenZeppelin states that it has not established whether parts of such proofs leak private values. This project makes no stronger claim.
+- The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. The token's verifier accepts only non-zero-knowledge UltraHonk proofs, and OpenZeppelin states that it has not established whether parts of such proofs leak private values ([OpenZeppelin's explanation](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting)). This project makes no stronger claim.
 - The demo's default worker auditor can read payments that workers receive.
 - If a salary stays the same, observers can see that the same agreement is paid each month, but not the amount.
 - In a small team, the public total can reveal salaries: with two workers, either one's salary gives away the other's.
-- Withdrawing a whole salary from the token makes that amount public.
+- A withdrawal from the token is public. A worker who withdraws a whole salary reveals it; the web app warns before every withdrawal.
 - Anyone who learns `r_t` for one payment can compute `r_a`, and so the salary. Only the payer, the worker and the worker's auditor can derive `r_t`.

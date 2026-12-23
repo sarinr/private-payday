@@ -22,6 +22,14 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Five companies created at once were all created, with distinct auditor ids: the first on its first attempt, the other four on their second (three runs, 23 Dec 2026) | `pnpm run companies:testnet`; `deployments/testnet-demo.companies-at-once.json` | [cb496c5d…](https://stellar.expert/explorer/testnet/tx/cb496c5dd31c77b13c3f2d505cc0b685b1df9db87353ae55395c41b1cc4d19fe) (first attempt), [ea2a1118…](https://stellar.expert/explorer/testnet/tx/ea2a1118723a4e274f1157f607c1954641ecdbea3abb51a9cabde6d9257aae60) (second attempt) |
 | A failed attempt cost 0.0103 XLM; a creation cost 0.0650 XLM on its first attempt and 0.0662 XLM on a retry (23 Dec 2026) | `fee_charged` of the transactions on the left | as above |
 
+## Withdrawal
+
+| Claim | Test or command | Transaction |
+|---|---|---|
+| A worker's balances are rebuilt from token events through payments, a merge, a partial and a full withdrawal, and match the SDK's own openings | `pnpm --filter @payday/core test` (withdraw) | |
+| A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (23 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/422470585d8cc73ef42fca8e1e4bbc35a543665a60cc1535d97bc1fed83a612e), [partial](https://stellar.expert/explorer/testnet/tx/69c9b8ffc82ed235d22acae639380c194f57521e32bc71292d9e84ba2f64ed9c), [rest](https://stellar.expert/explorer/testnet/tx/99260a2f4cf289e079f3fbeefe38abf442a134786cededac2bc2d9c9b858cbba) |
+| In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/guest.spec.ts` | |
+
 ## Contracts
 
 | Claim | Test or command |
@@ -51,7 +59,11 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Claim | Test or command |
 |---|---|
 | The official demo run verifies with all seven checks | `pnpm verify` |
-| Verification reports `FAILED` for a wrong delta, a wrong total, a missing roster item, a vault not made by the factory and a period with no run; `INCOMPLETE` for an unfunded or unfinished run | `pnpm --filter @payday/core test` (verify) |
+| Verification reports `FAILED` for a wrong delta, a wrong total, a missing roster item and a vault not made by the factory; `INCOMPLETE` for an unfunded or unfinished run; `NO_RUN` (exit 4) for a period with no run | `pnpm --filter @payday/core test` (verify); `pnpm --filter @payday/cli test` |
+| Each of 16 reads, made to fail once, gives `VERIFIED`; made to fail always, gives `COULD_NOT_CHECK` (exit 3) and never `FAILED`; made to return "not found", gives the right verdict for that read | `pnpm --filter @payday/core test` (collect) |
+| Browser network errors ("Failed to fetch", "NetworkError", "Load failed", "Network Error") and timeouts are retried | `pnpm --filter @payday/core test` (collect) |
+| Each check is reported before the verdict | `pnpm --filter @payday/core test` (collect); `e2e/verify.spec.ts` |
+| Checking the official run took 1.8 to 1.9 s in four of five Node runs (4.1 s in the fifth) and 2.4 to 3.4 s in Chromium, Firefox and WebKit, against about 11.6 s in Node before the reads ran in parallel (23 Dec 2026, development machine) | `verifyRun` timed in a script; `e2e/verify.spec.ts` prints the browser time |
 | Without RPC events, check 6 uses the saved copy ("from saved copy"); without both, the result is `VERIFIED (6 of 7 checks)` | `pnpm test:live` (against the official run, with RPC events hidden) |
 | The worker refuses terms with a wrong amount, a wrong blinding value or the wrong key | `pnpm --filter @payday/core test` (terms) |
 | A worker decrypts the exact amount of each payment, and the vault's balance can be rebuilt from its events | `pnpm --filter @payday/core test` (wallet) |
@@ -78,7 +90,13 @@ Browser tests run with Playwright against the production build, served with the 
 | Try to cheat shows error 20 with a transaction link | `e2e/cheat.spec.ts` | pass | pass | pass | pass (iPhone 15) |
 | Two visitors can try to cheat at once | `e2e/cheat.spec.ts` | pass | | | |
 | A full guest payroll reaches `VERIFIED`, continues after a reload mid-payroll, and no known test salary or key appears in the console, any URL or the public pages | `e2e/guest.spec.ts` (`GUEST_BROWSERS=firefox,safari` adds engines) | pass | pass | pass | |
-| A worker declines; a wallet backup is downloaded, forgotten and loaded | `e2e/guest-extras.spec.ts` | pass | | | |
+| An employer skips the vault key backup; a worker declines; a wallet backup is downloaded, forgotten and loaded | `e2e/guest-extras.spec.ts` | pass | | | |
+| Leaving a role tab during accept, fund and pay keeps the action, its progress and the lock (the Employer tab shows "paying n of 3"); the run ends `Settled` with exactly one payment per worker | `e2e/guest.spec.ts` | pass | pass | pass | |
+| A worker withdraws part of their pay after a warning that the amount becomes public, and sees the transaction | `e2e/guest.spec.ts` | pass | pass | pass | |
+| A period with no run shows "No payroll run" and no failed check | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
+| All seven checks show at once; the verdict waits for them | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
+| The proof limits links (footer, How it works) go to OpenZeppelin's "Zero-knowledge setting" section, in a new tab with `rel="noreferrer"` | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
+| No axe violations (WCAG 2.1 A and AA, contrast included) on the verify, no-run, guest setup, How it works and prover check screens at 1280 and 360 px, and on the employer, worker and auditor screens during a guest payroll; no horizontal scroll at 360 px; keyboard reach; nothing animates with reduced motion | `e2e/a11y.spec.ts`, `e2e/guest.spec.ts` | pass | | | |
 | A direct `/verify` link works, and again after a reload, cross-origin isolated | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
 | No page reports a Content-Security-Policy violation | every spec (`e2e/fixtures.ts`) | pass | pass | pass | pass |
 | Proving works with threads when isolated and with one thread when not, and the prover setup file loads under `require-corp` | `e2e/prover.spec.ts` (`EXPECT_ISOLATED=false` with `NO_ISOLATION=1` for one thread) | pass | pass | pass | |
@@ -90,6 +108,8 @@ The same tests pass against https://private-payday.pages.dev (deployed from comm
 Proving time on the live site, same machine, registration proof (including downloading the prover and its setup file) then payment proof, isolated with 8 threads: Chromium 4.31 s, 1.64 s; Firefox 3.31 s, 1.87 s; WebKit 2.86 s, 1.16 s.
 
 ### Local build
+
+Twenty guest payrolls in a row in Chromium on the production build (`playwright test e2e/guest.spec.ts --project=chrome --repeat-each=20 --workers=1`, 23 Dec 2026): 20 passed, 3.1 to 3.7 minutes each, 0 prover worker crashes and 0 restarts (the guest test counts the "prover worker restarted" console lines).
 
 Proving time in the browser, measured on 23 December 2026 on the development machine (macOS), registration proof (including loading the prover) then payment proof:
 

@@ -11,9 +11,9 @@ Private Payday is confidential payroll on Stellar testnet. Salary amounts are no
 | `ConfidentialUSDC` (`contracts/confidential-usdc`) | OpenZeppelin's `ConfidentialToken` (v0.8.0) with `NoHooks` over a SEP-41 asset. No admin functions |
 | Verifier and auditor registry | OpenZeppelin's example contracts, unmodified (`contracts/testdata`) |
 | `DemoFaucet` (`contracts/demo-faucet`) | "Payday Test Dollar" (PTD), a SEP-41 test token with a mint capped per call (100,000) and per address (1,000,000) |
-| `@payday/core` (`packages/core`) | Commitments, sealed terms, match check, payments, contract clients, verification, auditor decryption. No Node-only imports in its main entry |
+| `@payday/core` (`packages/core`) | Commitments, sealed terms, match check, payments, withdrawals, contract clients, verification, auditor decryption. No Node-only imports in its main entry |
 | `@payday/cli` (`packages/cli`) | `payday verify` and `payday demo` |
-| Web app (`apps/web`) | Static app: verify page, "Try to cheat", guest mode with employer, worker and auditor screens |
+| Web app (`apps/web`) | Static app: verify page, "Try to cheat", guest mode with employer, worker (with withdrawal) and auditor screens |
 | Scripts (`scripts/`) | Deploy, redeploy, smoke test, roster measurement, keepalive, wasm checks |
 
 The CLI and the web app talk to Stellar RPC directly. There is no server. Saved copies of demo runs and the "Try to cheat" data are committed in `deployments/`.
@@ -27,7 +27,7 @@ The CLI and the web app talk to Stellar RPC directly. There is no server. Saved 
 | Auditor | Keeping the auditor key secret | Moving money (the key cannot) |
 | OpenZeppelin contracts and circuits | Token soundness and amount hiding | |
 
-The employer cannot pay more or less than agreed, leave a roster member unpaid and still settle, withdraw the escrow, skip a period, or change a signed salary alone. The contract cannot force an employer to open, fund or finish a run. Verification shows an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `FAILED`.
+The employer cannot pay more or less than agreed, leave a roster member unpaid and still settle, withdraw the escrow, skip a period, or change a signed salary alone. The contract cannot force an employer to open, fund or finish a run. Verification shows an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `NO_RUN`.
 
 ## Cryptography
 
@@ -155,9 +155,23 @@ Measured on Stellar testnet on 23 December 2026: a `settle` with a real proof us
 | 6 | For every settled item, the token emitted a transfer from the vault to that worker in the settling transaction |
 | 7 | The settled count equals the roster length and the run is `Settled` |
 
-Check 6 reads events from RPC, which keeps them for about 7 days. Without them it uses a saved copy of the run's events (`deployments/runs/`, labelled "from saved copy"); with neither it is "not checked" and the result is `VERIFIED (6 of 7 checks)`, never a plain `VERIFIED`. Results: `FAILED` if any check fails; `INCOMPLETE` if the run is not funded or not fully paid; otherwise `VERIFIED`.
+Check 6 reads events from RPC, which keeps them for about 7 days: only the vault's `item_settled` events and the token's transfers from the vault, first in the ledgers around the items' `settled_at` times (estimated from the close times of RPC's oldest and latest ledgers), then over the whole RPC window if that misses any. Without them it uses a saved copy of the run's events (`deployments/runs/`, labelled "from saved copy"); with neither it is "not checked" and the result is `VERIFIED (6 of 7 checks)`, never a plain `VERIFIED`.
 
-`payday verify` with no arguments checks the official demo run named in `deployments/testnet-demo.json`. It prints the reclaim delay (300 s is labelled a demo setting), the reopened count when above 0, totals with the token's unit, and no amount except the public total. Exit codes: 0, 2, 1.
+Reads run in parallel, at most 8 at a time, and each check is reported as soon as its inputs are read; the verdict comes when all are done. Every read is retried. Only a confirmed "not found" is an answer: a missing ledger entry, `Error(Storage, MissingValue)`, or the vault's `AgreementNotFound` (4), `RunNotFound` (15) or `ItemNotFound` (18). Any other error that persists after 3 attempts stops verification with `COULD_NOT_CHECK`; it never becomes a failed check. Network errors of Node and of the browsers ("Failed to fetch", "NetworkError", "Load failed", "Network Error") and timeouts count as temporary.
+
+| Result | When | Exit code |
+|---|---|---|
+| `VERIFIED` | Every check passed (`VERIFIED (6 of 7 checks)` when only check 6 could not be made) | 0 |
+| `FAILED` | A check failed, or there is no payroll vault at the address | 1 |
+| `INCOMPLETE` | The run is not funded or not fully paid | 2 |
+| `COULD_NOT_CHECK` | A read kept failing; nothing is concluded | 3 |
+| `NO_RUN` | Checks 1 and 2 passed and the vault has no run for the period | 4 |
+
+`payday verify` with no arguments checks the official demo run named in `deployments/testnet-demo.json`. It prints the reclaim delay (300 s is labelled a demo setting), the reopened count when above 0, totals with the token's unit, and no amount except the public total.
+
+## Withdrawal
+
+`withdrawToSelf` in `@payday/core` moves part or all of a worker's confidential balance to the worker's own public account. It rebuilds the worker's openings from the token's events (incoming transfers and deposits add to the receiving balance, a merge moves it to spendable, an outgoing transfer or withdrawal sets spendable from its encrypted balance and sigma), checks them against the commitments on chain, calls `merge` when the receiving balance is not empty, and then `withdraw(from, to, amount, data)` with a real proof of the withdraw circuit. The amount is public on chain; withdrawing a whole salary reveals it.
 
 ## The demo
 
@@ -169,11 +183,11 @@ React and Vite, static files in `apps/web/dist`, served with the headers in `app
 
 | Screen | What it does |
 |---|---|
-| `/verify/:vault/:period` | Runs `verifyRun` in the browser. Shows the result, the seven checks, the reclaim delay, the reopened count, the total with its unit, and one row per worker without amounts. The home page opens the official run |
+| `/verify/:vault/:period` | Runs `verifyRun` in the browser. Shows all seven checks at once and fills each in as it finishes, then the verdict (verified, not finished, failed, could not check, no run); the payroll month, the reclaim delay, the reopened count, the total with its unit, and one row per worker with the salary covered. The home page opens the official run |
 | Try to cheat | Creates a friendbot account, prices the transaction at click time (the saved resource fee scaled by the current price of a small state write), submits the saved underpayment and shows error 20 with the transaction link. Each visitor uses their own account |
-| `/guest` | Temporary wallets for an employer and three workers in `sessionStorage`, marked testnet only |
-| Employer | Create company; the vault key backup must be downloaded before funding; offer, open, fund; "Pay everyone", one worker after another, continuing from the first unpaid worker after a reload |
-| Worker | Opens the sealed terms, shows the salary, refuses to accept terms that do not match, accepts or declines, shows payments checked against the balance on chain |
+| `/guest` | Temporary wallets for an employer and three workers in `sessionStorage`, marked testnet only. Running actions, their progress and errors live in a store outside the role tabs, so switching tabs keeps them; the Employer tab shows when payments are running |
+| Employer | Create company; download the vault key backup or skip it ("this is test money"); offer one by one or "Offer all"; open, with a warning that names any worker who has not answered; lock the money; "Pay everyone", one worker after another, continuing from the first unpaid worker after a reload. Open, fund and pay take one lock per vault, also across tabs of the browser (Web Locks); after a reload the buttons wait until the state is read from chain |
+| Worker | Opens the sealed terms, shows the salary, refuses to accept terms that do not match, accepts or declines, shows a payslip with the other salaries covered and payments checked against the balance on chain, and withdraws part or all of the pay after a warning that the amount becomes public |
 | Auditor | Decrypts the vault's payments with the company auditor key, checks the sum against the run total, exports CSV |
 | `/prover-check` | One registration proof and one payment proof from random data |
 

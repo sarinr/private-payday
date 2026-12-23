@@ -81,3 +81,5 @@ Installed by package managers with their own licence files; none are committed:
 | @noir-lang/noir_js 1.0.0-beta.11 | MIT OR Apache-2.0 |
 | React, Vite, buffer | MIT |
 | Playwright (tests only) | Apache-2.0 |
+| @fontsource-variable/archivo 5.3.1: the Archivo typeface, served with the web app | SIL Open Font License 1.1 |
+| @axe-core/playwright 4.14.1 (tests only) | MPL-2.0 |
