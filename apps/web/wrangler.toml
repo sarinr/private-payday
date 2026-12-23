@@ -1,0 +1,6 @@
+# Cloudflare Pages project for the static web app. Deploy with
+# `pnpm --filter @payday/web deploy:pages` after `wrangler login`.
+# Headers and the SPA fallback come from public/_headers and public/_redirects.
+name = "private-payday"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-23"

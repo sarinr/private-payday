@@ -9,7 +9,9 @@
     "build": "node scripts/copy-bb.mjs && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check:host": "node scripts/check-host-limits.mjs",
+    "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@payday/core": "workspace:*",
