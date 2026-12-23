@@ -154,6 +154,7 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
     for (const n of needles) expect(text.includes(n), `${where} must not contain ${n.slice(0, 6)}…`).toBe(false);
   }
   console.log(`checked ${needles.length} secrets and salary forms against ${consoleText.length} console lines, ${urls.length} URLs and the public pages (${browserName})`);
+  console.log(`prover restarts: ${consoleText.filter((t) => t.startsWith("prover worker restarted")).length}`);
 });
 
 /** Text and HTML of the public pages: the current verify page, the home page and How it works. */

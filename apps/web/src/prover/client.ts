@@ -58,6 +58,7 @@ function start(): Worker {
  * worker, starts a fresh one and sends each unanswered proof once more.
  */
 function restart(reason: string) {
+  console.warn(`prover worker restarted: ${reason}`);
   worker?.terminate();
   worker = undefined;
   const jobs = [...pending.values()];
