@@ -61,6 +61,13 @@ Every claim in the README and the docs, with the test or command that checks it 
 | The README's `@payday/core` example runs | `pnpm --filter @payday/core test` (example) |
 | pnpm 9.15.9 and 10.20.0 stop with `ERR_PNPM_UNSUPPORTED_ENGINE` and the required version; pnpm 11.0.0 switches itself to 12.3.4 and installs without changing the lockfile (23 Dec 2026) | `npx pnpm@<version> install` in a fresh clone, with an empty `PNPM_HOME` |
 
+## Platforms
+
+| Claim | Run |
+|---|---|
+| On Ubuntu 24.04 (GitHub Actions, no caches) `pnpm install && pnpm demo` ends in `VERIFIED`: 2 min 30 s wall time, peak memory 392 MiB (23 Dec 2026) | [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781) (`time.txt` in its artifact) |
+| On the same runner the contract build, tests, clippy and wasm hash check pass, and the web app's browser tests pass in Chromium, Firefox and WebKit | [contracts](https://github.com/sarinr/private-payday/actions/runs/51295374954), [web](https://github.com/sarinr/private-payday/actions/runs/51295374979), [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781) |
+
 ## Web app
 
 Browser tests run with Playwright against the production build, served with the production headers (`apps/web/scripts/serve-dist.mjs`), and against Stellar testnet: `pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e`.

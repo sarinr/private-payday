@@ -6,7 +6,7 @@ It is for employers who pay a team in stablecoins and do not want to publish sal
 
 ## Quick start
 
-Requirements: Node.js 22.12 or later, pnpm 12.3.4 or later, and internet access to Stellar testnet. No Rust, no Stellar CLI, no secrets. Tested on macOS.
+Requirements: Node.js 22.12 or later, pnpm 12.3.4 or later, and internet access to Stellar testnet. No Rust, no Stellar CLI, no secrets. Tested on macOS and on Ubuntu 24.04 (GitHub Actions).
 
 ```sh
 npm install -g pnpm@12.3.4   # if `pnpm --version` is older
