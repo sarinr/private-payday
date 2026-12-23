@@ -112,6 +112,11 @@ export async function start(role: Role, kind: string, label: string, fn: (ctl: C
   }
 }
 
+/** Forgets the "next step" note of `role`, so an old one is not shown on a later visit. */
+export function clearNext(role: Role) {
+  if (state.next[role]) set((s) => ({ ...s, next: { ...s.next, [role]: undefined } }));
+}
+
 export function clearProblem(role: Role) {
   set((s) => ({ ...s, problems: { ...s.problems, [role]: undefined } }));
 }

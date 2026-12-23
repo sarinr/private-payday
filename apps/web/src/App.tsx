@@ -46,7 +46,7 @@ export function App() {
   }, [path]);
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} />
       <main id="main" tabIndex={-1}>
         {m ? (

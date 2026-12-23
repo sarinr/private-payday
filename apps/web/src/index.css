@@ -34,8 +34,8 @@ html { scrollbar-color: var(--off) var(--desk); }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: var(--desk); }
 ::-webkit-scrollbar-thumb { background: var(--off); border: 3px solid var(--desk); border-radius: 8px; }
-.skip { position: absolute; left: -9999px; top: 8px; background: var(--tint); color: var(--on); padding: 8px 14px; z-index: 10; }
-.skip:focus { left: 8px; }
+.skip-link { position: absolute; left: -9999px; top: 8px; background: var(--tint); color: var(--on); padding: 8px 14px; z-index: 10; }
+.skip-link:focus { left: 8px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }

@@ -5,7 +5,7 @@ import { DEPLOYMENT, accountLink, contractLink, txLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { download, getWallets, setWallets, updateWallets, useWallets, type Wallets } from "../lib/session.ts";
 import { PERIOD_NOW, acceptOffer, createCompany, createGuestWallets, declineOffer, finishGuestSetup, fundRun, offerSalary, openRun, payEveryone, withdrawPay, type PayStatus } from "../lib/actions.ts";
-import { clearProblem, refreshEmployer, refreshWorker, resetGuest, start, useGuest, vaultBusy, type Role } from "../lib/guest-store.ts";
+import { clearNext, clearProblem, refreshEmployer, refreshWorker, resetGuest, start, useGuest, vaultBusy, type Role } from "../lib/guest-store.ts";
 import { explain, type Problem } from "../lib/errors.ts";
 import { proverInfo } from "../prover/client.ts";
 import { Cover, Go, Out, ProblemBox, StatusLine, useTitle } from "../components/ui.tsx";
@@ -134,6 +134,7 @@ function Employer({ w }: { w: Wallets }) {
   useEffect(() => {
     if (co) void refreshEmployer();
   }, [co?.vault, co?.agreements.length, co?.period]);
+  useEffect(() => () => clearNext("employer"), []);
 
   if (!co) {
     return (
@@ -347,6 +348,7 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
   useEffect(() => {
     void refreshWorker(index);
   }, [index, vault, w.company?.period]);
+  useEffect(() => () => clearNext(role), [role]);
 
   const received = chain?.payments.reduce((s, p) => s + p.amount, 0n) ?? 0n;
   const offer = chain?.offers.at(-1);

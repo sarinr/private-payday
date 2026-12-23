@@ -62,3 +62,12 @@ test("the proof limits link goes to OpenZeppelin's section, in a new tab", async
     await expect(a).toHaveAttribute("rel", "noreferrer");
   }
 });
+
+test("when Stellar RPC cannot be reached: could not check, and all seven checks still listed", async ({ page }, info) => {
+  test.skip(info.project.name !== "chrome", "checked once, in Chromium");
+  await page.route("https://soroban-testnet.stellar.org/**", (r) => r.abort());
+  await page.goto("/");
+  await expect(page.locator(".verdict.unknown")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator(".checks li.skip")).toHaveCount(7);
+  expect((await page.locator(".checks li").first().boundingBox())!.x).toBeGreaterThan(0);
+});
