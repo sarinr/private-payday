@@ -81,10 +81,15 @@ export const sc = {
   sym: (s: string) => xdr.ScVal.scvSymbol(s),
 };
 
-/** Transient RPC failures worth retrying: up to 5 times, with increasing delay. */
-function isTransient(e: unknown): boolean {
-  const t = String((e as { message?: string })?.message ?? JSON.stringify(e));
-  return /queue full|retry later|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|503|502|504|429|TRY_AGAIN_LATER/i.test(t);
+/**
+ * Transient RPC failures worth retrying: up to 5 times, with increasing delay.
+ * Includes the network errors of Node ("fetch failed"), Chromium ("Failed to
+ * fetch"), Firefox ("NetworkError"), Safari ("Load failed"), axios ("Network
+ * Error") and timeouts.
+ */
+export function isTransient(e: unknown): boolean {
+  const t = `${(e as { name?: string })?.name ?? ""} ${String((e as { message?: string })?.message ?? JSON.stringify(e))}`;
+  return /queue full|retry later|ECONNRESET|ETIMEDOUT|ECONNABORTED|EAI_AGAIN|fetch failed|Failed to fetch|NetworkError|Load failed|Network Error|timeout|timed out|TimeoutError|AbortError|socket hang up|503|502|504|429|TRY_AGAIN_LATER/i.test(t);
 }
 
 async function withRetry<T>(_label: string, fn: () => Promise<T>, attempts = 5): Promise<T> {
