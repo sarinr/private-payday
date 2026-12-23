@@ -166,7 +166,7 @@ check("reclaim delay 300 s is labelled a demo setting", good.company?.reclaimDel
   s.run = null;
   s.items = [];
   const r = evaluate(s, dep);
-  check("no run for the period → FAILED", r.result === "FAILED" && /no run for period/.test(r.checks.find((c) => c.id === 7)!.detail), r.label);
+  check("no run for the period → NO_RUN with one message, no failed checks", r.result === "NO_RUN" && /no payroll run for December 2026/.test(r.message ?? "") && r.checks.every((c) => c.status === "passed"), r.label);
 }
 // Reopened count is reported.
 {

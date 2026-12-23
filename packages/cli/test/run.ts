@@ -1,5 +1,5 @@
 // payday verify output rules, on reports built from synthetic snapshots.
-import { commit, computeRunFunding, evaluate, pointBytes, subModQ, sumPoints, toBytes32, type Deployment, type Item, type Snapshot } from "@payday/core";
+import { commit, computeRunFunding, evaluate, pointBytes, subModQ, sumPoints, toBytes32, type Deployment, type Item, type Snapshot, type VerificationReport } from "@payday/core";
 import { exitCode, formatReport } from "../src/verify-cmd.ts";
 
 let pass = 0, fail = 0;
@@ -71,6 +71,21 @@ console.log("verify output");
   s.run!.status = 2; s.run!.settled = 1; s.items[1]!.status = 0; s.items[1]!.c_transfer = null; s.items[1]!.delta = null; delete s.transfers[2];
   const r = evaluate(s, dep);
   check("unfinished run → INCOMPLETE, exit 2", r.label === "INCOMPLETE" && exitCode(r) === 2);
+}
+{
+  const s = snap();
+  s.run = null; s.items = []; s.agreements = {}; s.transfers = {};
+  const r = evaluate(s, dep);
+  const out = formatReport(r, "X");
+  check("no run → NO_RUN, exit 4, one plain message and no FAIL lines", r.label === "NO_RUN" && exitCode(r) === 4 && out.includes("no payroll run for December 2026") && !out.includes("[FAIL]"), out);
+}
+{
+  const r: VerificationReport = {
+    result: "COULD_NOT_CHECK", label: "COULD_NOT_CHECK", message: "Stellar RPC did not answer when reading the vault, so nothing was concluded. Try again in a minute.",
+    problem: { what: "the vault", error: "Failed to fetch" }, asset: { symbol: "", decimals: 7 }, vault: "CVAULT", period: 202612, company: null, run: null, checks: [], items: [],
+  };
+  const out = formatReport(r, "X");
+  check("read error → COULD_NOT_CHECK, exit 3, with the error as details", exitCode(r) === 3 && out.includes("Details: Failed to fetch") && out.includes("Result: COULD_NOT_CHECK"));
 }
 console.log("demo preflight");
 {

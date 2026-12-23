@@ -1,9 +1,10 @@
 // payday verify [<vault> <period>]: public verification from Stellar RPC
 // only. Check 6 may use a saved copy of the run's events when RPC no
-// longer has them. Exit codes: 0 VERIFIED, 2 INCOMPLETE, 1 FAILED.
+// longer has them. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE,
+// 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Rpc, formatAmount, verifyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
+import { EXIT_CODES, Rpc, formatAmount, verifyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
@@ -45,12 +46,17 @@ export function formatReport(r: VerificationReport, explorer: string): string {
       out.push(`    #${it.agreementId} ${it.worker} ${it.status} — ${m}${tx}`);
     }
   }
+  if (r.message) {
+    out.push("");
+    out.push(r.message);
+  }
+  if (r.problem) out.push(`Details: ${r.problem.error}`);
   out.push("");
   out.push(`Result: ${r.label}`);
   return out.join("\n");
 }
 
-export const exitCode = (r: VerificationReport) => (r.result === "VERIFIED" ? 0 : r.result === "INCOMPLETE" ? 2 : 1);
+export const exitCode = (r: VerificationReport) => EXIT_CODES[r.result];
 
 export async function verifyCommand(argv: string[]): Promise<number> {
   const flag = (name: string) => {

@@ -3,7 +3,7 @@
 // pure, so its verdicts are testable.
 import { scValToNative, xdr, type rpc } from "@stellar/stellar-sdk";
 import { checkFunding, checkMatch, fromBytes, hex, isIdentityPoint, pointFrom, sumPoints, type Point } from "./curve.ts";
-import { Rpc, sc } from "./chain.ts";
+import { Rpc, TxFailed, sc } from "./chain.ts";
 import {
   AgreementStatus,
   FactoryClient,
@@ -38,11 +38,30 @@ export interface ItemRow {
   transferSource: Source | null;
 }
 
+/** Verdicts, with the CLI's exit code for each. */
+export type VerificationResult = "VERIFIED" | "FAILED" | "INCOMPLETE" | "COULD_NOT_CHECK" | "NO_RUN";
+export const EXIT_CODES: Record<VerificationResult, number> = { VERIFIED: 0, FAILED: 1, INCOMPLETE: 2, COULD_NOT_CHECK: 3, NO_RUN: 4 };
+
+/** The seven checks, in order, with the names reports use. */
+export const CHECK_NAMES: Record<number, string> = {
+  1: "Vault runs the reviewed code",
+  2: "Token, verifier and verification keys match the deployment",
+  3: "Every worker signed",
+  4: "Fully funded",
+  5: "Paid equals agreed",
+  6: "Money really moved",
+  7: "Complete",
+};
+
 export interface VerificationReport {
-  result: "VERIFIED" | "INCOMPLETE" | "FAILED";
+  result: VerificationResult;
+  /** For NO_RUN and COULD_NOT_CHECK: one plain sentence. */
+  message?: string;
+  /** For COULD_NOT_CHECK: what could not be read, and the error. */
+  problem?: { what: string; error: string };
   /** The run's money: symbol and decimals read from the underlying token. */
   asset: { symbol: string; decimals: number };
-  /** "VERIFIED", "VERIFIED (6 of 7 checks)", "INCOMPLETE" or "FAILED". */
+  /** The result, or "VERIFIED (6 of 7 checks)" when check 6 could not be made. */
   label: string;
   vault: string;
   period: number;
@@ -75,7 +94,8 @@ export interface Snapshot {
   now: number;
   vaultWasmHash: string | null;
   isCompany: boolean;
-  company: Company;
+  /** Null when there is no payroll vault at the address. */
+  company: Company | null;
   token: { wasmHash: string | null; verifier: unknown; auditor: unknown; underlying: unknown };
   verifier: { wasmHash: string | null; admin: unknown; managerCount: number; vkSha256: Record<string, string | null> };
   run: Run | null;
@@ -112,6 +132,11 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     checks.push({ id, name, status, detail, ...(source ? { source } : {}) });
   const run = s.run;
 
+  if (!s.company) {
+    push(1, CHECK_NAMES[1]!, "failed", "there is no payroll vault at this address");
+    return finish(s, checks, [], dep);
+  }
+
   // 1. Reviewed code, made by our factory.
   {
     const codeOk = s.vaultWasmHash === dep.wasm_hashes.payday_vault;
@@ -142,12 +167,7 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
       problems.length ? problems.join("; ") : "token, verifier, six verification keys; no one can change them");
   }
 
-  if (!run) {
-    for (const [id, name] of [[3, "Every worker signed"], [4, "Fully funded"], [5, "Paid equals agreed"], [6, "Money really moved"], [7, "Complete"]] as const) {
-      push(id, name, "failed", `no run for period ${s.period}`);
-    }
-    return finish(s, checks, [], dep);
-  }
+  if (!run) return finish(s, checks, [], dep);
 
   // 3. Every roster agreement was accepted by its worker.
   {
@@ -239,6 +259,20 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
 
 function finish(s: Snapshot, checks: Check[], items: ItemRow[], _dep: Deployment): VerificationReport {
   const failed = checks.some((c) => c.status === "failed");
+  if (!failed && !s.run) {
+    return {
+      result: "NO_RUN",
+      label: "NO_RUN",
+      message: `This vault has no payroll run for ${monthName(s.period)} (period ${s.period}).`,
+      asset: s.asset ?? { symbol: "", decimals: 7 },
+      vault: s.vault,
+      period: s.period,
+      company: s.company ? companyInfo(s.company) : null,
+      run: null,
+      checks,
+      items: [],
+    };
+  }
   const incomplete = checks.some((c) => c.status === "incomplete");
   const unchecked = checks.filter((c) => c.status === "not_checked");
   let result: VerificationReport["result"];
@@ -254,7 +288,6 @@ function finish(s: Snapshot, checks: Check[], items: ItemRow[], _dep: Deployment
     const passed = checks.filter((c) => c.status === "passed").length;
     label = unchecked.length ? `VERIFIED (${passed} of ${checks.length} checks)` : "VERIFIED";
   }
-  const delay = Number(s.company.reclaim_delay_secs);
   const run = s.run;
   return {
     result,
@@ -262,12 +295,7 @@ function finish(s: Snapshot, checks: Check[], items: ItemRow[], _dep: Deployment
     asset: s.asset ?? { symbol: "", decimals: 7 },
     vault: s.vault,
     period: s.period,
-    company: {
-      name: s.company.name,
-      employer: s.company.employer,
-      reclaimDelaySecs: delay,
-      reclaimDelayNote: delay === DEMO_RECLAIM_DELAY_SECS ? "demo setting" : "",
-    },
+    company: s.company ? companyInfo(s.company) : null,
     run: run
       ? {
           status: RUN_STATUS_NAME[run.status] ?? String(run.status),
@@ -283,6 +311,19 @@ function finish(s: Snapshot, checks: Check[], items: ItemRow[], _dep: Deployment
     checks,
     items,
   };
+}
+
+function companyInfo(c: Company): NonNullable<VerificationReport["company"]> {
+  const delay = Number(c.reclaim_delay_secs);
+  return { name: c.name, employer: c.employer, reclaimDelaySecs: delay, reclaimDelayNote: delay === DEMO_RECLAIM_DELAY_SECS ? "demo setting" : "" };
+}
+
+/** "December 2026" for period 202612. */
+export function monthName(period: number): string {
+  const y = Math.floor(period / 100);
+  const m = period % 100;
+  if (m < 1 || m > 12) return String(period);
+  return `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]} ${y}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -335,21 +376,21 @@ function cursorLedger(cursor: string | undefined): number {
  * on. RPC scans a limited ledger range per request and may answer with an
  * empty page and a cursor, so this pages until the cursor reaches the tip.
  */
-export async function fetchRunEvents(r: Rpc, vault: string, token: string, startLedger?: number): Promise<SavedEvent[]> {
+export async function fetchRunEvents(r: Rpc, vault: string, token: string, startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   try {
-    return await fetchEventsFrom(r, vault, token, startLedger);
+    return await fetchEventsFrom(r, vault, token, startLedger, endLedger);
   } catch (e) {
     // RPC prunes its oldest ledgers continuously; a start that fell out of the
     // window between reading it and asking is refused. Re-read and retry once.
     if (!/startLedger must be within/i.test(String((e as Error)?.message ?? e))) throw e;
-    return fetchEventsFrom(r, vault, token, startLedger);
+    return fetchEventsFrom(r, vault, token, startLedger, endLedger);
   }
 }
 
 /** Ledgers kept between the start and RPC's oldest ledger, so the start is not pruned mid-request. */
 const WINDOW_MARGIN = 120;
 
-async function fetchEventsFrom(r: Rpc, vault: string, token: string, startLedger?: number): Promise<SavedEvent[]> {
+async function fetchEventsFrom(r: Rpc, vault: string, token: string, startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   const health = (await r.server.getHealth()) as { oldestLedger?: number; latestLedger?: number };
   const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
   const start = Math.max(startLedger ?? oldest, oldest);
@@ -364,7 +405,7 @@ async function fetchEventsFrom(r: Rpc, vault: string, token: string, startLedger
       out.push({ txHash: e.txHash, ledger: e.ledger, contractId: eventContractId(e), topics: e.topic.map(scB64), data: scB64(e.value) });
     }
     const next = res.cursor;
-    const reached = cursorLedger(next) >= Number(res.latestLedger) - 1;
+    const reached = cursorLedger(next) >= Math.min(Number(res.latestLedger) - 1, endLedger ?? Infinity);
     if (!next || next === cursor || (res.events.length < 200 && reached)) break;
     cursor = next;
   }
@@ -394,79 +435,215 @@ export function transfersFromEvents(events: SavedEvent[], vault: string, token: 
   return out;
 }
 
+/**
+ * The ledgers that closed around two Unix times, estimated from the close
+ * times of RPC's oldest and latest ledgers, with a margin of `margin` ledgers.
+ */
+async function ledgerWindow(r: Rpc, fromTime: number, toTime: number, margin = 720): Promise<[number, number]> {
+  const h = (await r.server.getHealth()) as {
+    oldestLedger?: number;
+    latestLedger?: number;
+    oldestLedgerCloseTime?: string;
+    latestLedgerCloseTime?: string;
+  };
+  const [l0, l1] = [Number(h.oldestLedger), Number(h.latestLedger)];
+  const [t0, t1] = [Number(h.oldestLedgerCloseTime), Number(h.latestLedgerCloseTime)];
+  if (!(l1 > l0) || !(t1 > t0)) throw new Error("RPC did not report its ledger window");
+  const at = (t: number) => Math.round(l0 + ((t - t0) * (l1 - l0)) / (t1 - t0));
+  return [Math.max(l0, at(fromTime) - margin), Math.min(l1, at(toTime) + margin)];
+}
+
 async function sha256Hex(b: Uint8Array): Promise<string> {
   const d = await globalThis.crypto.subtle.digest("SHA-256", b as unknown as ArrayBuffer);
   return hex(new Uint8Array(d));
 }
 
-/** Reads everything verification needs from Stellar RPC; check 6 may use `saved`. */
-export async function collectSnapshot(r: Rpc, dep: Deployment, vault: string, period: number, saved?: SavedRun): Promise<Snapshot> {
+/** A read that kept failing: the verdict is COULD_NOT_CHECK, never FAILED. */
+export class CouldNotCheck extends Error {
+  constructor(
+    readonly what: string,
+    readonly error: string,
+  ) {
+    super(`could not read ${what} from Stellar RPC: ${error}`);
+  }
+}
+
+/** Vault errors that mean "this does not exist": AgreementNotFound, RunNotFound, ItemNotFound. */
+const NOT_FOUND_CODES = new Set([4, 15, 18]);
+
+/** True only for a confirmed "not found": a missing ledger entry or a vault not-found error. */
+export function isNotFound(e: unknown): boolean {
+  if (e instanceof TxFailed && e.contractError !== undefined) return NOT_FOUND_CODES.has(e.contractError);
+  const t = String((e as Error)?.message ?? e);
+  return /Error\(Storage, MissingValue\)|contract \S+ not found|\bMissingValue\b/.test(t);
+}
+
+/** How reads are retried. Tests set the delays to zero. */
+export const readPolicy = { attempts: 3, delayMs: (attempt: number) => 400 * 3 ** (attempt - 1) };
+
+/** Reads once, retrying any failure but a confirmed "not found", which returns null. */
+async function read<T>(what: string, fn: () => Promise<T>): Promise<T | null> {
+  let last: unknown;
+  for (let attempt = 1; attempt <= readPolicy.attempts; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (isNotFound(e)) return null;
+      last = e;
+      if (attempt < readPolicy.attempts) await new Promise((res) => setTimeout(res, readPolicy.delayMs(attempt)));
+    }
+  }
+  throw new CouldNotCheck(what, String((last as Error)?.message ?? last));
+}
+
+/** Like `read`, for values that must exist. */
+async function must<T>(what: string, fn: () => Promise<T>): Promise<T> {
+  const v = await read(what, fn);
+  if (v === null) throw new CouldNotCheck(what, "not found");
+  return v;
+}
+
+/** Runs `fns` with at most `n` in flight. */
+async function limited<T>(n: number, fns: (() => Promise<T>)[]): Promise<T[]> {
+  const out: T[] = new Array(fns.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < fns.length) {
+      const i = next++;
+      out[i] = await fns[i]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, fns.length) }, worker));
+  return out;
+}
+
+/** Called with each check as soon as its data is read, before the verdict. */
+export type OnCheck = (c: Check) => void;
+
+/**
+ * Reads everything verification needs from Stellar RPC, in parallel; check 6
+ * may use `saved`. Throws CouldNotCheck when a read keeps failing.
+ */
+export async function collectSnapshot(
+  r: Rpc,
+  dep: Deployment,
+  vault: string,
+  period: number,
+  saved?: SavedRun,
+  onCheck?: OnCheck,
+): Promise<Snapshot> {
   const v = new VaultClient(r, vault);
   const f = new FactoryClient(r, dep.contracts.factory);
-  const [vaultWasmHash, isCompany, company] = await Promise.all([r.contractWasmHash(vault), f.isCompany(vault), v.company()]);
-
-  const tokenStore = await r.instanceStorage(company.token);
-  const token = {
-    wasmHash: await r.contractWasmHash(company.token),
-    verifier: tokenStore.get('["Verifier"]'),
-    auditor: tokenStore.get('["Auditor"]'),
-    underlying: tokenStore.get('["UnderlyingAsset"]'),
-  };
-  const verifierId = String(token.verifier ?? dep.contracts.verifier);
-  const vkSha256: Record<string, string | null> = {};
-  for (const [name, id] of Object.entries(CIRCUIT_IDS)) {
-    try {
-      vkSha256[name] = await sha256Hex(await r.view<Uint8Array>(verifierId, "get_verification_key", [sc.u32(id)]));
-    } catch {
-      vkSha256[name] = null;
-    }
-  }
-  const verifier = {
-    wasmHash: await r.contractWasmHash(verifierId),
-    admin: await r.view(verifierId, "get_admin"),
-    managerCount: Number(await r.view(verifierId, "get_role_member_count", [sc.sym("manager")])),
-    vkSha256,
+  const emit = (s: Partial<Snapshot>, ids: number[]) => {
+    if (!onCheck) return;
+    const full = {
+      vault,
+      period,
+      now: Math.floor(Date.now() / 1000),
+      vaultWasmHash: null,
+      isCompany: false,
+      company: null,
+      token: { wasmHash: null, verifier: null, auditor: null, underlying: null },
+      verifier: { wasmHash: null, admin: null, managerCount: 0, vkSha256: {} },
+      run: null,
+      items: [],
+      agreements: {},
+      transfers: {},
+      ...s,
+    } as Snapshot;
+    for (const c of evaluate(full, dep).checks) if (ids.includes(c.id)) onCheck(c);
   };
 
-  let run: Run | null = null;
-  try {
-    run = await v.run(period);
-  } catch {
-    run = null;
-  }
-  const items = run ? await v.items(period) : [];
-  const agreements: Record<number, Agreement | null> = {};
-  for (const it of items) {
-    try {
-      agreements[it.agreement_id] = await v.agreement(it.agreement_id);
-    } catch {
-      agreements[it.agreement_id] = null;
-    }
-  }
-
-  let transfers: Record<number, TransferEvidence> = {};
-  if (items.some((i) => i.status === ItemStatus.Settled)) {
-    try {
-      transfers = transfersFromEvents(await fetchRunEvents(r, vault, company.token), vault, company.token, period, items, "rpc");
-    } catch {
-      transfers = {};
+  const pCompany = read("the vault", () => v.company());
+  const pCode = Promise.all([read("the vault's code", () => r.contractWasmHash(vault)), must("the factory's company list", () => f.isCompany(vault))]);
+  const pToken = pCompany.then(async (company) => {
+    if (!company) return null;
+    const [store, wasmHash] = await Promise.all([
+      must("the token", () => r.instanceStorage(company.token)),
+      read("the token's code", () => r.contractWasmHash(company.token)),
+    ]);
+    return { wasmHash, verifier: store.get('["Verifier"]'), auditor: store.get('["Auditor"]'), underlying: store.get('["UnderlyingAsset"]') };
+  });
+  const pVerifier = pToken.then(async (token) => {
+    const id = String(token?.verifier ?? dep.contracts.verifier);
+    const names = Object.keys(dep.verification_keys_sha256);
+    const [wasmHash, admin, managers, ...keys] = await limited<unknown>(8, [
+      () => read("the verifier's code", () => r.contractWasmHash(id)),
+      () => read("the verifier's admin", () => r.view(id, "get_admin")),
+      () => must("the verifier's managers", () => r.view(id, "get_role_member_count", [sc.sym("manager")])),
+      ...names.map((n) => async () => {
+        const k = await read(`verification key ${n}`, () => r.view<Uint8Array>(id, "get_verification_key", [sc.u32(CIRCUIT_IDS[n]!)]));
+        return k ? sha256Hex(k) : null;
+      }),
+    ]);
+    const vkSha256: Record<string, string | null> = {};
+    names.forEach((n, i) => (vkSha256[n] = (keys[i] as string | null) ?? null));
+    return { wasmHash: wasmHash as string | null, admin, managerCount: Number(managers), vkSha256 };
+  });
+  const pRun = read(`the run for period ${period}`, () => v.run(period));
+  const pItems = pRun.then((run) => (run ? must("the run's items", () => v.items(period)) : ([] as Item[])));
+  const pAgreements = pItems.then(async (items) => {
+    const list = await limited(
+      8,
+      items.map((it) => () => read(`agreement ${it.agreement_id}`, () => v.agreement(it.agreement_id))),
+    );
+    return Object.fromEntries(items.map((it, i) => [it.agreement_id, list[i] ?? null])) as Record<number, Agreement | null>;
+  });
+  const pTransfers = Promise.all([pItems, pCompany]).then(async ([items, company]) => {
+    const settled = items.filter((i) => i.status === ItemStatus.Settled);
+    if (!company || !settled.length) return {} as Record<number, TransferEvidence>;
+    const want = (t: Record<number, TransferEvidence>) => settled.every((i) => t[i.agreement_id]);
+    const times = settled.map((i) => Number(i.settled_at));
+    // The settlements' own ledgers first; the whole RPC window if that misses any.
+    let transfers = await must("the run's events", async () => {
+      const [from, to] = await ledgerWindow(r, Math.min(...times), Math.max(...times));
+      return transfersFromEvents(await fetchRunEvents(r, vault, company.token, from, to), vault, company.token, period, items, "rpc");
+    });
+    if (!want(transfers)) {
+      transfers = await must("the run's events", async () =>
+        transfersFromEvents(await fetchRunEvents(r, vault, company.token), vault, company.token, period, items, "rpc"),
+      );
     }
     if (saved && saved.vault === vault && saved.period === period) {
       const fromSaved = transfersFromEvents(saved.events, vault, company.token, period, items, "saved copy");
-      for (const [id, ev] of Object.entries(fromSaved)) {
-        if (!transfers[Number(id)]) transfers[Number(id)] = ev;
-      }
+      for (const [id, ev] of Object.entries(fromSaved)) if (!transfers[Number(id)]) transfers[Number(id)] = ev;
     }
+    return transfers;
+  });
+  const pAsset = pCompany.then(async (company) => {
+    if (!company) return { symbol: "", decimals: 7 };
+    const [symbol, decimals] = await Promise.all([
+      read("the asset's symbol", () => r.view<string>(company.usdc, "symbol")),
+      read("the asset's decimals", () => r.view(company.usdc, "decimals")),
+    ]);
+    return { symbol: symbol ?? "", decimals: decimals === null ? 7 : Number(decimals) };
+  });
+
+  // Report each check as soon as its inputs are in.
+  if (onCheck) {
+    void Promise.all([pCode, pCompany]).then(([[h, isC], company]) => emit({ vaultWasmHash: h, isCompany: isC, company }, [1])).catch(() => {});
+    void Promise.all([pCode, pCompany, pToken, pVerifier])
+      .then(([[h, isC], company, token, verifier]) => token && emit({ vaultWasmHash: h, isCompany: isC, company, token, verifier }, [2]))
+      .catch(() => {});
+    void Promise.all([pCode, pCompany, pToken, pVerifier, pRun, pItems, pAgreements])
+      .then(([[h, isC], company, token, verifier, run, items, agreements]) => {
+        if (token && run) emit({ vaultWasmHash: h, isCompany: isC, company, token, verifier, run, items, agreements }, [3, 4, 5, 7]);
+      })
+      .catch(() => {});
   }
 
-  let asset = { symbol: "", decimals: 7 };
-  try {
-    asset = { symbol: await r.view<string>(company.usdc, "symbol"), decimals: Number(await r.view(company.usdc, "decimals")) };
-  } catch {
-    // Not a SEP-41 token with metadata: show the bare amount.
-  }
-
-  return {
+  const [[vaultWasmHash, isCompany], company, token, verifier, run, items, agreements, transfers, asset] = await Promise.all([
+    pCode,
+    pCompany,
+    pToken,
+    pVerifier,
+    pRun,
+    pItems,
+    pAgreements,
+    pTransfers,
+    pAsset,
+  ]);
+  const snapshot: Snapshot = {
     asset,
     vault,
     period,
@@ -474,18 +651,44 @@ export async function collectSnapshot(r: Rpc, dep: Deployment, vault: string, pe
     vaultWasmHash,
     isCompany,
     company,
-    token,
+    token: token ?? { wasmHash: null, verifier: null, auditor: null, underlying: null },
     verifier,
     run,
     items,
     agreements,
     transfers,
   };
+  emit(snapshot, [6]);
+  return snapshot;
 }
 
-/** `collectSnapshot` then `evaluate`: the same function the CLI and the web app run. */
-export async function verifyRun(r: Rpc, dep: Deployment, vault: string, period: number, saved?: SavedRun): Promise<VerificationReport> {
-  return evaluate(await collectSnapshot(r, dep, vault, period, saved), dep);
+/** `collectSnapshot` then `evaluate`: the same function the CLI and the web app run. Never throws for a read error. */
+export async function verifyRun(
+  r: Rpc,
+  dep: Deployment,
+  vault: string,
+  period: number,
+  saved?: SavedRun,
+  onCheck?: OnCheck,
+): Promise<VerificationReport> {
+  try {
+    return evaluate(await collectSnapshot(r, dep, vault, period, saved, onCheck), dep);
+  } catch (e) {
+    if (!(e instanceof CouldNotCheck)) throw e;
+    return {
+      result: "COULD_NOT_CHECK",
+      label: "COULD_NOT_CHECK",
+      message: `Stellar RPC did not answer when reading ${e.what}, so nothing was concluded. Try again in a minute.`,
+      problem: { what: e.what, error: e.error },
+      asset: { symbol: "", decimals: 7 },
+      vault,
+      period,
+      company: null,
+      run: null,
+      checks: [],
+      items: [],
+    };
+  }
 }
 
 /** "22,699 PTD": whole units with thousands separators, decimals only when present. */
