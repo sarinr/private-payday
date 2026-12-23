@@ -382,30 +382,50 @@ export async function fetchRunEvents(r: Rpc, vault: string, token: string, start
 
 /** Every event of `contractIds` in the RPC window, from `startLedger` to `endLedger`. */
 export async function fetchContractEvents(r: Rpc, contractIds: string[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+  return fetchFiltered(r, [{ type: "contract" as const, contractIds }], startLedger, endLedger);
+}
+
+/** Only what check 6 needs: the vault's item_settled events and the token's transfers from the vault. */
+export async function fetchSettlementEvents(r: Rpc, vault: string, token: string, startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+  const sym = (s: string) => scB64(xdr.ScVal.scvSymbol(s));
+  const addr = scB64(sc.addr(vault));
+  return fetchFiltered(
+    r,
+    [
+      { type: "contract" as const, contractIds: [vault], topics: [[sym("item_settled"), "*", "*"]] },
+      { type: "contract" as const, contractIds: [token], topics: [[sym("transfer"), addr, "*"]] },
+    ],
+    startLedger,
+    endLedger,
+  );
+}
+
+type EventFilter = { type: "contract"; contractIds: string[]; topics?: string[][] };
+
+async function fetchFiltered(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   try {
-    return await fetchEventsFrom(r, contractIds, startLedger, endLedger);
+    return await fetchEventsFrom(r, filters, startLedger, endLedger);
   } catch (e) {
     // RPC prunes its oldest ledgers continuously; a start that fell out of the
     // window between reading it and asking is refused. Re-read and retry once.
     if (!/startLedger must be within/i.test(String((e as Error)?.message ?? e))) throw e;
-    return fetchEventsFrom(r, contractIds, startLedger, endLedger);
+    return fetchEventsFrom(r, filters, startLedger, endLedger);
   }
 }
 
 /** Ledgers kept between the start and RPC's oldest ledger, so the start is not pruned mid-request. */
 const WINDOW_MARGIN = 120;
 
-async function fetchEventsFrom(r: Rpc, contractIds: string[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   const health = (await r.server.getHealth()) as { oldestLedger?: number; latestLedger?: number };
   const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
   const start = Math.max(startLedger ?? oldest, oldest);
   const out: SavedEvent[] = [];
-  const filters = [{ type: "contract" as const, contractIds }];
   let cursor: string | undefined;
   for (let page = 0; page < 500; page++) {
     const res = cursor
       ? await r.server.getEvents({ cursor, filters, limit: 200 })
-      : await r.server.getEvents({ startLedger: start, filters, limit: 200 });
+      : await r.server.getEvents({ startLedger: start, ...(endLedger ? { endLedger } : {}), filters, limit: 200 } as rpc.Api.GetEventsRequest);
     for (const e of res.events) {
       out.push({ txHash: e.txHash, ledger: e.ledger, contractId: eventContractId(e), topics: e.topic.map(scB64), data: scB64(e.value) });
     }
@@ -561,16 +581,13 @@ export async function collectSnapshot(
 
   const pCompany = read("the vault", () => v.company());
   const pCode = Promise.all([read("the vault's code", () => r.contractWasmHash(vault)), must("the factory's company list", () => f.isCompany(vault))]);
-  const pToken = pCompany.then(async (company) => {
-    if (!company) return null;
-    const [store, wasmHash] = await Promise.all([
-      must("the token", () => r.instanceStorage(company.token)),
-      read("the token's code", () => r.contractWasmHash(company.token)),
-    ]);
-    return { wasmHash, verifier: store.get('["Verifier"]'), auditor: store.get('["Auditor"]'), underlying: store.get('["UnderlyingAsset"]') };
-  });
-  const pVerifier = pToken.then(async (token) => {
-    const id = String(token?.verifier ?? dep.contracts.verifier);
+  // The deployment's token and verifier are read at once, in parallel with
+  // the vault; if the vault points elsewhere they are read again from there.
+  const readToken = async (id: string) => {
+    const [store, wasmHash] = await Promise.all([must("the token", () => r.instanceStorage(id)), read("the token's code", () => r.contractWasmHash(id))]);
+    return { id, wasmHash, verifier: store.get('["Verifier"]'), auditor: store.get('["Auditor"]'), underlying: store.get('["UnderlyingAsset"]') };
+  };
+  const readVerifier = async (id: string) => {
     const names = Object.keys(dep.verification_keys_sha256);
     const [wasmHash, admin, managers, ...keys] = await limited<unknown>(8, [
       () => read("the verifier's code", () => r.contractWasmHash(id)),
@@ -583,7 +600,21 @@ export async function collectSnapshot(
     ]);
     const vkSha256: Record<string, string | null> = {};
     names.forEach((n, i) => (vkSha256[n] = (keys[i] as string | null) ?? null));
-    return { wasmHash: wasmHash as string | null, admin, managerCount: Number(managers), vkSha256 };
+    return { id, wasmHash: wasmHash as string | null, admin, managerCount: Number(managers), vkSha256 };
+  };
+  const early = { token: readToken(dep.contracts.token), verifier: readVerifier(dep.contracts.verifier) };
+  // Settled promises that are never awaited must not be reported as unhandled.
+  early.token.catch(() => {});
+  early.verifier.catch(() => {});
+  const pToken = pCompany.then(async (company) => {
+    if (!company) return null;
+    const { id: _, ...token } = company.token === dep.contracts.token ? await early.token : await readToken(company.token);
+    return token;
+  });
+  const pVerifier = pToken.then(async (token) => {
+    const id = String(token?.verifier ?? dep.contracts.verifier);
+    const { id: _, ...v } = id === dep.contracts.verifier ? await early.verifier : await readVerifier(id);
+    return v;
   });
   const pRun = read(`the run for period ${period}`, () => v.run(period));
   const pItems = pRun.then((run) => (run ? must("the run's items", () => v.items(period)) : ([] as Item[])));
@@ -602,11 +633,11 @@ export async function collectSnapshot(
     // The settlements' own ledgers first; the whole RPC window if that misses any.
     let transfers = await must("the run's events", async () => {
       const [from, to] = await ledgerWindow(r, Math.min(...times), Math.max(...times));
-      return transfersFromEvents(await fetchRunEvents(r, vault, company.token, from, to), vault, company.token, period, items, "rpc");
+      return transfersFromEvents(await fetchSettlementEvents(r, vault, company.token, from, to), vault, company.token, period, items, "rpc");
     });
     if (!want(transfers)) {
       transfers = await must("the run's events", async () =>
-        transfersFromEvents(await fetchRunEvents(r, vault, company.token), vault, company.token, period, items, "rpc"),
+        transfersFromEvents(await fetchSettlementEvents(r, vault, company.token), vault, company.token, period, items, "rpc"),
       );
     }
     if (saved && saved.vault === vault && saved.period === period) {
