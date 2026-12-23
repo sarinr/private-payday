@@ -69,7 +69,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | A worker decrypts the exact amount of each payment, and the vault's balance can be rebuilt from its events | `pnpm --filter @payday/core test` (wallet) |
 | Totals print with the token's unit; 300 s is labelled a demo setting; the reopened count shows when above 0 | `pnpm --filter @payday/cli test` |
 | The demo stops when a transaction would pass the fee cap, and fits at a 242× rent price (measured on testnet on 22 Dec 2026 as the price of the fee probe) | `pnpm --filter @payday/cli test` (demo preflight) |
-| A full demo spent 0.72–0.76 XLM and took 2 min 18 s to 3 min 23 s (seven runs on macOS and Ubuntu, 23 Dec 2026) | `pnpm demo` prints the fees per account |
+| A full demo spent 0.72 to 1.16 XLM and took 2 min 18 s to 3 min 23 s (nine runs on macOS and Ubuntu, 23 Dec 2026; fees rose during the day) | `pnpm demo` prints the fees per account |
 | The README's `@payday/core` example runs | `pnpm --filter @payday/core test` (example) |
 | pnpm 9.15.9 and 10.20.0 stop with `ERR_PNPM_UNSUPPORTED_ENGINE` and the required version; pnpm 11.0.0 switches itself to 12.3.4 and installs without changing the lockfile (23 Dec 2026) | `npx pnpm@<version> install` in a fresh clone, with an empty `PNPM_HOME` |
 
@@ -77,7 +77,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 
 | Claim | Run |
 |---|---|
-| On Ubuntu 24.04 (GitHub Actions, no caches) `pnpm install && pnpm demo` ends in `VERIFIED`: 2 min 30 s wall time, peak memory 392 MiB (23 Dec 2026) | [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781) (`time.txt` in its artifact) |
+| On Ubuntu 24.04 (GitHub Actions, no caches) `pnpm install && pnpm demo` ends in `VERIFIED`: 2 min 30 s wall time, peak memory 392 MiB, and after the redesign 2 min 33 s, 400 MiB, with the browser tests passing (23 Dec 2026) | [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781), [testnet-demo after the redesign](https://github.com/sarinr/private-payday/actions/runs/51333371947) (`time.txt` in each artifact) |
 | On the same runner the contract build, tests, clippy and wasm hash check pass, and the web app's browser tests pass in Chromium, Firefox and WebKit | [contracts](https://github.com/sarinr/private-payday/actions/runs/51295374954), [web](https://github.com/sarinr/private-payday/actions/runs/51295374979), [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781) |
 
 ## Web app
@@ -91,6 +91,7 @@ Browser tests run with Playwright against the production build, served with the 
 | Two visitors can try to cheat at once | `e2e/cheat.spec.ts` | pass | | | |
 | A full guest payroll reaches `VERIFIED`, continues after a reload mid-payroll, and no known test salary or key appears in the console, any URL or the public pages | `e2e/guest.spec.ts` (`GUEST_BROWSERS=firefox,safari` adds engines) | pass | pass | pass | |
 | An employer skips the vault key backup; a worker declines; a wallet backup is downloaded, forgotten and loaded | `e2e/guest-extras.spec.ts` | pass | | | |
+| A guest setup whose worker registration did not finish says so and finishes it | `e2e/guest-extras.spec.ts` | pass | | | |
 | Leaving a role tab during accept, fund and pay keeps the action, its progress and the lock (the Employer tab shows "paying n of 3"); the run ends `Settled` with exactly one payment per worker | `e2e/guest.spec.ts` | pass | pass | pass | |
 | A worker withdraws part of their pay after a warning that the amount becomes public, and sees the transaction | `e2e/guest.spec.ts` | pass | pass | pass | |
 | A period with no run shows "No payroll run" and no failed check | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
@@ -103,9 +104,11 @@ Browser tests run with Playwright against the production build, served with the 
 
 ### Live site
 
-The same tests pass against https://private-payday.pages.dev (deployed from commit `2f07fec`, 23 Dec 2026): `BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari pnpm --filter @payday/web exec playwright test`, 34 passed. Guest payroll ran in Chromium, Firefox and WebKit at the same time, and two visitors tried to cheat at the same time. Every page, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers`; served HTML, scripts and wasm are byte-identical to the build. For three guest runs and one guest company with no run, `pnpm verify <vault> 202612` and the live verify page gave the same result and the same seven check results.
+https://private-payday.pages.dev, deployed from a clean checkout of commit `1e84d02` on 23 Dec 2026 (later commits change only tests and docs). Every page, `/verify/...` link, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers` (no `unsafe-inline`, no `data:` images, `object-src 'none'`); the served HTML is byte-identical to the build, with nothing added by the host.
 
-Proving time on the live site, same machine, registration proof (including downloading the prover and its setup file) then payment proof, isolated with 8 threads: Chromium 4.31 s, 1.64 s; Firefox 3.31 s, 1.87 s; WebKit 2.86 s, 1.16 s.
+`BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari pnpm --filter @payday/web exec playwright test`: Chromium 24 passed, Firefox 10, WebKit 9 passed and 1 failed (the page crashed while proving; the same test passed 3 of 3 times when rerun alone), Pixel 7 9, iPhone 15 8. Guest payrolls ran in the three engines at the same time, 0 prover worker restarts. On the live site the official run verified in 2.2 s in every engine; the previous version took 13.1 to 13.2 s in Chromium.
+
+Proving on the live site, registration (with prover download) then payment, 8 threads: Chromium 2.65 s, 1.40 s; Firefox 2.75 s, 1.60 s; WebKit 2.32 to 3.04 s, 1.12 to 1.20 s.
 
 ### Local build
 
