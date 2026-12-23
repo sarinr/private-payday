@@ -1,5 +1,6 @@
-// Serves dist/ with the headers from dist/_headers and the SPA fallback from
-// dist/_redirects, the way Cloudflare Pages will, so tests see production headers.
+// Serves dist/ with the headers from dist/_headers and, like Cloudflare Pages
+// without a 404.html, index.html for any path that is not a file, so tests see
+// production behaviour.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
