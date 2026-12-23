@@ -34,8 +34,13 @@ export type ProveResponse =
 
 self.postMessage({ ready: true, threads, isolated });
 
-self.onmessage = async (ev: MessageEvent<ProveRequest>) => {
-  const { id, circuit, inputs } = ev.data;
+// One proof at a time: noir_js and bb.js are not safe to enter twice at once.
+let queue: Promise<void> = Promise.resolve();
+self.onmessage = (ev: MessageEvent<ProveRequest>) => {
+  queue = queue.then(() => handle(ev.data));
+};
+
+async function handle({ id, circuit, inputs }: ProveRequest): Promise<void> {
   const t0 = performance.now();
   try {
     const r = await provers[circuit].prove(inputs);
@@ -47,4 +52,4 @@ self.onmessage = async (ev: MessageEvent<ProveRequest>) => {
     const setup = /NetCrs|crs\.aztec|g1\.dat|g2\.dat/i.test(String((e as Error)?.stack ?? "") + error);
     (self as unknown as Worker).postMessage({ id, ok: false, error, setup } satisfies ProveResponse);
   }
-};
+}

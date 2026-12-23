@@ -10,26 +10,74 @@ export interface ProverInfo {
 
 export class ProverSetupFailed extends Error {}
 
+/** A proof that takes longer than this means the worker is stuck. */
+const PROOF_TIMEOUT_MS = 180_000;
+
+interface Job {
+  circuit: ProveRequest["circuit"];
+  inputs: Record<string, string>;
+  tries: number;
+  timer?: ReturnType<typeof setTimeout>;
+  settle: (r: ProveResponse) => void;
+  fail: (e: Error) => void;
+}
+
 let worker: Worker | undefined;
 let info: Promise<ProverInfo> | undefined;
 let nextId = 1;
-const pending = new Map<number, (r: ProveResponse) => void>();
+const pending = new Map<number, Job>();
 export const timings: { circuit: string; ms: number }[] = [];
 
 function start(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  worker = w;
   info = new Promise((resolve) => {
-    worker!.addEventListener("message", (ev: MessageEvent) => {
+    w.addEventListener("message", (ev: MessageEvent) => {
       const d = ev.data as { ready?: boolean; threads?: number; isolated?: boolean } & Partial<ProveResponse>;
       if (d.ready) resolve({ threads: d.threads ?? 1, isolated: d.isolated ?? false });
       else if (typeof d.id === "number") {
-        pending.get(d.id)?.(d as ProveResponse);
+        const job = pending.get(d.id);
         pending.delete(d.id);
+        if (job) {
+          clearTimeout(job.timer);
+          job.settle(d as ProveResponse);
+        }
       }
     });
   });
-  return worker;
+  w.addEventListener("error", (ev) => {
+    ev.preventDefault();
+    if (worker === w) restart(ev.message || "uncaught error");
+  });
+  return w;
+}
+
+/**
+ * A wasm trap in the worker leaves its proof unanswered for good. Ends that
+ * worker, starts a fresh one and sends each unanswered proof once more.
+ */
+function restart(reason: string) {
+  worker?.terminate();
+  worker = undefined;
+  const jobs = [...pending.values()];
+  pending.clear();
+  for (const job of jobs) {
+    clearTimeout(job.timer);
+    if (job.tries < 2) send(job);
+    else job.fail(new Error(`The prover in this page stopped (${reason}). Reload the page and try again.`));
+  }
+}
+
+function send(job: Job) {
+  const w = start();
+  const id = nextId++;
+  job.tries++;
+  job.timer = setTimeout(() => {
+    if (pending.has(id)) restart("no answer after 180 s");
+  }, PROOF_TIMEOUT_MS);
+  pending.set(id, job);
+  w.postMessage({ id, circuit: job.circuit, inputs: job.inputs } satisfies ProveRequest);
 }
 
 export function proverInfo(): Promise<ProverInfo> {
@@ -37,19 +85,22 @@ export function proverInfo(): Promise<ProverInfo> {
   return info!;
 }
 
-function prove(circuit: "register" | "transfer", inputs: Record<string, string>) {
-  const w = start();
-  const id = nextId++;
+function prove(circuit: ProveRequest["circuit"], inputs: Record<string, string>) {
   return new Promise<{ proof: Uint8Array; publicInputs: string[] }>((resolve, reject) => {
-    pending.set(id, (r) => {
-      if (r.ok) {
-        timings.push({ circuit, ms: r.ms });
-        resolve({ proof: r.proof, publicInputs: r.publicInputs });
-      } else if (r.setup) {
-        reject(new ProverSetupFailed(`The prover could not load its setup file from crs.aztec.network (${r.error}). Check your connection or whether something blocks that site, then try again.`));
-      } else reject(new Error(r.error));
+    send({
+      circuit,
+      inputs,
+      tries: 0,
+      fail: reject,
+      settle: (r) => {
+        if (r.ok) {
+          timings.push({ circuit, ms: r.ms });
+          resolve({ proof: r.proof, publicInputs: r.publicInputs });
+        } else if (r.setup) {
+          reject(new ProverSetupFailed(`The prover could not load its setup file from crs.aztec.network (${r.error}). Check your connection or whether something blocks that site, then try again.`));
+        } else reject(new Error(r.error));
+      },
     });
-    w.postMessage({ id, circuit, inputs } satisfies ProveRequest);
   });
 }
 
