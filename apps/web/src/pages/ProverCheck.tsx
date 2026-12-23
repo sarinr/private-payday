@@ -4,28 +4,30 @@ import { H, randomScalar, scalarMul } from "stellar-confidential-token-sdk";
 import { buildPayment, buildRegistration, newAccountKeys } from "@payday/core";
 import { DEPLOYMENT } from "../config.ts";
 import { proverInfo, timings, workerProvers, type ProverInfo } from "../prover/client.ts";
+import { explain, type Problem } from "../lib/errors.ts";
+import { ProblemBox, StatusLine, useTitle } from "../components/ui.tsx";
 
 /** Proves one registration and one transfer from random data (no network except the prover setup file). */
 export function ProverCheck() {
+  useTitle("Prover check");
   const [info, setInfo] = useState<ProverInfo | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [done, setDone] = useState<{ register: number; transfer: number } | null>(null);
-  const add = (s: string) => setLines((l) => [...l, s]);
 
   async function run() {
-    setBusy(true);
     setDone(null);
-    setLines([]);
+    setProblem(null);
     try {
+      setStep("Starting the prover…");
       const i = await proverInfo();
       setInfo(i);
-      add(i.isolated ? `Cross-origin isolated: proving with ${i.threads} threads.` : "Not cross-origin isolated: proving with one thread, which is slower.");
       const keys = newAccountKeys(DEPLOYMENT.contracts.token);
+      setStep("Making a registration proof (the first one also loads the prover)…");
       const t0 = performance.now();
       await buildRegistration(workerProvers, keys, Keypair.random().publicKey());
       const reg = Math.round(performance.now() - t0);
-      add(`Registration proof: ${(reg / 1000).toFixed(1)} s (includes loading the prover and its setup file)`);
+      setStep("Making a payment proof…");
       const t1 = performance.now();
       await buildPayment(workerProvers, {
         vaultKeys: keys,
@@ -36,27 +38,40 @@ export function ProverCheck() {
         auditorRecipient: scalarMul(randomScalar(), H),
         auditorSender: scalarMul(randomScalar(), H),
       });
-      const tr = Math.round(performance.now() - t1);
-      add(`Transfer proof: ${(tr / 1000).toFixed(1)} s`);
-      setDone({ register: reg, transfer: tr });
+      setDone({ register: reg, transfer: Math.round(performance.now() - t1) });
     } catch (e) {
-      add(`Failed: ${(e as Error).message}`);
+      setProblem(explain(e));
     } finally {
-      setBusy(false);
+      setStep(null);
     }
   }
 
   return (
-    <section>
-      <h1>Prover check</h1>
-      <p className="lead">Makes one registration proof and one payment proof in your browser, from random data. Nothing is sent to the blockchain.</p>
-      <button onClick={run} disabled={busy}>{busy ? "Proving…" : "Run the prover check"}</button>
-      <ul data-testid="prover-lines">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      {done && (
-        <p data-testid="prover-done" data-register-ms={done.register} data-transfer-ms={done.transfer} data-threads={info?.threads} data-isolated={String(info?.isolated)}>
-          Done. Worker proof times: {timings.map((t) => `${t.circuit} ${(t.ms / 1000).toFixed(1)} s`).join(", ")}.
-        </p>
-      )}
-    </section>
+    <div className="wrap hero">
+      <div>
+        <h1>Prover check</h1>
+        <p className="say">Makes one registration proof and one payment proof in your browser, from random data. Nothing is sent to the blockchain.</p>
+        <div className="row"><button className="btn" onClick={run} disabled={step !== null}>{step ? "Proving…" : "Run the prover check"}</button></div>
+      </div>
+      <section className="sheet" aria-label="Prover check result">
+        <div className="title"><h2>Result</h2><span>{info ? (info.isolated ? `Isolated, ${info.threads} threads` : "Not isolated, 1 thread") : "Not run yet"}</span></div>
+        {step && <StatusLine text={step} />}
+        {problem && <ProblemBox p={problem} />}
+        {!step && !problem && !done && <div className="empty">Press the button to make two proofs.</div>}
+        {done && (
+          <div className="table-wrap" data-testid="prover-done" data-register-ms={done.register} data-transfer-ms={done.transfer} data-threads={info?.threads} data-isolated={String(info?.isolated)}>
+            <table>
+              <caption className="vh">Proof times</caption>
+              <thead><tr><th scope="col">Proof</th><th scope="col">Time in this browser</th></tr></thead>
+              <tbody>
+                <tr><td>Registration, with prover loading</td><td className="amt">{(done.register / 1000).toFixed(1)} s</td></tr>
+                <tr><td>Payment</td><td className="amt">{(done.transfer / 1000).toFixed(1)} s</td></tr>
+              </tbody>
+            </table>
+            <p className="note">Worker proof times: {timings.map((t) => `${t.circuit} ${(t.ms / 1000).toFixed(1)} s`).join(", ")}.</p>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

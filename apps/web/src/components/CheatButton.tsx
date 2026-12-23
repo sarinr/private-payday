@@ -2,53 +2,69 @@ import { useState } from "react";
 import { CHEAT, txLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { tryToCheat, type CheatResult, type CheatStep } from "../lib/cheat.ts";
+import { explain, type Problem } from "../lib/errors.ts";
+import { Cover, Go, Out, ProblemBox, StatusLine } from "./ui.tsx";
 
 const STEP_TEXT: Record<CheatStep, string> = {
-  account: "Creating a temporary testnet account for you (friendbot)…",
+  account: "Getting a temporary testnet account from Stellar's faucet…",
   pricing: "Pricing the transaction at today's testnet fees…",
-  submitting: "Submitting a payment one unit below the worker's agreed salary…",
+  submitting: "Sending the short payment to the contract…",
 };
 
-export function CheatButton() {
+/** "Try to underpay someone": a real payment, one unit short, refused on chain. */
+export function CheatBand() {
   const [step, setStep] = useState<CheatStep | null>(null);
   const [result, setResult] = useState<CheatResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
 
   async function run() {
     setResult(null);
     setError(null);
     try {
-      const r = await tryToCheat(await getRpc(), setStep);
-      setResult(r);
+      setResult(await tryToCheat(await getRpc(), setStep));
     } catch (e) {
-      setError((e as Error).message);
+      setError(explain(e));
     } finally {
       setStep(null);
     }
   }
 
   return (
-    <div className="panel cheat" data-testid="cheat">
-      <h2>Try to cheat</h2>
-      <p>
-        Act as a dishonest employer: send worker #{CHEAT.agreement_id} of a demo run a real confidential payment that is <b>one unit short</b> of their
-        signed salary. The payment carries a real proof for that amount. The payroll contract's match check should refuse it.
-      </p>
-      <button onClick={run} disabled={step !== null}>{step ? "Working…" : "Try to cheat"}</button>
-      {step && <p className="loading" data-testid="cheat-step">{STEP_TEXT[step]}</p>}
-      {result && result.rejected && (
-        <p className="cheat-result ok" data-testid="cheat-result">
-          Refused by the contract{result.contractError !== undefined ? <>: <b>error {result.contractError}</b> (the payment does not match the signed agreement)</> : " (the transaction failed; its error code was not readable)"}.{" "}
-          <a href={txLink(result.txHash!)} target="_blank" rel="noreferrer">See the failed transaction</a>. Nothing moved.
-        </p>
-      )}
-      {result && !result.rejected && (
-        <p className="cheat-result bad" data-testid="cheat-result">
-          The underpayment was accepted. This must never happen; please report it. <a href={txLink(result.txHash!)} target="_blank" rel="noreferrer">Transaction</a>
-        </p>
-      )}
-      {error && <p className="error" data-testid="cheat-error">Could not run the test: {error}</p>}
-      <p className="hint">Your temporary account is a fresh testnet account; its key never leaves this page and is forgotten when you leave.</p>
-    </div>
+    <section className="band" id="cheat" aria-labelledby="cheat-title" data-testid="cheat">
+      <div className="wrap two">
+        <div>
+          <h2 id="cheat-title">Pay one unit less and the contract refuses</h2>
+          <p>
+            You play a dishonest employer. The payment is real and carries a valid proof, but it is one unit below the salary worker {CHEAT.agreement_id} signed in a separate demo run (
+            <Go to={`/verify/${CHEAT.vault}/${CHEAT.period}`}>see that run</Go>).
+          </p>
+          <p>A temporary testnet account sends it. Its key stays in this page and is forgotten when you leave.</p>
+          <div className="row" style={{ marginTop: 24 }}>
+            <button className="btn stop" onClick={run} disabled={step !== null}>{step ? "Sending…" : "Send the short payment"}</button>
+          </div>
+        </div>
+        <div className="slip" aria-live="polite">
+          <div><span>Agreed with worker {CHEAT.agreement_id}</span><Cover label="Hidden salary" /></div>
+          <div><span>Your payment</span><span><Cover label="Hidden payment" />&nbsp; one unit less</span></div>
+          {step && <StatusLine text={STEP_TEXT[step]} testid="cheat-step" />}
+          {result?.rejected && (
+            <div className="out" data-testid="cheat-result">
+              Refused by the contract{result.contractError !== undefined ? `, error ${result.contractError}` : ""}
+              <small>
+                The payment does not match the signed agreement. Nothing moved.{" "}
+                <Out href={txLink(result.txHash!)}>See the failed transaction</Out>
+              </small>
+            </div>
+          )}
+          {result && !result.rejected && (
+            <div className="out accepted" data-testid="cheat-result">
+              The short payment was accepted. This must never happen.
+              <small><Out href={txLink(result.txHash!)}>See the transaction</Out> and please report it.</small>
+            </div>
+          )}
+          {error && <ProblemBox p={error} testid="cheat-error" />}
+        </div>
+      </div>
+    </section>
   );
 }
