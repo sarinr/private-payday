@@ -12,6 +12,8 @@ test("skip the vault key backup; a worker declines an offer; a wallet backup can
   await expect(page.getByTestId("busy")).toHaveCount(0, { timeout: 300_000 });
 
   // A worker whose registration did not finish: the page says so and finishes it.
+  const allRegistered = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("payday.guest.v1")!).workers.every((x: { registered: boolean }) => x.registered));
+  await expect.poll(allRegistered, { timeout: 300_000 }).toBe(true);
   await page.evaluate(() => {
     const w = JSON.parse(sessionStorage.getItem("payday.guest.v1")!);
     w.workers[2].registered = false;
