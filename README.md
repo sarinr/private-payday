@@ -15,7 +15,7 @@ pnpm install && pnpm demo
 
 pnpm 9 and 10 stop with `ERR_PNPM_UNSUPPORTED_ENGINE` and the required version; pnpm 11 switches itself to 12.3.4.
 
-The demo runs a fresh payroll on Stellar testnet with real proofs: a new company, five workers with hidden salaries, one underpayment that the contract rejects, then verification. On 23 December 2026 it took about 3 minutes and spent 0.72–0.75 XLM of free testnet funds from friendbot.
+The demo runs a fresh payroll on Stellar testnet with real proofs: a new company, five workers with hidden salaries, one underpayment that the contract rejects, then verification. On 23 December 2026 it took 2.3 to 3.4 minutes and spent 0.72–0.76 XLM of free testnet funds from friendbot.
 
 Expected output (abridged; transaction links and totals change on every run):
 

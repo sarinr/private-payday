@@ -161,7 +161,7 @@ Check 6 reads events from RPC, which keeps them for about 7 days. Without them i
 
 ## The demo
 
-`pnpm demo` checks that the committed wasm equals the code on testnet, checks that RPC is healthy and ledgers close, prices a small state write, and scales the measured costs of a run (0.72–0.75 XLM on 23 December 2026). It tops up the employer from extra friendbot accounts when its margin is short and stops with a plain message if a transaction would pass the fee cap or the run would cost more than it can fund. It then creates a company and five workers, offers sealed salaries that each worker checks before accepting, opens and funds a run, pays everyone, submits one underpayment that fails on chain with error 20, saves the run's events and verifies the run. RPC calls and friendbot retry temporary errors.
+`pnpm demo` checks that the committed wasm equals the code on testnet, checks that RPC is healthy and ledgers close, prices a small state write, and scales the measured costs of a run (0.72–0.76 XLM on 23 December 2026). It tops up the employer from extra friendbot accounts when its margin is short and stops with a plain message if a transaction would pass the fee cap or the run would cost more than it can fund. It then creates a company and five workers, offers sealed salaries that each worker checks before accepting, opens and funds a run, pays everyone, submits one underpayment that fails on chain with error 20, saves the run's events and verifies the run. RPC calls and friendbot retry temporary errors.
 
 ## Web app
 
