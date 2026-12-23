@@ -28,3 +28,11 @@ test("phone width has no horizontal scroll", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("a direct verify link works, and again after a reload", async ({ page }) => {
+  await page.goto("/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202612");
+  await expect(page.getByTestId("result")).toContainText("VERIFIED");
+  await page.reload();
+  await expect(page.getByTestId("result")).toContainText("VERIFIED");
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+});
