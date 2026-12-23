@@ -1,9 +1,9 @@
-// The guest-mode buttons the full payroll test does not press: Decline, and
-// downloading, forgetting and loading a wallet backup.
+// The guest-mode buttons the full payroll test does not press: skipping the
+// vault key backup, Decline, and downloading, forgetting and loading a wallet backup.
 import { expect, test } from "./fixtures.ts";
 import { readFileSync } from "node:fs";
 
-test("a worker declines an offer; a wallet backup can be downloaded, forgotten and loaded", async ({ page }, info) => {
+test("skip the vault key backup; a worker declines an offer; a wallet backup can be downloaded, forgotten and loaded", async ({ page }, info) => {
   test.skip(info.project.name !== "chrome", "runs once, in Chrome");
   test.setTimeout(600_000);
   await page.goto("/guest");
@@ -13,6 +13,10 @@ test("a worker declines an offer; a wallet backup can be downloaded, forgotten a
 
   await page.getByTestId("create-company").click();
   await expect(page.getByTestId("download-backup")).toBeVisible({ timeout: 180_000 });
+  // Guests may skip the vault key backup: this is test money.
+  await page.getByTestId("skip-backup").click();
+  await expect(page.getByTestId("employer").locator(".steps")).toHaveCount(0);
+  await expect(page.locator(".steps li").first()).toContainText("Backup skipped");
   await page.getByTestId("salary-0").fill("2000");
   await page.getByTestId("offer-0").click();
   await expect(page.getByTestId("offer-0")).toHaveCount(0, { timeout: 120_000 });

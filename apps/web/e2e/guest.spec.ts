@@ -3,7 +3,13 @@
 // run's public verify page says VERIFIED. Then: known test salaries and keys
 // must not appear in the console, in any URL, or on public pages.
 import type { Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures.ts";
+
+async function noAxeViolations(page: Page, where: string) {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.map((v) => `${where}: ${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+}
 
 // Distinctive test salaries, so a leak cannot be a coincidence.
 const SALARIES = ["3217.4", "4109.9", "5003.7"];
@@ -47,12 +53,24 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
     await expect(page.getByTestId(`offer-${i}`)).toHaveCount(0, { timeout: 120_000 });
   }
 
+  await noAxeViolations(page, "employer offers");
+
   // Each worker opens the sealed terms, sees the exact salary, accepts.
+  // Worker 1 leaves the tab while accepting: the action and its progress stay.
   for (let i = 0; i < 3; i++) {
     await page.getByTestId(`role-worker-${i}`).click();
     const panel = page.getByTestId(`worker-${i}`);
     await expect(panel.getByTestId("salary")).toHaveText(`${SALARY_FORMS(SALARIES[i]!)[2]} PTD`, { timeout: 60_000 });
     await panel.getByRole("button", { name: "Accept" }).click();
+    if (i === 0) {
+      await page.getByTestId("role-employer").click();
+      await expect(page.getByTestId("employer").getByTestId("busy")).toHaveCount(0);
+      await page.getByTestId("role-worker-1").click();
+      await expect(page.getByTestId("worker-1").getByTestId("busy")).toHaveCount(0);
+      await page.getByTestId("role-worker-0").click();
+      await expect(panel.getByTestId("busy").or(panel.getByText("Status: accepted"))).toBeVisible();
+      if (await panel.getByTestId("busy").isVisible()) await expect(panel.getByRole("button", { name: "Accept" })).toBeDisabled();
+    }
     await expect(panel.getByText("Status: accepted")).toBeVisible({ timeout: 120_000 });
   }
 
@@ -63,11 +81,22 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await page.getByTestId("open-run").click();
   await expect(page.getByTestId("fund-run")).toBeVisible({ timeout: 120_000 });
   await page.getByTestId("fund-run").click();
+  // Leave the tab while funding: the Employer tab shows it is working; back on it, the step is still locked.
+  await page.getByTestId("role-worker-2").click();
+  await expect(page.getByTestId("live-employer")).toBeVisible();
+  await page.getByTestId("role-employer").click();
+  await expect(page.getByTestId("employer").getByTestId("busy").or(page.getByTestId("pay-everyone"))).toBeVisible();
+  if (await page.getByTestId("fund-run").isVisible()) await expect(page.getByTestId("fund-run")).toBeDisabled();
   await expect(page.getByTestId("pay-everyone")).toBeVisible({ timeout: 180_000 });
 
-  // Pay everyone; reload after the first payment; continue from the first unpaid worker.
+  // Pay everyone; leave the tab while paying; reload after the first payment; continue from the first unpaid worker.
   await page.getByTestId("pay-everyone").click();
-  await expect(page.getByTestId("pay-progress").getByText(/: paid/)).toHaveCount(1, { timeout: 180_000 });
+  await page.getByTestId("role-auditor").click();
+  await expect(page.getByTestId("live-employer")).toHaveText(/paying \d of 3/);
+  await page.getByTestId("role-employer").click();
+  await expect(page.getByTestId("pay-progress")).toBeVisible();
+  await expect(page.getByTestId("pay-everyone")).toBeDisabled();
+  await expect(page.getByTestId("pay-progress").locator('[data-pay-status="paid"]')).toHaveCount(1, { timeout: 180_000 });
   await page.reload();
   await page.getByTestId("role-employer").click();
   await expect(page.getByTestId("pay-everyone")).toBeVisible({ timeout: 60_000 });
@@ -80,10 +109,24 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await page.getByTestId("role-worker-0").click();
   await expect(page.getByTestId("balance")).toContainText(`${SALARY_FORMS(SALARIES[0]!)[2]} PTD (matches your confidential balance on chain)`, { timeout: 90_000 });
 
-  // Auditor: amounts per payment, sum equals the run total.
+  await noAxeViolations(page, "worker payslip");
+
+  // Worker 1 withdraws part of the pay to their own account, with a real proof.
+  await page.getByTestId("withdraw-open").click();
+  await expect(page.getByTestId("withdraw-form")).toContainText("becomes public");
+  await page.getByTestId("withdraw-amount").fill("1000");
+  await page.getByTestId("withdraw-confirm").click();
+  await expect(page.getByTestId("withdraw-result")).toContainText("Withdrew 1,000 PTD", { timeout: 180_000 });
+  await expect(page.getByTestId("withdraw-result").getByRole("link")).toHaveAttribute("href", /\/tx\/[0-9a-f]{64}$/);
+
+  // Auditor: exactly one payment per worker, and the sum equals the run total.
   await page.getByTestId("role-auditor").click();
   await page.getByTestId("audit").click();
-  await expect(page.getByTestId("audit-total")).toContainText("they match", { timeout: 90_000 });
+  await expect(page.getByTestId("audit-total")).toContainText("Matches the run", { timeout: 90_000 });
+  await expect(page.getByTestId("audit-table").locator("tbody tr")).toHaveCount(3);
+  const paidTo = await page.getByTestId("audit-table").locator("tbody tr td:first-child").allTextContents();
+  expect(new Set(paidTo).size).toBe(3);
+  await noAxeViolations(page, "auditor copy");
   const csv = page.waitForEvent("download");
   await page.getByTestId("export-csv").click();
   expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
@@ -98,8 +141,11 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   // The public verify page.
   await page.getByTestId("role-employer").click();
   await page.getByTestId("verify-link").click();
-  await expect(page.getByTestId("result")).toHaveText(/VERIFIED/, { timeout: 120_000 });
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
   await expect(page.locator(".checks li.ok")).toHaveCount(7);
+  await expect(page.getByTestId("result")).toContainText("Verified");
+  await expect(page.locator("table.workers tbody tr")).toHaveCount(3);
+  await expect(page.locator("table.workers tbody td.ok")).toHaveCount(3);
   const publicText = await publicPagesText(page);
 
   const needles = [...SALARIES.flatMap(SALARY_FORMS), ...secrets];
