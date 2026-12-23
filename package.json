@@ -18,6 +18,7 @@
     "redeploy:testnet": "tsx scripts/redeploy.ts",
     "cheat:testnet": "tsx scripts/cheat-run.ts",
     "companies:testnet": "tsx scripts/companies-at-once.ts",
+    "withdraw:testnet": "tsx scripts/withdraw-testnet.ts",
     "keepalive:testnet": "tsx scripts/keepalive.ts",
     "limits:testnet": "tsx scripts/limits.ts",
     "test:live": "pnpm --filter @payday/cli test:live",

@@ -33,6 +33,8 @@ export interface Payment {
 export interface Provers {
   register: CircuitProver;
   transfer: CircuitProver;
+  /** Needed only to withdraw. */
+  withdraw?: CircuitProver;
 }
 
 /** The prover could not download its setup file from crs.aztec.network. */

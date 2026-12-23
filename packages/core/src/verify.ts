@@ -377,25 +377,30 @@ function cursorLedger(cursor: string | undefined): number {
  * empty page and a cursor, so this pages until the cursor reaches the tip.
  */
 export async function fetchRunEvents(r: Rpc, vault: string, token: string, startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+  return fetchContractEvents(r, [vault, token], startLedger, endLedger);
+}
+
+/** Every event of `contractIds` in the RPC window, from `startLedger` to `endLedger`. */
+export async function fetchContractEvents(r: Rpc, contractIds: string[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   try {
-    return await fetchEventsFrom(r, vault, token, startLedger, endLedger);
+    return await fetchEventsFrom(r, contractIds, startLedger, endLedger);
   } catch (e) {
     // RPC prunes its oldest ledgers continuously; a start that fell out of the
     // window between reading it and asking is refused. Re-read and retry once.
     if (!/startLedger must be within/i.test(String((e as Error)?.message ?? e))) throw e;
-    return fetchEventsFrom(r, vault, token, startLedger, endLedger);
+    return fetchEventsFrom(r, contractIds, startLedger, endLedger);
   }
 }
 
 /** Ledgers kept between the start and RPC's oldest ledger, so the start is not pruned mid-request. */
 const WINDOW_MARGIN = 120;
 
-async function fetchEventsFrom(r: Rpc, vault: string, token: string, startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+async function fetchEventsFrom(r: Rpc, contractIds: string[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   const health = (await r.server.getHealth()) as { oldestLedger?: number; latestLedger?: number };
   const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
   const start = Math.max(startLedger ?? oldest, oldest);
   const out: SavedEvent[] = [];
-  const filters = [{ type: "contract" as const, contractIds: [vault, token] }];
+  const filters = [{ type: "contract" as const, contractIds }];
   let cursor: string | undefined;
   for (let page = 0; page < 500; page++) {
     const res = cursor

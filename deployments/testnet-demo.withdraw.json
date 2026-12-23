@@ -1,0 +1,17 @@
+{
+  "network": "testnet",
+  "date": "2026-12-23T10:51:15.823Z",
+  "vault": "CDQBMJLGVXV7UA4VMXU576RIMJP5YYZ4NVVO6VRKUUGDJUGEN7WETB5N",
+  "worker": "GA6SNHG4YY2OBUDSZND5I3JEOD4MXSNDP5NL5KLKCSTV22KUV5LRX2HQ",
+  "pass": true,
+  "public_balance_increase_units": {
+    "after_partial": "10000000000",
+    "after_full": "25000000000"
+  },
+  "transactions": {
+    "settle": "https://stellar.expert/explorer/testnet/tx/62d2170c475c445c51663665009378b716ffa1732588c5ead67a2399a9ea9956",
+    "merge": "https://stellar.expert/explorer/testnet/tx/422470585d8cc73ef42fca8e1e4bbc35a543665a60cc1535d97bc1fed83a612e",
+    "withdraw_partial": "https://stellar.expert/explorer/testnet/tx/69c9b8ffc82ed235d22acae639380c194f57521e32bc71292d9e84ba2f64ed9c",
+    "withdraw_rest": "https://stellar.expert/explorer/testnet/tx/99260a2f4cf289e079f3fbeefe38abf442a134786cededac2bc2d9c9b858cbba"
+  }
+}

@@ -8,3 +8,4 @@ export * from "./payment.ts";
 export * from "./verify.ts";
 export * from "./auditor.ts";
 export * from "./wallet.ts";
+export * from "./withdraw.ts";
