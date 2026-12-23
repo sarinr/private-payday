@@ -3,7 +3,7 @@
 // pure, so its verdicts are testable.
 import { scValToNative, xdr, type rpc } from "@stellar/stellar-sdk";
 import { checkFunding, checkMatch, fromBytes, hex, isIdentityPoint, pointFrom, sumPoints, type Point } from "./curve.ts";
-import { Rpc, TxFailed, sc } from "./chain.ts";
+import { Rpc, TxFailed, sc, withRetry } from "./chain.ts";
 import {
   AgreementStatus,
   FactoryClient,
@@ -417,15 +417,15 @@ async function fetchFiltered(r: Rpc, filters: EventFilter[], startLedger?: numbe
 const WINDOW_MARGIN = 120;
 
 async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
-  const health = (await r.server.getHealth()) as { oldestLedger?: number; latestLedger?: number };
+  const health = (await withRetry("getHealth", () => r.server.getHealth())) as { oldestLedger?: number; latestLedger?: number };
   const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
   const start = Math.max(startLedger ?? oldest, oldest);
   const out: SavedEvent[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 500; page++) {
     const res = cursor
-      ? await r.server.getEvents({ cursor, filters, limit: 200 })
-      : await r.server.getEvents({ startLedger: start, ...(endLedger ? { endLedger } : {}), filters, limit: 200 } as rpc.Api.GetEventsRequest);
+      ? await withRetry("getEvents", () => r.server.getEvents({ cursor: cursor!, filters, limit: 200 }))
+      : await withRetry("getEvents", () => r.server.getEvents({ startLedger: start, ...(endLedger ? { endLedger } : {}), filters, limit: 200 } as rpc.Api.GetEventsRequest));
     for (const e of res.events) {
       out.push({ txHash: e.txHash, ledger: e.ledger, contractId: eventContractId(e), topics: e.topic.map(scB64), data: scB64(e.value) });
     }
@@ -465,7 +465,7 @@ export function transfersFromEvents(events: SavedEvent[], vault: string, token: 
  * times of RPC's oldest and latest ledgers, with a margin of `margin` ledgers.
  */
 async function ledgerWindow(r: Rpc, fromTime: number, toTime: number, margin = 720): Promise<[number, number]> {
-  const h = (await r.server.getHealth()) as {
+  const h = (await withRetry("getHealth", () => r.server.getHealth())) as {
     oldestLedger?: number;
     latestLedger?: number;
     oldestLedgerCloseTime?: string;

@@ -92,7 +92,8 @@ export function isTransient(e: unknown): boolean {
   return /queue full|retry later|ECONNRESET|ETIMEDOUT|ECONNABORTED|EAI_AGAIN|fetch failed|Failed to fetch|NetworkError|Load failed|Network Error|timeout|timed out|TimeoutError|AbortError|socket hang up|503|502|504|429|TRY_AGAIN_LATER/i.test(t);
 }
 
-async function withRetry<T>(_label: string, fn: () => Promise<T>, attempts = 5): Promise<T> {
+/** Runs `fn`, retrying transient RPC failures up to `attempts` times with increasing delay. */
+export async function withRetry<T>(_label: string, fn: () => Promise<T>, attempts = 5): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await fn();
