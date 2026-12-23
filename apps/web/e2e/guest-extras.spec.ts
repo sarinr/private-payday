@@ -11,6 +11,17 @@ test("skip the vault key backup; a worker declines an offer; a wallet backup can
   await expect(page.getByTestId("roles")).toBeVisible({ timeout: 300_000 });
   await expect(page.getByTestId("busy")).toHaveCount(0, { timeout: 300_000 });
 
+  // A worker whose registration did not finish: the page says so and finishes it.
+  await page.evaluate(() => {
+    const w = JSON.parse(sessionStorage.getItem("payday.guest.v1")!);
+    w.workers[2].registered = false;
+    sessionStorage.setItem("payday.guest.v1", JSON.stringify(w));
+  });
+  await page.reload();
+  await expect(page.getByText("Setup is not finished: worker 3 is not registered")).toBeVisible();
+  await page.getByTestId("finish-setup").click();
+  await expect(page.getByTestId("finish-setup")).toHaveCount(0, { timeout: 120_000 });
+
   await page.getByTestId("create-company").click();
   await expect(page.getByTestId("download-backup")).toBeVisible({ timeout: 180_000 });
   // Guests may skip the vault key backup: this is test money.

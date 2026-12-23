@@ -4,7 +4,7 @@ import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DEPLOYMENT, accountLink, contractLink, txLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { download, getWallets, setWallets, updateWallets, useWallets, type Wallets } from "../lib/session.ts";
-import { PERIOD_NOW, acceptOffer, createCompany, createGuestWallets, declineOffer, fundRun, offerSalary, openRun, payEveryone, withdrawPay, type PayStatus } from "../lib/actions.ts";
+import { PERIOD_NOW, acceptOffer, createCompany, createGuestWallets, declineOffer, finishGuestSetup, fundRun, offerSalary, openRun, payEveryone, withdrawPay, type PayStatus } from "../lib/actions.ts";
 import { clearProblem, refreshEmployer, refreshWorker, resetGuest, start, useGuest, vaultBusy, type Role } from "../lib/guest-store.ts";
 import { explain, type Problem } from "../lib/errors.ts";
 import { proverInfo } from "../prover/client.ts";
@@ -293,7 +293,11 @@ function Employer({ w }: { w: Wallets }) {
                       </td>
                       <td className={st === 1 ? "ok" : st === 2 ? "bad" : st === 0 ? "pay" : ""}>
                         {a ? (st === undefined ? "Reading…" : AGREEMENT[st]) : (
-                          <button className="btn quiet small" disabled={locked || !wk.registered || units(salaries[i]!) <= 0n} data-testid={`offer-${i}`} onClick={() => offerOne(i)}>Offer</button>
+                          wk.registered ? (
+                            <button className="btn quiet small" disabled={locked || units(salaries[i]!) <= 0n} data-testid={`offer-${i}`} onClick={() => offerOne(i)}>Offer</button>
+                          ) : (
+                            "Not registered yet"
+                          )
                         )}
                       </td>
                     </tr>
@@ -561,6 +565,12 @@ function Auditor({ w }: { w: Wallets }) {
   );
 }
 
+/** "Setup is not finished: worker 3 is not registered…" */
+function unregisteredText(w: Wallets): string {
+  const missing = w.workers.flatMap((x, i) => (x.registered ? [] : [`worker ${i + 1}`]));
+  return `Setup is not finished: ${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not registered on the confidential token yet.`;
+}
+
 // ---- page ------------------------------------------------------------------
 
 export function GuestPage() {
@@ -595,6 +605,15 @@ export function GuestPage() {
         </div>
       </div>
       {g.jobs.setup && <StatusLine text={`${g.jobs.setup.label} ${g.jobs.setup.step ?? ""}`} />}
+      {!g.jobs.setup && w.workers.some((x) => !x.registered) && (
+        <section className="sheet" style={{ marginBottom: 24 }} aria-label="Setup not finished">
+          {g.problems.setup && <ProblemBox p={g.problems.setup} />}
+          <div className="act">
+            <p>{unregisteredText(w)}</p>
+            <button className="btn" data-testid="finish-setup" onClick={() => start("setup", "setup", "Finishing setup:", async (ctl) => finishGuestSetup(await getRpc(), (s) => ctl.step(s)))}>Finish setting up</button>
+          </div>
+        </section>
+      )}
       {role === "employer" && <Employer key="employer" w={w} />}
       {role.startsWith("worker-") && <Worker key={role} w={w} index={Number(role.split("-")[1])} />}
       {role === "auditor" && <Auditor key="auditor" w={w} />}

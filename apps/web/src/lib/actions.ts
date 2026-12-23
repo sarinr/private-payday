@@ -69,6 +69,24 @@ export async function createGuestWallets(rpc: Rpc, n: number, onProgress: (s: st
   }
 }
 
+/** Registers every guest worker that is not registered yet (after a failed setup). */
+export async function finishGuestSetup(rpc: Rpc, onProgress: (s: string) => void): Promise<void> {
+  const w = getWallets()!;
+  for (const [i, wk] of w.workers.entries()) {
+    if (wk.registered) continue;
+    // A registration that landed but whose answer was lost is already on chain.
+    const onChain = await confidentialAccount(rpc, C.token, wk.address).then(() => true, () => false);
+    if (onChain) {
+      updateWallets((x) => {
+        x.workers[i]!.registered = true;
+      });
+      continue;
+    }
+    onProgress(`registering worker ${i + 1} on the confidential token (makes a proof in your browser)…`);
+    await registerWorker(rpc, i);
+  }
+}
+
 export async function registerWorker(rpc: Rpc, index: number): Promise<void> {
   const w = getWallets()!;
   const wk = w.workers[index]!;
