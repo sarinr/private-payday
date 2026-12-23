@@ -2,7 +2,8 @@
 // accept → open → fund → pay everyone (with a reload in the middle) → the
 // run's public verify page says VERIFIED. Then: known test salaries and keys
 // must not appear in the console, in any URL, or on public pages.
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 
 // Distinctive test salaries, so a leak cannot be a coincidence.
 const SALARIES = ["3217.4", "4109.9", "5003.7"];

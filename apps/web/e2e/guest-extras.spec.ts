@@ -1,6 +1,6 @@
 // The guest-mode buttons the full payroll test does not press: Decline, and
 // downloading, forgetting and loading a wallet backup.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { readFileSync } from "node:fs";
 
 test("a worker declines an offer; a wallet backup can be downloaded, forgotten and loaded", async ({ page }, info) => {

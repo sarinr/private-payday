@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { appendFileSync } from "node:fs";
 
 test("proving works in the browser and the setup file loads under COEP require-corp", async ({ page, browserName }, info) => {

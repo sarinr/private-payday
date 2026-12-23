@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 
 test("home opens the official run and verifies it live", async ({ page }) => {
   const errors: string[] = [];
