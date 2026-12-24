@@ -8,7 +8,7 @@ import { incomingPayments, paymentsOpen, receivingOpening, recoverVaultState } f
 import type { SavedEvent } from "../src/verify.ts";
 
 const TOKEN = "CAFTMQXR6NSSK4J5Y744M5JURXCSLD7PQCNMC2F7OABUDYKLYOYU4PQW";
-const VAULT = "CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3";
+const VAULT = "CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS";
 const W = Keypair.random().publicKey();
 const b64 = (v: xdr.ScVal) => (v as unknown as { toXDR(f: string): string }).toXDR("base64");
 const addr = (a: string) => b64(new Address(a).toScVal());

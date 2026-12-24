@@ -31,7 +31,7 @@ test("phone width has no horizontal scroll", async ({ page }) => {
 });
 
 test("a direct verify link works, and again after a reload", async ({ page }) => {
-  await page.goto("/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202612");
+  await page.goto("/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202612");
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
   await page.reload();
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
@@ -46,7 +46,7 @@ test("all seven checks show at once and the verdict waits for them", async ({ pa
 });
 
 test("a period with no run says so, without failed checks", async ({ page }) => {
-  await page.goto("/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202601");
+  await page.goto("/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202601");
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN");
   await expect(page.getByTestId("result")).toContainText("no payroll run for January 2026");
   await expect(page.locator(".checks li.bad")).toHaveCount(0);

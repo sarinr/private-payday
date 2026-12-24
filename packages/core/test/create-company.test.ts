@@ -5,7 +5,7 @@ import { FactoryClient, Keypair, RETRY_IDS, TxFailed, keypairSigner, type Rpc } 
 import { check } from "./harness.ts";
 
 const FOOTPRINT = JSON.stringify([{ data: "trying to access contract data key outside of the footprint", call: "register_key" }]);
-const VAULT = "CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3";
+const VAULT = "CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS";
 
 /** A fake chain where `outcomes[i]` decides the i-th submission. */
 function fakeRpc(outcomes: Array<"ok" | "conflict" | "contract-error" | "not-found" | "other-footprint">) {
@@ -18,7 +18,7 @@ function fakeRpc(outcomes: Array<"ok" | "conflict" | "contract-error" | "not-fou
       if (fn === "vault_address") return VAULT;
       if (fn === "next_auditor_id") return counter;
       if (fn === "is_company") return created;
-      if (fn === "config") return { auditors: "CAL4MTJ6HZ34Z2UBNTIYH5ZJLYHGKWSC5UVUPPDE6Z2MQNZ4CNOQAAF7" };
+      if (fn === "config") return { auditors: "CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS" };
       throw new Error(fn);
     },
     async send(_s: unknown, _op: unknown, _l: string, adjust?: (d: SorobanDataBuilder) => SorobanDataBuilder) {
@@ -46,7 +46,7 @@ function fakeRpc(outcomes: Array<"ok" | "conflict" | "contract-error" | "not-fou
 
 async function run(outcomes: Parameters<typeof fakeRpc>[0]) {
   const { rpc, sends, footprints } = fakeRpc(outcomes);
-  const f = new FactoryClient(rpc, "CBMANUO4VTTYYCJ2RLVTRGYPQNMXUTXHHH64G2I24HIDDRV5JOPQQ4PQ");
+  const f = new FactoryClient(rpc, "CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ");
   const retries: number[] = [];
   const args = { employer: Keypair.random().publicKey(), salt: new Uint8Array(32), name: "Co", auditorPoint: H, registerData: new Uint8Array() };
   try {

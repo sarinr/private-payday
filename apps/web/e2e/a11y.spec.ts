@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures.ts";
 
 const SCREENS = [
   ["verify", "/", async (p: import("@playwright/test").Page) => expect(p.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 90_000 })],
-  ["no run", "/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202601", async (p: import("@playwright/test").Page) => expect(p.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN", { timeout: 90_000 })],
+  ["no run", "/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202601", async (p: import("@playwright/test").Page) => expect(p.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN", { timeout: 90_000 })],
   ["guest setup", "/guest", async (p: import("@playwright/test").Page) => expect(p.getByTestId("create-guests")).toBeVisible()],
   ["how it works", "/how", async (p: import("@playwright/test").Page) => expect(p.getByRole("heading", { name: "How it works" })).toBeVisible()],
   ["prover check", "/prover-check", async (p: import("@playwright/test").Page) => expect(p.getByRole("button", { name: "Run the prover check" })).toBeVisible()],
