@@ -64,6 +64,20 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Factory and token creation | [factory](https://stellar.expert/explorer/testnet/tx/ce3c6ad674e1125c591a23f598d62d048b4645d6cc6315b95cd68264305dd63d), [token](https://stellar.expert/explorer/testnet/tx/ad6044ab42100b65c278f64f910d599bbbd39b4f83e9456481e55b24f503b3e4) |
 | The demo deployment's 52 storage entries (contracts, code, the official and the cheat runs) were extended to 40 days on 24 Dec 2026, until ledger 7,106,961 (about 2 Feb 2027, at 5 s per ledger): estimated 19.91 XLM, charged 17.31 XLM (testnet) | [keepalive](https://stellar.expert/explorer/testnet/tx/35d79b77b1d653b29ab8ae15915ca9bfa692b2d12a270e2f0758118c387405fc), `pnpm exec tsx scripts/keepalive.ts --days 40` |
 
+## Circle testnet USDC
+
+| Claim | Test or command | Transaction |
+|---|---|---|
+| Circle lists `USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` for Stellar testnet; its asset contract, derived from code and issuer, is `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`, symbol `USDC`, 7 decimals, not wasm | [Circle's USDC addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) (read 24 Dec 2026); `scripts/deploy.ts --profile testnet-circle` stops on any other address; `pnpm check:build` | |
+| The Circle testnet USDC deployment uses the same wasm hashes and no faucet | `sh scripts/check-wasm.sh` checks `deployments/testnet-circle.json`; `pnpm check:build` (factory, token, run vault attested) | [factory](https://stellar.expert/explorer/testnet/tx/9d33bd3143e976c013a3c7d157c56d66959761aab9f02a19a17ad57082b6fc0d) |
+| One company paid Circle testnet USDC for 202612 (three workers, 10 in total) and 202701 (8.75 in total); both runs are `VERIFIED` live and from their saved copies with RPC events hidden | `pnpm test:live`; `scripts/circle-run.ts` (24 Dec 2026) | [fund 202612](https://stellar.expert/explorer/testnet/tx/900ab76a6d48e47d1c7f10498164f9db16adb27e4e653f4026b28b88d25d302c), [fund 202701](https://stellar.expert/explorer/testnet/tx/92bf8147d8379aec2bd22b9aea71e351d1d970a7fcdc4fa9c12bacb74bdc6a8e) |
+| After worker 1 ended their agreement with 202612 as the last month and worker 4 joined from 202701, the contract's 202701 roster was agreements 2, 3 and 4 | `scripts/circle-run.ts` checks the roster | [end agreement](https://stellar.expert/explorer/testnet/tx/49414b887720b0a5914e5eaa818223506b4f63a0d17947298e33b17797b5d8a2), [open 202701](https://stellar.expert/explorer/testnet/tx/9e4f02328d296adfbbee45881b175757886e97763afb6de39888cd20dcae0d39) |
+| A paid worker with no trustline got one, then withdrew 1 Circle testnet USDC: their public balance rose by exactly that, and the hidden balance left is their two salaries minus it | `scripts/circle-run.ts` | [trustline](https://stellar.expert/explorer/testnet/tx/b93c252a3f8ae67b78aced3395236cad7be3d6f458214977d9fe805eeef894cf), [withdrawal](https://stellar.expert/explorer/testnet/tx/2a7ae2c4e7ccd417a488291047105ab8e8280c63e4f22ac9cb1b3779b86ad550) |
+| Verification picks the deployment by asking each known factory; a vault from no known factory fails check 1; an unreadable factory gives `COULD_NOT_CHECK` | `packages/core/test/select.test.ts`; `pnpm test:live` | |
+| The underlying check accepts only the asset contract of the named code and issuer, and no wasm | `packages/cli/test/run.ts` | |
+| Circle's testnet issuer has `auth_revocable` set and neither `auth_clawback_enabled` nor `auth_immutable` | Horizon `accounts/GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (24 Dec 2026) | |
+| The verify pages show Circle testnet USDC amounts, link the two months, and the official page links to them | `e2e/verify.spec.ts` | |
+
 ## Verification and the CLI
 
 | Claim | Test or command |

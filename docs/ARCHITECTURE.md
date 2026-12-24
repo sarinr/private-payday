@@ -141,7 +141,23 @@ Each has a test named after it in `contracts/vault/src/test/invariants.rs`, and 
 
 Measured on Stellar testnet on 23 December 2026: a `settle` with a real proof used 109,383,270 CPU instructions (27% of the 400M limit) and 8,069,748 bytes of memory; its transaction was 16.7 KB. With 25 agreements, local metering of the compiled vault (`cargo test -p payday-factory cost_max_roster`) gives 18.8M CPU for `open_run` and 51.3M for `fund_run`; the test fails if any operation passes 70% of a testnet per-transaction limit.
 
+### Circle testnet USDC deployment
+
+`pnpm exec tsx scripts/deploy.ts --profile testnet-circle` deploys the same wasm, with the same hashes, over Circle testnet USDC instead of the test dollar, and writes `deployments/testnet-circle.json`. It deploys no faucet. The underlying is the Stellar Asset Contract of `USDC` issued by `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, the testnet issuer on [Circle's list of USDC addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses). The script derives the contract ID from the asset and stops unless it is `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`; it reads the symbol (`USDC`) and decimals (7) from chain. An asset contract is not wasm, so the code checks compare its address with the one derived from code and issuer instead of a hash.
+
+To repeat the two-month run:
+
+1. `pnpm exec tsx scripts/circle-employer.ts` creates the employer account, adds a Circle testnet USDC trustline and stores its key in `.secrets/testnet-circle-employer.json` (mode 600). It prints only the address.
+2. Fund that address by hand at https://faucet.circle.com (Stellar testnet, USDC, a captcha). The faucet sends 20 Circle testnet USDC per request, at most one request every 2 hours.
+3. `pnpm exec tsx scripts/circle-run.ts` runs 202612 with three workers; the first worker then ends their own agreement with 202612 as the last month (once a run is open, only the worker may end it that early) and a fourth worker joins from 202701; 202701 is opened, funded and paid; the second worker adds a Circle testnet USDC trustline and withdraws 1 Circle testnet USDC. The two months use 18.75 Circle testnet USDC. Both runs are saved in `deployments/runs` and verified.
+
+A testnet reset deletes the employer account and its Circle testnet USDC, so step 2 must be done again by hand.
+
+Circle's issuer account has `auth_revocable` set, `auth_clawback_enabled` and `auth_immutable` not set (read from Horizon on 24 Dec 2026). So Circle can freeze this asset: it can deauthorize any trustline or contract balance of it, including the confidential token's. If it froze the token's balance, deposits and withdrawals would fail, so a funded vault's money could not be paid out to workers' accounts; confidential transfers inside the token move no USDC and would still settle. If it froze an employer's trustline, that employer could not fund a run. Circle cannot claw this asset back today. Because `auth_immutable` is not set, it could set the clawback flag later; on Stellar that flag applies only to trustlines and contract balances created after it is set.
+
 ## Verification
+
+Verification first picks the deployment: it asks each known factory (the test dollar's, then Circle testnet USDC's) whether it created the vault (`selectDeployment`). It never accepts an unknown factory: a vault no known factory created is checked against the default deployment, and check 1 fails with "not created by this project's current factory". If a factory cannot be read, the result is `COULD_NOT_CHECK`.
 
 `verifyRun` in `@payday/core` reads from Stellar RPC and runs seven checks:
 
