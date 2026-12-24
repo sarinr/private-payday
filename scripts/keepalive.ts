@@ -1,5 +1,6 @@
-// Extends the lifetime of the demo deployment: contract instances, their code,
-// and the storage entries the demo runs and the "Try to cheat" run depend on.
+// Extends the lifetime of both deployments (the test dollar and Circle testnet
+// USDC): contract instances, their code, and the storage entries their saved
+// runs and the "Try to cheat" run depend on.
 // Archived entries are restored first.
 //
 // The keys come from the footprints of read-only simulations (views), so the
@@ -12,7 +13,7 @@ import { join } from "node:path";
 import { Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc as rpcNs, xdr } from "@stellar/stellar-sdk";
 import { Rpc, keypairSigner, sc, type SavedRun } from "@payday/core";
 import { CIRCUIT_IDS } from "@payday/core";
-import { NETWORK, ROOT, friendbotFund, link, loadDeployment } from "./lib/net.ts";
+import { NETWORK, ROOT, deploymentPath, friendbotFund, link, loadDeployment } from "./lib/net.ts";
 
 const days = Number(process.argv[process.argv.indexOf("--days") + 1]) || 60;
 const go = process.argv.includes("--yes");
@@ -33,46 +34,47 @@ async function footprintOf(contract: string, fn: string, args: xdr.ScVal[] = [])
   }
 }
 
-// Vaults to keep: every saved demo run, plus the "Try to cheat" run.
-const runs: { vault: string; period: number }[] = [];
+// Each known deployment: its shared contracts and code, and the vaults of its
+// saved runs (matched by token), plus the "Try to cheat" run of the demo.
+const saved: SavedRun[] = [];
 const runsDir = join(ROOT, "deployments/runs");
 if (existsSync(runsDir)) {
-  for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json"))) {
-    const s = JSON.parse(readFileSync(join(runsDir, f), "utf8")) as SavedRun;
-    runs.push({ vault: s.vault, period: s.period });
+  for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json"))) saved.push(JSON.parse(readFileSync(join(runsDir, f), "utf8")) as SavedRun);
+}
+const deps = [dep, ...(existsSync(deploymentPath("testnet-circle")) ? [loadDeployment("testnet-circle")] : [])];
+for (const d of deps) {
+  const runs = saved.filter((s) => s.token === d.contracts.token).map((s) => ({ vault: s.vault, period: s.period }));
+  const cheatPath = join(ROOT, `deployments/${d.profile}.cheat.json`);
+  if (existsSync(cheatPath)) {
+    const c = JSON.parse(readFileSync(cheatPath, "utf8"));
+    runs.push({ vault: c.vault, period: c.period });
   }
-}
-const cheatPath = join(ROOT, "deployments/testnet-demo.cheat.json");
-if (existsSync(cheatPath)) {
-  const c = JSON.parse(readFileSync(cheatPath, "utf8"));
-  runs.push({ vault: c.vault, period: c.period });
-}
-
-console.log(`collecting keys for ${runs.length} demo run(s) and the shared contracts`);
-const C = dep.contracts;
-await footprintOf(C.factory, "config");
-await footprintOf(C.underlying, "decimals");
-for (const [, id] of Object.entries(CIRCUIT_IDS)) await footprintOf(C.verifier, "get_verification_key", [sc.u32(id)]);
-await footprintOf(C.auditors, "get_key", [sc.u32(0)]);
-for (const { vault, period } of runs) {
-  await footprintOf(C.factory, "is_company", [sc.addr(vault)]);
-  await footprintOf(vault, "get_company");
-  await footprintOf(vault, "get_run", [sc.u32(period)]);
-  await footprintOf(vault, "get_items", [sc.u32(period)]);
-  await footprintOf(vault, "live_agreements");
-  const items = await rpc.view<{ agreement_id: number; worker: string }[]>(vault, "get_items", [sc.u32(period)]).catch(() => []);
-  const company = await rpc.view<{ auditor_id: number }>(vault, "get_company").catch(() => null);
-  if (company) await footprintOf(C.auditors, "get_key", [sc.u32(company.auditor_id)]);
-  await footprintOf(C.token, "confidential_balance", [sc.addr(vault)]);
-  for (const it of items) {
-    await footprintOf(vault, "get_agreement", [sc.u32(it.agreement_id)]);
-    await footprintOf(vault, "get_sealed_terms", [sc.u32(it.agreement_id)]);
-    await footprintOf(C.token, "confidential_balance", [sc.addr(it.worker)]);
+  console.log(`${d.profile}: collecting keys for ${runs.length} run(s) and the shared contracts`);
+  const C = d.contracts;
+  await footprintOf(C.factory, "config");
+  await footprintOf(C.underlying, "decimals");
+  for (const [, id] of Object.entries(CIRCUIT_IDS)) await footprintOf(C.verifier, "get_verification_key", [sc.u32(id)]);
+  await footprintOf(C.auditors, "get_key", [sc.u32(0)]);
+  for (const { vault, period } of runs) {
+    await footprintOf(C.factory, "is_company", [sc.addr(vault)]);
+    await footprintOf(vault, "get_company");
+    await footprintOf(vault, "get_run", [sc.u32(period)]);
+    await footprintOf(vault, "get_items", [sc.u32(period)]);
+    await footprintOf(vault, "live_agreements");
+    const items = await rpc.view<{ agreement_id: number; worker: string }[]>(vault, "get_items", [sc.u32(period)]).catch(() => []);
+    const company = await rpc.view<{ auditor_id: number }>(vault, "get_company").catch(() => null);
+    if (company) await footprintOf(C.auditors, "get_key", [sc.u32(company.auditor_id)]);
+    await footprintOf(C.token, "confidential_balance", [sc.addr(vault)]);
+    for (const it of items) {
+      await footprintOf(vault, "get_agreement", [sc.u32(it.agreement_id)]);
+      await footprintOf(vault, "get_sealed_terms", [sc.u32(it.agreement_id)]);
+      await footprintOf(C.token, "confidential_balance", [sc.addr(it.worker)]);
+    }
   }
-}
-// Code entries: the vault code is not read by any view, so add it explicitly.
-for (const hash of Object.values(dep.wasm_hashes)) {
-  add(xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(hash, "hex") as never })));
+  // Code entries: the vault code is not read by any view, so add it explicitly.
+  for (const hash of Object.values(d.wasm_hashes)) {
+    add(xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(hash, "hex") as never })));
+  }
 }
 
 const all = [...keys.values()];

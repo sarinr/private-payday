@@ -15,15 +15,17 @@ if [ "${1:-}" = "--rebuilt" ]; then
     echo "$c.wasm: rebuilt == committed ($want)"
   done
 fi
-# The deployment file names the hashes that are on testnet.
-if [ -f deployments/testnet-demo.json ]; then
-  node -e '
+# Each deployment file names the hashes that are on testnet. The test-dollar
+# deployment also runs demo_faucet; the Circle testnet USDC one does not.
+for f in deployments/testnet-demo.json deployments/testnet-circle.json; do
+  [ -f "$f" ] || continue
+  F="$f" node -e '
 const fs = require("fs");
-const dep = JSON.parse(fs.readFileSync("deployments/testnet-demo.json", "utf8"));
+const dep = JSON.parse(fs.readFileSync(process.env.F, "utf8"));
 const sums = Object.fromEntries(fs.readFileSync("deployments/wasm/SHA256SUMS", "utf8").trim().split("\n").map(l => { const [h, f] = l.split(/\s+/); return [f.replace(/\.wasm$/, ""), h]; }));
 let bad = 0;
 for (const [n, h] of Object.entries(dep.wasm_hashes)) if (sums[n] !== h) { console.error(`${n}: deployment ${h} != committed ${sums[n]}`); bad++; }
 if (bad) process.exit(1);
-console.log("deployment hashes match the committed wasm");
+console.log(`${process.env.F}: deployment hashes match the committed wasm`);
 '
-fi
+done

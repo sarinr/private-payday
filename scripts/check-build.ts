@@ -8,12 +8,14 @@
 //   6. check subject[0].digest.sha256 is the hash, and
 //      predicate.buildDefinition.resolvedDependencies[0].uri is the repository;
 //   7. print the commit it was built from.
+// The same for the Circle testnet USDC deployment (factory, token, the run's
+// vault); its underlying is a Stellar Asset Contract, checked by address.
 // The verifier and auditor registry are OpenZeppelin example contracts that
 // this project did not build; they are not attested and not checked here.
 // GitHub's attestation API needs a token: any GitHub token works.
 // Usage: GITHUB_TOKEN=$(gh auth token) pnpm check:build
 import { createHash } from "node:crypto";
-import { xdr } from "@stellar/stellar-sdk";
+import { Asset, xdr } from "@stellar/stellar-sdk";
 import { Rpc } from "@payday/core";
 import { NETWORK, loadDeployment } from "./lib/net.ts";
 
@@ -58,18 +60,22 @@ export function contractMeta(wasm: Buffer): Record<string, string> {
 }
 
 const dep = loadDeployment();
+const circle = loadDeployment("testnet-circle");
 const r = await new Rpc(NETWORK.rpc).init();
-const targets: [string, string, string][] = [
-  ["payday_factory", "factory", dep.contracts.factory],
-  ["confidential_usdc", "confidential token", dep.contracts.token],
-  ["payday_vault", "official vault", (dep as unknown as { official_run: { vault: string } }).official_run.vault],
-  ["demo_faucet", "test dollar (PTD)", dep.contracts.underlying],
+const targets: [string, string, string, typeof dep][] = [
+  ["payday_factory", "factory", dep.contracts.factory, dep],
+  ["confidential_usdc", "confidential token", dep.contracts.token, dep],
+  ["payday_vault", "official vault", (dep as unknown as { official_run: { vault: string } }).official_run.vault, dep],
+  ["demo_faucet", "test dollar (PTD)", dep.contracts.underlying, dep],
+  ["payday_factory", "Circle USDC factory", circle.contracts.factory, circle],
+  ["confidential_usdc", "Circle USDC confidential token", circle.contracts.token, circle],
+  ["payday_vault", "Circle USDC run vault", (circle as unknown as { runs: { vault: string } }).runs.vault, circle],
 ];
 const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "payday-check-build" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
 let bad = 0;
-for (const [file, label, id] of targets) {
+for (const [file, label, id, d] of targets) {
   const fail = (why: string) => {
     console.log(`FAIL ${label} ${id}: ${why}`);
     bad++;
@@ -84,7 +90,7 @@ for (const [file, label, id] of targets) {
   const wasm = Buffer.from(cc.code);
   const got = createHash("sha256").update(wasm).digest("hex");
   if (got !== hash) { fail(`downloaded code hashes to ${got}, not ${hash}`); continue; }
-  if (dep.wasm_hashes[file] !== hash) { fail(`runs ${hash}, the deployment file names ${dep.wasm_hashes[file]}`); continue; }
+  if (d.wasm_hashes[file] !== hash) { fail(`runs ${hash}, the deployment file names ${d.wasm_hashes[file]}`); continue; }
   const meta = contractMeta(wasm);
   const m = /^github:([^/]+)\/([^/]+)$/.exec(meta.source_repo ?? "");
   if (!m) { fail(`no source_repo meta (found: ${Object.keys(meta).join(", ")})`); continue; }
@@ -105,6 +111,14 @@ for (const [file, label, id] of targets) {
   console.log(
     `PASS ${label} ${id}\n     wasm ${hash} (${subject.name}), source_repo ${meta.source_repo}, home_domain ${meta.home_domain ?? "-"}\n     built from ${dep0.uri} commit ${dep0.digest?.gitCommit} by ${workflow?.path ?? "?"} (${body.attestations!.length} attestation(s) for this hash)`,
   );
+}
+// Circle testnet USDC is a Stellar Asset Contract, not our wasm: check the address instead.
+{
+  const a = circle.underlying_asset!;
+  const derived = new Asset(a.code, a.issuer).contractId(circle.network.passphrase);
+  const wasm = await r.contractWasmHash(circle.contracts.underlying);
+  if (derived === circle.contracts.underlying && wasm === null) console.log(`PASS Circle testnet USDC ${derived}\n     Stellar Asset Contract of ${a.code}:${a.issuer} (address derived from code + issuer; no wasm to attest)`);
+  else { console.log(`FAIL Circle testnet USDC: ${circle.contracts.underlying} vs derived ${derived}, wasm ${wasm}`); bad++; }
 }
 console.log(bad ? `${bad} contract(s) failed build verification` : `all ${targets.length} contracts: wasm from testnet matches a GitHub attestation from the source_repo`);
 process.exit(bad ? 1 : 0);
