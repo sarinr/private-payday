@@ -62,6 +62,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Nobody can change the verification keys: the deployer's `manager` role was revoked and the admin renounced | [revoke](https://stellar.expert/explorer/testnet/tx/9d004d501cf3b38108507be81190d8d7a54d9340981683e43e0fd0134981c754), [renounce](https://stellar.expert/explorer/testnet/tx/e945016e3d3551eee22e3f0bc317b4a55d4dc691263b065c008c59933fba1ca9); check 2 of `pnpm verify` reads it back |
 | Only the factory can register auditor keys | [grant to factory](https://stellar.expert/explorer/testnet/tx/0b086cdb63fef6d34a9c68d0f6ac571e8ad0b1cb09a2570e0464753fb2908470), [revoke deployer](https://stellar.expert/explorer/testnet/tx/7a265057fce7a091ef1e47cbc5503c4e9f1e28114d4137d470da0f8fafb8993e), [renounce admin](https://stellar.expert/explorer/testnet/tx/2e08e952ce6e6254f28f369999324572c719e340ccd9ee2f17cace158847a9ed) |
 | Factory and token creation | [factory](https://stellar.expert/explorer/testnet/tx/ce3c6ad674e1125c591a23f598d62d048b4645d6cc6315b95cd68264305dd63d), [token](https://stellar.expert/explorer/testnet/tx/ad6044ab42100b65c278f64f910d599bbbd39b4f83e9456481e55b24f503b3e4) |
+| The demo deployment's 52 storage entries (contracts, code, the official and the cheat runs) were extended to 40 days on 24 Dec 2026, until ledger 7,106,961 (about 2 Feb 2027, at 5 s per ledger): estimated 19.91 XLM, charged 17.31 XLM (testnet) | [keepalive](https://stellar.expert/explorer/testnet/tx/35d79b77b1d653b29ab8ae15915ca9bfa692b2d12a270e2f0758118c387405fc), `pnpm exec tsx scripts/keepalive.ts --days 40` |
 
 ## Verification and the CLI
 
@@ -117,6 +118,14 @@ Browser tests run with Playwright against the production build, served with the 
 | Proving works with threads when isolated and with one thread when not, and the prover setup file loads under `require-corp` | `e2e/prover.spec.ts` (`EXPECT_ISOLATED=false` with `NO_ISOLATION=1` for one thread) | pass | pass | pass | |
 
 ### Live site
+
+https://private-payday.pages.dev, deployed from a clean checkout of commit `14a48cd` on 24 Dec 2026, after the redeploy. The live `index.html` equals the clean build. `/.well-known/stellar.toml` is served as `text/plain` with `Access-Control-Allow-Origin: *`; other paths are not (the `_headers` file removes Cloudflare's default CORS header, then adds it back for that file).
+
+`BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari,phone-chrome,phone-safari pnpm --filter @payday/web exec playwright test --workers 4`, a full guest payroll in all five browsers: Chromium 27 passed, Firefox 11, Pixel 7 11, iPhone 15 10, WebKit 10 passed and 1 failed: the desktop WebKit page crashed while paying (Playwright reported "Page crashed"), with five payrolls proving in parallel. Run alone afterwards, the WebKit payroll passed 2 of 2. No prover worker restarts in the passing runs.
+
+Earlier on 24 Dec, the same live run on `19992cc` failed both phone payrolls on an accessibility check (a payslip table that scrolled sideways at phone width could not be reached with the keyboard); fixed in `14a48cd`.
+
+#### Before the redeploy
 
 https://private-payday.pages.dev, deployed from a clean checkout of commit `96a929a` on 24 Dec 2026. Every page, `/verify/...` link, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers` (no `unsafe-inline`, no `data:` images, `object-src 'none'`); the served HTML is byte-identical to the build, with nothing added by the host. `/verify/<official vault>/202601` shows "No payroll run" and all seven rows on screen, at 1280 and 360 px.
 

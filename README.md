@@ -229,7 +229,7 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 - "Every worker" means every worker with an accepted agreement. The contract cannot force an employer to open, fund or finish a run.
 - The demo uses a test dollar and a 300-second reclaim delay.
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run, and web app users need their wallet backup to read older payments.
-- In WebKit (Playwright's Safari engine) the whole page crashed while proving in 2 full test runs with several 8-thread provers on one machine. The prover now uses at most 4 threads in WebKit; 5 guest payrolls in WebKit, 4 at a time, then passed with no crash. Twenty guest payrolls in a row in Chromium had no prover crash. In one full parallel test run, the prover in Firefox stopped answering once; the page restarted it and the payroll finished, about 3 minutes late.
+- In WebKit (Playwright's Safari engine) the whole page crashed while proving in 2 full test runs with several 8-thread provers on one machine. The prover now uses at most 4 threads in WebKit; 5 guest payrolls in WebKit, 4 at a time, then passed with no crash. On 24 Dec 2026 the page crashed once more, in the desktop WebKit payroll of a live run with five full payrolls in parallel (two of them in WebKit); run alone afterwards it passed twice. The crash is reduced, not gone. Twenty guest payrolls in a row in Chromium had no prover crash. In one full parallel test run, the prover in Firefox stopped answering once; the page restarted it and the payroll finished, about 3 minutes late.
 - Many companies created at the same moment can conflict. The client retries up to 3 times; after that, the employer has to try again.
 
 ## Related work
