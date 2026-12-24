@@ -13,6 +13,10 @@
 | `pnpm test:live` | Verification against the official run on testnet |
 | `pnpm check:wasm` | Committed wasm matches `SHA256SUMS` and the deployment |
 | `pnpm check:repo` | No tracked scratch files and no local paths |
+| `GITHUB_TOKEN=$(gh auth token) pnpm check:build` | SEP-55: the wasm each deployed contract runs, downloaded from testnet, matches a GitHub attestation from its `source_repo` (both deployments) |
+| `pnpm payday proof <file>` | Check a salary proof against chain data. Exit codes: 0 paid, 1 does not match or not paid, 2 invalid file, 3 could not check |
+| `pnpm run proof:testnet` | A worker is paid, writes a salary proof, and `payday proof` checks it on testnet |
+| `pnpm exec tsx scripts/circle-employer.ts`, then `pnpm exec tsx scripts/circle-run.ts` | The Circle testnet USDC employer (fund it by hand at faucet.circle.com), then two months of payroll in Circle testnet USDC |
 | `pnpm build:contracts` | `sh scripts/build-contracts.sh` (the only build command, with the `source_repo` and `home_domain` metadata), then copies the wasm to `deployments/wasm` and rewrites `SHA256SUMS` |
 | `pnpm test:contracts` | `sh scripts/build-contracts.sh`, `cargo test`, `cargo clippy --all-targets -- -D warnings` |
 | `pnpm check:contract-docs` | After a build: every function, type, field, enum value, error and event we wrote has a doc |

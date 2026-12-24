@@ -149,6 +149,12 @@ https://private-payday.pages.dev, deployed from a clean checkout of commit `14a4
 
 Earlier on 24 Dec, the same live run on `19992cc` failed both phone payrolls on an accessibility check (a payslip table that scrolled sideways at phone width could not be reached with the keyboard); fixed in `14a48cd`.
 
+The final site was deployed from a clean checkout of `cafbc2f` (the commits after it change only docs): the same live run passed 88, failed 0, with the full guest payroll and salary proof in all five browsers and no prover restarts.
+
+CI `testnet-demo` on `cafbc2f` ([run 51574140290](https://github.com/sarinr/private-payday/actions/runs/51574140290)): the first attempt ran the demo to `VERIFIED` (0.61 XLM) and passed `pnpm test:live`, but one browser test failed: the WebKit page closed while making the prover check's proofs on the Linux runner, the WebKit crash noted under Limitations. The rerun passed everything: demo `VERIFIED` in 2 min 30 s for 0.61 XLM, `pnpm test:live` 18 passed, 60 browser tests passed, no prover restarts.
+
+Release [v0.1.0](https://github.com/sarinr/private-payday/releases/tag/v0.1.0) (tag on `dca188a`) carries the four wasm files and `SHA256SUMS`; the downloaded files match `SHA256SUMS` and `gh attestation verify` passes for each.
+
 After the salary proof, the site was deployed from a clean checkout of `261fc39`: `BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari,phone-chrome,phone-safari pnpm --filter @payday/web exec playwright test --workers 3` passed 88, failed 0: Chromium 33, Firefox 14, WebKit 14, Pixel 7 14, iPhone 15 13. The full guest payroll, with "Prove my salary" and the check in a separate browser context, passed in all five browsers, with no prover restarts.
 
 After the Circle testnet USDC deployment, the site was deployed from a clean checkout of `32a2f57`: `BASE_URL=https://private-payday.pages.dev pnpm --filter @payday/web exec playwright test --workers 4` passed 76, failed 0 (verify pages including both Circle testnet USDC months and the earlier factory's vault, in all five browsers; the full guest payroll in Chromium), with no prover restarts.
