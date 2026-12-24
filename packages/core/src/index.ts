@@ -9,3 +9,4 @@ export * from "./verify.ts";
 export * from "./auditor.ts";
 export * from "./wallet.ts";
 export * from "./withdraw.ts";
+export * from "./salary-proof.ts";

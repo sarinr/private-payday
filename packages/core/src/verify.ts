@@ -507,7 +507,7 @@ export function isNotFound(e: unknown): boolean {
 export const readPolicy = { attempts: 3, delayMs: (attempt: number) => 400 * 3 ** (attempt - 1) };
 
 /** Reads once, retrying any failure but a confirmed "not found", which returns null. */
-async function read<T>(what: string, fn: () => Promise<T>): Promise<T | null> {
+export async function read<T>(what: string, fn: () => Promise<T>): Promise<T | null> {
   let last: unknown;
   for (let attempt = 1; attempt <= readPolicy.attempts; attempt++) {
     try {
