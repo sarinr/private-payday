@@ -4,6 +4,7 @@
 // must not appear in the console, in any URL, or on public pages.
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { readFileSync } from "node:fs";
 import { expect, test } from "./fixtures.ts";
 
 async function noAxeViolations(page: Page, where: string) {
@@ -21,7 +22,7 @@ const SALARY_FORMS = (s: string) => {
 
 test.describe.configure({ mode: "serial" });
 
-test("guest payroll from company creation to VERIFIED, with no leaks", async ({ page, browserName }, info) => {
+test("guest payroll from company creation to VERIFIED, with no leaks", async ({ page, browser, browserName }, info) => {
   test.skip(!["chrome", ...(process.env.GUEST_BROWSERS ?? "").split(",")].includes(info.project.name), "the full payroll runs in Chrome (GUEST_BROWSERS adds more)");
   test.setTimeout(900_000);
 
@@ -144,6 +145,39 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await expect(page.getByTestId("still-hidden")).toHaveText(`${left} PTD`);
   await expect(page.getByTestId("withdraw-result")).toContainText("Withdrew 1,000 PTD");
 
+  // Worker 1 proves their salary: a warning first, then a file.
+  await page.getByTestId("prove-salary").click();
+  await expect(page.getByTestId("proof-warning")).toContainText("Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.");
+  const proofDl = page.waitForEvent("download");
+  await page.getByTestId("proof-download").click();
+  const proofFile = (await (await proofDl).path())!;
+  const proofText = readFileSync(proofFile, "utf8");
+  await noAxeViolations(page, "worker after proof");
+
+  // Someone else opens it in a separate browser context: Paid, with the salary.
+  const other = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const checker = await other.newPage();
+  const checkerConsole: string[] = [];
+  const checkerUrls: string[] = [];
+  checker.on("console", (m) => checkerConsole.push(m.text()));
+  checker.on("request", (r) => checkerUrls.push(r.url() + " " + (r.postData() ?? "")));
+  checker.on("framenavigated", (f) => checkerUrls.push(f.url()));
+  await checker.goto("/proof");
+  await checker.getByTestId("proof-file").setInputFiles(proofFile);
+  await expect(checker.getByTestId("proof-result")).toHaveAttribute("data-result", "PAID", { timeout: 90_000 });
+  await expect(checker.getByTestId("proof-amount")).toHaveText(salary0);
+  await expect(checker.getByTestId("proof-result")).toContainText("Guest Co");
+  await expect(checker.getByTestId("proof-result")).toContainText(/(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/);
+  await noAxeViolations(checker, "proof check");
+  const checkerStorage = await checker.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+  // A changed copy does not match.
+  const changed = JSON.parse(proofText);
+  changed.v = (BigInt(changed.v) + 10n).toString();
+  await checker.getByTestId("proof-file").setInputFiles({ name: "changed.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(changed)) });
+  await expect(checker.getByTestId("proof-result")).toHaveAttribute("data-result", "MISMATCH", { timeout: 90_000 });
+  await expect(checker.getByTestId("proof-result")).toContainText("This proof does not match the payroll");
+  await other.close();
+
   // Auditor: exactly one payment per worker, and the sum equals the run total.
   await page.getByTestId("role-auditor").click();
   await page.getByTestId("audit").click();
@@ -173,8 +207,21 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await expect(page.locator("table.workers tbody td.ok")).toHaveCount(3);
   const publicText = await publicPagesText(page);
 
-  const needles = [...SALARIES.flatMap(SALARY_FORMS), ...secrets];
-  const haystacks = { console: consoleText.join("\n"), urls: urls.join("\n"), "public pages": publicText };
+  // The proof file holds the salary and r_a by design, but no key.
+  const proofRa = BigInt("0x" + JSON.parse(proofText).r_a);
+  const isProofRa = (x: string) => /^(0x)?[0-9a-f]+$/i.test(x) && BigInt(x.startsWith("0x") ? x : "0x" + x) === proofRa;
+  for (const k of secrets.filter((x) => !isProofRa(x))) {
+    expect(proofText.includes(k), `the proof file must not contain a key ${k.slice(0, 6)}…`).toBe(false);
+  }
+  const needles = [...SALARIES.flatMap(SALARY_FORMS), ...secrets, JSON.parse(proofText).r_a as string];
+  const haystacks = {
+    console: consoleText.join("\n"),
+    urls: urls.join("\n"),
+    "public pages": publicText,
+    "checker console": checkerConsole.join("\n"),
+    "checker URLs and request bodies": checkerUrls.join("\n"),
+    "checker storage": checkerStorage,
+  };
   for (const [where, text] of Object.entries(haystacks)) {
     for (const n of needles) expect(text.includes(n), `${where} must not contain ${n.slice(0, 6)}…`).toBe(false);
   }

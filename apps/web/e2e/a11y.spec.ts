@@ -8,6 +8,7 @@ const SCREENS = [
   ["no run", "/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202601", async (p: import("@playwright/test").Page) => expect(p.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN", { timeout: 90_000 })],
   ["guest setup", "/guest", async (p: import("@playwright/test").Page) => expect(p.getByTestId("create-guests")).toBeVisible()],
   ["how it works", "/how", async (p: import("@playwright/test").Page) => expect(p.getByRole("heading", { name: "How it works" })).toBeVisible()],
+  ["salary proof check", "/proof", async (p: import("@playwright/test").Page) => expect(p.getByRole("heading", { name: "Check a salary proof" })).toBeVisible()],
   ["prover check", "/prover-check", async (p: import("@playwright/test").Page) => expect(p.getByRole("button", { name: "Run the prover check" })).toBeVisible()],
 ] as const;
 

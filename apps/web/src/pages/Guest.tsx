@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VaultClient, decryptForAuditor, fetchRunEvents, formatAmount, monthName, parseBackup, smallTeamWarning } from "@payday/core";
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DEPLOYMENT, accountLink, contractLink, txLink } from "../config.ts";
+import { makeSalaryProof } from "@payday/core";
 import { getRpc } from "../lib/rpc.ts";
 import { download, getWallets, setWallets, updateWallets, useWallets, type Wallets } from "../lib/session.ts";
 import { PERIOD_NOW, acceptOffer, createCompany, createGuestWallets, declineOffer, finishGuestSetup, fundRun, offerSalary, openRun, payEveryone, withdrawPay, type PayStatus } from "../lib/actions.ts";
@@ -393,6 +394,7 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
   /** null: no form; "part": the worker types an amount; "all": everything. */
   const [mode, setMode] = useState<null | "part" | "all">(null);
   const [amount, setAmount] = useState("");
+  const [proving, setProving] = useState(false);
   useEffect(() => {
     void refreshWorker(index);
   }, [index, vault, w.company?.period]);
@@ -514,6 +516,33 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
             )}
           </div>
         )}
+        {proving && paid && offer?.review.ok && vault && (
+          <div className="body" data-testid="proof-warning">
+            <p className="note amber" style={{ padding: "10px 14px" }}>
+              <b>Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.</b>
+            </p>
+            <p>The file holds your salary and the value that opens it on chain, and where to find your agreement. It holds no key. Whoever you give it to can check it at <Go to="/proof">Check a salary proof</Go>, and can forward it.</p>
+            <div className="row">
+              <button className="btn quiet" onClick={() => setProving(false)}>Cancel</button>
+              <button
+                className="btn"
+                data-testid="proof-download"
+                onClick={() => {
+                  const rv = offer.review;
+                  if (!rv.ok) return;
+                  const period = w.company?.period ?? PERIOD_NOW;
+                  download(
+                    `payday-salary-proof-${period}.json`,
+                    makeSalaryProof({ network: DEPLOYMENT.network.passphrase, factory: C.factory, vault, period, agreement_id: offer.id, worker: wk.address, v: rv.v, rA: rv.rA }),
+                  );
+                  setProving(false);
+                }}
+              >
+                Download the proof
+              </button>
+            </div>
+          </div>
+        )}
         <RoleStatus role={role} next={nextText} />
         <div className="act">
           {offer?.status === 0 ? (
@@ -539,6 +568,7 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
               <p>{hidden > 0n ? "Moving money to your wallet makes that amount public." : "Payments arrive here after the employer pays."}</p>
               <div className="row">
                 <button className="btn quiet" disabled={!!job} onClick={() => { clearProblem(role); void refreshWorker(index); }}>Refresh</button>
+                {paid && offer?.review.ok && !proving && <button className="btn quiet" data-testid="prove-salary" disabled={!!job} onClick={() => setProving(true)}>Prove my salary</button>}
                 {hidden > 0n && chain?.balanceOk && (
                   <>
                     <button className="btn quiet" data-testid="withdraw-all" disabled={!!job} onClick={() => setMode("all")}>Withdraw all</button>

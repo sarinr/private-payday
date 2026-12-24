@@ -5,6 +5,7 @@ import { VerifyPage } from "./pages/Verify.tsx";
 import { HowItWorks } from "./components/HowItWorks.tsx";
 import { ProverCheck } from "./pages/ProverCheck.tsx";
 import { GuestPage } from "./pages/Guest.tsx";
+import { ProofPage } from "./pages/Proof.tsx";
 import { Go, OZ_ZK_LINK, Out, useTitle } from "./components/ui.tsx";
 
 const OFFICIAL_PATH = `/verify/${OFFICIAL.vault}/${OFFICIAL.period}`;
@@ -57,6 +58,8 @@ export function App() {
           <ProverCheck />
         ) : path === "/guest" ? (
           <GuestPage />
+        ) : path === "/proof" ? (
+          <ProofPage />
         ) : path === "/" ? null : (
           <NotFound />
         )}
@@ -68,6 +71,7 @@ export function App() {
           <Out href={OZ_ZK_LINK} data-testid="zk-link">Read OpenZeppelin's explanation.</Out>
         </p>
         <nav aria-label="More">
+          <Go to="/proof">Check a salary proof</Go>
           <Go to="/prover-check">Prover check</Go>
           <Out href="https://github.com/sarinr/private-payday">Source code</Out>
         </nav>
