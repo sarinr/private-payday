@@ -99,5 +99,17 @@ console.log("demo preflight");
   check("5,000× rent: the demo refuses (fee cap)", extreme.estimate.maxTx * MARGIN > FEE_CAP);
   check("cheaper than baseline never lowers the estimate", estimate(1n, BASELINE.probe).estimate.employer === BASELINE.employer);
 }
+// The underlying of a deployment without our test dollar must be the asset contract of its code + issuer.
+{
+  const { underlyingAssetProblems } = await import("../src/demo.ts");
+  const usdc = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", symbol: "USDC", decimals: 7 };
+  const c: Deployment = { ...dep, network: { ...dep.network, passphrase: "Test SDF Network ; September 2015" }, contracts: { ...dep.contracts, underlying: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" }, underlying_asset: usdc };
+  check("Circle testnet USDC: the address is derived from USDC + issuer, no wasm", underlyingAssetProblems(c, null).length === 0);
+  check("another address is refused", underlyingAssetProblems({ ...c, contracts: { ...c.contracts, underlying: "CA3HVVUDV7XSKWKHB6V34PWG4QFNTL7P7C6ZLLNU5FHDEX2AGJ3ZDI76" } }, null).length === 1);
+  check("another issuer is refused", underlyingAssetProblems({ ...c, underlying_asset: { ...usdc, issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" } }, null).length === 1);
+  check("a wasm contract is refused", underlyingAssetProblems(c, "ab".repeat(32)).some((x) => x.includes("not a Stellar Asset Contract")));
+  check("no asset named is refused", underlyingAssetProblems({ ...c, underlying_asset: undefined }, null).length === 1);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

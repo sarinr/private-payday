@@ -4,7 +4,10 @@
 // Needs network access. Run: pnpm --filter @payday/cli test:live
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Rpc, verifyRun, type Deployment } from "@payday/core";
+import { Rpc, selectDeployment, verifyAnyRun, verifyRun, type Deployment } from "@payday/core";
+
+// The official vault of the deployment before the 24 Dec 2026 redeploy.
+const OLD_VAULT = "CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3";
 import { ROOT, formatReport, loadSavedRun } from "../src/verify-cmd.ts";
 
 let pass = 0, fail = 0;
@@ -40,6 +43,27 @@ const c6b = noCopy.checks.find((c) => c.id === 6)!;
 check("no RPC events, no saved copy: 'VERIFIED (6 of 7 checks)'", noCopy.label === "VERIFIED (6 of 7 checks)", noCopy.label);
 check("check 6 shows 'not checked'", c6b.status === "not_checked" && formatReport(noCopy, "X").includes("(not checked)"));
 check("never a plain VERIFIED", !/Result: VERIFIED\s*$/m.test(formatReport(noCopy, "X")));
+
+// Circle testnet USDC: both months, chosen by factory, live and from saved copies.
+const circle = JSON.parse(readFileSync(join(ROOT, "deployments/testnet-circle.json"), "utf8")) as Deployment & { runs: { vault: string; periods: number[] } };
+const deps = [dep, circle];
+const rpcLive = await new Rpc(dep.network.rpc).init();
+const pick = await selectDeployment(rpcLive, deps, circle.runs.vault);
+check("the Circle vault is chosen by the Circle factory", pick.kind === "known" && pick.dep.profile === "testnet-circle", pick.kind);
+const pickOfficial = await selectDeployment(rpcLive, deps, vault);
+check("the official vault is chosen by the test-dollar factory", pickOfficial.kind === "known" && pickOfficial.dep.profile === "testnet-demo", pickOfficial.kind);
+const pickOld = await selectDeployment(rpcLive, deps, OLD_VAULT);
+check("a vault from the earlier factory is from no known factory", pickOld.kind === "unknown", pickOld.kind);
+const oldReport = await verifyAnyRun(rpcLive, deps, OLD_VAULT, 202612);
+check("…and verifies as FAILED, not created by this project's current factory", oldReport.label === "FAILED" && oldReport.checks[0]!.detail.includes("not created by this project's current factory"), oldReport.label);
+for (const p of circle.runs.periods) {
+  const savedC = loadSavedRun(circle.runs.vault, p);
+  check(`Circle ${p}: saved copy committed`, !!savedC);
+  const l = await verifyAnyRun(rpcLive, deps, circle.runs.vault, p, savedC);
+  check(`Circle ${p}: VERIFIED live, amounts in USDC`, l.label === "VERIFIED" && l.deployment === "testnet-circle" && l.asset.symbol === "USDC" && l.asset.decimals === 7, `${l.label} ${l.asset.symbol}`);
+  const c = await verifyAnyRun(await noEventsRpc(), deps, circle.runs.vault, p, savedC);
+  check(`Circle ${p}: VERIFIED from the saved copy with RPC events hidden`, c.label === "VERIFIED" && c.checks.find((x) => x.id === 6)!.source === "saved copy", c.label);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
