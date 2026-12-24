@@ -7,9 +7,16 @@
 //! Funds leave the vault only through `settle` and `reclaim_item`. There is no
 //! withdraw, spender, admin or upgrade path.
 //!
-//! Exported items use `//` comments, not `///`: doc comments are copied into
-//! the wasm's interface spec, and on-chain code pays rent by size.
+//! Exported items use `///` docs: they are copied into the wasm's interface
+//! spec, so explorers show them. Internal helpers use `//` comments.
 #![no_std]
+
+soroban_sdk::contractmeta!(key = "name", val = "Private Payday payroll vault");
+soroban_sdk::contractmeta!(
+    key = "description",
+    val = "One company's payroll: hidden salaries, monthly runs, and payments checked against the signed salary."
+);
+soroban_sdk::contractmeta!(key = "binver", val = "0.1.0");
 
 mod curve;
 mod events;
@@ -180,7 +187,16 @@ fn close_if_done(e: &Env, run: &mut Run) {
 
 #[contractimpl]
 impl PayrollVault {
-    // Called once by the factory when it deploys the vault.
+    /// Stores the company's configuration. The factory calls it once, when it deploys the vault.
+    ///
+    /// # Arguments
+    ///
+    /// * `employer` - The employer's account.
+    /// * `name` - The company name. Public and not checked.
+    /// * `token` - The confidential token contract.
+    /// * `usdc` - The underlying SEP-41 asset used to fund runs.
+    /// * `auditor_id` - The company's id in the auditor registry.
+    /// * `reclaim_delay_secs` - Seconds after `pay_by` before unpaid items can be reclaimed.
     pub fn __constructor(
         e: Env,
         employer: Address,
@@ -206,9 +222,21 @@ impl PayrollVault {
         bump_instance(&e);
     }
 
-    // Registers the vault's own confidential account on the token. The factory
-    // calls it in the deployment transaction, so no one can call it first.
-    // Errors: `AlreadyOpen` on a second call.
+    /// Registers the vault's own confidential account on the token. The factory calls it in
+    /// the same transaction that deploys the vault, so no one can call it first.
+    ///
+    /// # Arguments
+    ///
+    /// * `register_data` - The token's registration data for the vault's account, including
+    ///   its registration proof.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call. It succeeds only once, and the token checks the registration proof.
+    ///
+    /// # Errors
+    ///
+    /// * `AlreadyOpen` - The account is already registered.
     pub fn open_account(e: Env, register_data: Bytes) -> Result<(), Error> {
         let mut c = company(&e);
         if c.account_open {
@@ -225,11 +253,33 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Offers a hidden salary `c_agreed` to a registered worker, starting at
-    // `start_period`. Employer only.
-    // Errors: `NotWorker` (the employer or the vault), `InvalidCommitment`,
-    // `InvalidPeriod`, `PeriodOutOfOrder` (start not after the last opened
-    // period), `TooManyAgreements`, `WorkerNotRegistered`.
+    /// Offers a hidden monthly salary to a worker and returns the new agreement id.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker` - The worker's account. It must have a confidential account on the token.
+    /// * `c_agreed` - The commitment `v*G + r_a*H` to the salary `v` (base units of the
+    ///   underlying asset) with blinding value `r_a`, as `be(x) || be(y)` on Grumpkin.
+    /// * `sealed` - The salary and blinding value encrypted to the worker's viewing key.
+    ///   The vault stores it and does not check it; the worker's client does.
+    /// * `start_period` - The first paid period, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// The employer.
+    ///
+    /// # Errors
+    ///
+    /// * `NotWorker` - `worker` is the employer or the vault.
+    /// * `InvalidCommitment` - `c_agreed` is not a canonical curve point, or is the identity.
+    /// * `InvalidPeriod` - `start_period` is not a valid `YYYYMM`.
+    /// * `PeriodOutOfOrder` - `start_period` is not after the last opened period.
+    /// * `TooManyAgreements` - 25 offers and active agreements already exist.
+    /// * `WorkerNotRegistered` - `worker` has no confidential account.
+    ///
+    /// # Events
+    ///
+    /// `AgreementOffered`.
     pub fn offer_agreement(
         e: Env,
         worker: Address,
@@ -293,8 +343,24 @@ impl PayrollVault {
         Ok(id)
     }
 
-    // Withdraws an offer the worker has not answered. Employer only.
-    // Errors: `AgreementNotFound`, `InvalidAgreementStatus`.
+    /// Withdraws an offer the worker has not answered.
+    ///
+    /// # Arguments
+    ///
+    /// * `agreement_id` - The offered agreement.
+    ///
+    /// # Authorization
+    ///
+    /// The employer.
+    ///
+    /// # Errors
+    ///
+    /// * `AgreementNotFound` - No agreement has this id.
+    /// * `InvalidAgreementStatus` - The agreement is not `Offered`.
+    ///
+    /// # Events
+    ///
+    /// `AgreementStatusChanged` with status `Withdrawn`.
     pub fn withdraw_offer(e: Env, agreement_id: u32) -> Result<(), Error> {
         company(&e).employer.require_auth();
         let mut a = load_agreement(&e, agreement_id)?;
@@ -308,10 +374,27 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Accepts an offer. Worker only. `c_agreed` repeats the commitment so the
-    // worker's signature covers it exactly.
-    // Errors: `AgreementNotFound`, `InvalidAgreementStatus`, `CommitmentMismatch`,
-    // `PeriodOutOfOrder` (its start period has already been opened).
+    /// Accepts an offer, so the agreement is included in runs from its start period.
+    ///
+    /// # Arguments
+    ///
+    /// * `agreement_id` - The offered agreement.
+    /// * `c_agreed` - The offer's commitment, repeated so the worker's signature covers it.
+    ///
+    /// # Authorization
+    ///
+    /// The agreement's worker.
+    ///
+    /// # Errors
+    ///
+    /// * `AgreementNotFound` - No agreement has this id.
+    /// * `InvalidAgreementStatus` - The agreement is not `Offered`.
+    /// * `CommitmentMismatch` - `c_agreed` differs from the offer.
+    /// * `PeriodOutOfOrder` - The start period has already been opened.
+    ///
+    /// # Events
+    ///
+    /// `AgreementStatusChanged` with status `Active`.
     pub fn accept_agreement(e: Env, agreement_id: u32, c_agreed: BytesN<64>) -> Result<(), Error> {
         let mut a = load_agreement(&e, agreement_id)?;
         a.worker.require_auth();
@@ -331,8 +414,24 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Declines an offer. Worker only.
-    // Errors: `AgreementNotFound`, `InvalidAgreementStatus`.
+    /// Declines an offer.
+    ///
+    /// # Arguments
+    ///
+    /// * `agreement_id` - The offered agreement.
+    ///
+    /// # Authorization
+    ///
+    /// The agreement's worker.
+    ///
+    /// # Errors
+    ///
+    /// * `AgreementNotFound` - No agreement has this id.
+    /// * `InvalidAgreementStatus` - The agreement is not `Offered`.
+    ///
+    /// # Events
+    ///
+    /// `AgreementStatusChanged` with status `Declined`.
     pub fn decline_agreement(e: Env, agreement_id: u32) -> Result<(), Error> {
         let mut a = load_agreement(&e, agreement_id)?;
         a.worker.require_auth();
@@ -346,12 +445,36 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Sets the last paid period of an active agreement. Either party may call it.
-    // A worker may pick any period from the last opened one; an employer only from
-    // the next unopened one, so a worker cannot be dropped just before a run opens.
-    // A date can only move earlier, so neither party can extend the other's obligation.
-    // Errors: `NotEmployer` (caller is neither party), `AgreementNotFound`,
-    // `InvalidAgreementStatus`, `InvalidPeriod`, `EndTooEarly`.
+    /// Sets the last paid period of an active agreement.
+    ///
+    /// A worker may choose any period from the last opened one; the employer only from the
+    /// next unopened one and not before the start period, so a worker cannot be dropped from
+    /// a run that is already open.
+    /// An end date can only move earlier. A last period before the start period ends the
+    /// agreement at once.
+    ///
+    /// # Arguments
+    ///
+    /// * `caller` - The employer or the agreement's worker.
+    /// * `agreement_id` - The active agreement.
+    /// * `last_period` - The last paid period, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// `caller`.
+    ///
+    /// # Errors
+    ///
+    /// * `NotEmployer` - `caller` is neither the employer nor the worker.
+    /// * `AgreementNotFound` - No agreement has this id.
+    /// * `InvalidAgreementStatus` - The agreement is not `Active`.
+    /// * `InvalidPeriod` - `last_period` is not a valid `YYYYMM`, or is later than an end
+    ///   date already set.
+    /// * `EndTooEarly` - `last_period` is earlier than `caller` may choose.
+    ///
+    /// # Events
+    ///
+    /// `AgreementStatusChanged`.
     pub fn end_agreement(
         e: Env,
         caller: Address,
@@ -393,11 +516,34 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Opens the run for `period`. Employer only. The contract builds the roster
-    // from every active agreement covering the period; the employer passes no list.
-    // The first run must use the earliest active start period, and every later run
-    // the next calendar month, so no month is skipped.
-    // Errors: `InvalidPeriod`, `PeriodOutOfOrder`, `AlreadyOpen`, `PayByInPast`.
+    /// Opens the run for a month. The contract builds the roster itself from every active
+    /// agreement that covers the month; the employer passes no list.
+    ///
+    /// The first run must use the earliest active start period, and every later run the next
+    /// calendar month, so no month is skipped. Agreements past their last period are ended.
+    /// A run with an empty roster closes at once as `Settled`.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    /// * `pay_by` - Unix seconds by which the employer means to pay. Must be in the future.
+    ///
+    /// # Authorization
+    ///
+    /// The employer.
+    ///
+    /// # Errors
+    ///
+    /// * `InvalidPeriod` - `period` is not a valid `YYYYMM`.
+    /// * `PeriodOutOfOrder` - `period` is not the next month, or not the earliest active
+    ///   start for the first run.
+    /// * `AlreadyOpen` - A run for `period` exists and was not cancelled.
+    /// * `PayByInPast` - `pay_by` is not after the current ledger time.
+    ///
+    /// # Events
+    ///
+    /// `RunOpened`, `AgreementStatusChanged` for each agreement it ends, and `RunClosed` if
+    /// the roster is empty.
     pub fn open_run(e: Env, period: u32, pay_by: u64) -> Result<(), Error> {
         company(&e).employer.require_auth();
         if !period::is_valid(period) {
@@ -486,9 +632,26 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Cancels the latest run while it is unfunded and `pay_by` has not passed.
-    // Employer only. Deletes its items; the period must be opened again.
-    // Errors: `RunNotFound`, `InvalidRunStatus`, `PeriodOutOfOrder` (not the latest run).
+    /// Cancels the latest run while it is unfunded and `pay_by` has not passed. Its items are
+    /// deleted and the period may be opened again.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// The employer.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
+    /// * `InvalidRunStatus` - The run is not `Open`, or `pay_by` has passed.
+    /// * `PeriodOutOfOrder` - The run is not the latest one.
+    ///
+    /// # Events
+    ///
+    /// `RunClosed` with status `Cancelled`.
     pub fn cancel_run(e: Env, period: u32) -> Result<(), Error> {
         company(&e).employer.require_auth();
         let mut run = load_run(&e, period)?;
@@ -531,10 +694,32 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Funds a run with exactly the roster total. Employer only. Checks
-    // `c_sum == total·G + r_sum·H`, then pulls `total`, deposits it into the vault's
-    // confidential account and merges.
-    // Errors: `RunNotFound`, `InvalidRunStatus`, `FundingMismatch`, `InvalidScalar` (`r_sum >= q`).
+    /// Funds a run with exactly the sum of its hidden salaries. The total becomes public.
+    ///
+    /// Checks `c_sum == total*G + r_sum*H`, then moves `total` of the underlying asset from
+    /// the employer to the vault, deposits it into the vault's confidential account and merges
+    /// it into the spendable balance.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    /// * `total` - The payroll total in base units of the underlying asset. Public.
+    /// * `r_sum` - The sum of the roster's blinding values modulo `q`, big-endian. Public.
+    ///
+    /// # Authorization
+    ///
+    /// The employer, for this call and for the transfer of `total`.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
+    /// * `InvalidRunStatus` - The run is not `Open`.
+    /// * `FundingMismatch` - `total` is not positive, or the check fails.
+    /// * `InvalidScalar` - `r_sum` is not below `q`.
+    ///
+    /// # Events
+    ///
+    /// `RunFunded`, plus the asset's transfer and the token's deposit and merge events.
     pub fn fund_run(e: Env, period: u32, total: i128, r_sum: BytesN<32>) -> Result<(), Error> {
         let c = company(&e);
         c.employer.require_auth();
@@ -581,11 +766,40 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Pays one roster item through the match check. Anyone may submit it: only the
-    // holder of the vault's spending key can make a valid transfer proof, and the
-    // recipient comes from storage.
-    // Errors: `RunNotFound`, `InvalidRunStatus`, `ItemNotFound`, `ItemNotPending`,
-    // `InvalidScalar` (`delta >= q`), `MalformedTransferData`, `PaymentDoesNotMatchAgreement`.
+    /// Pays one roster item with a confidential transfer from the vault to the worker.
+    ///
+    /// The recipient comes from storage, not from the caller. The payment is made only if the
+    /// hidden amount equals the signed salary: `C_transfer == C_agreed + delta*H`. Payment
+    /// after `pay_by` is still accepted.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    /// * `agreement_id` - The agreement to pay.
+    /// * `transfer_data` - The token's confidential transfer data, including its proof.
+    /// * `delta` - The blinding difference between the transfer and the agreement,
+    ///   big-endian, below `q`. Public.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call. Only the holder of the vault's spending key can make transfer data
+    /// that the token accepts.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
+    /// * `InvalidRunStatus` - The run is not `Funded`.
+    /// * `ItemNotFound` - The run has no item for `agreement_id`.
+    /// * `ItemNotPending` - The item is not `Pending`.
+    /// * `InvalidScalar` - `delta` is not below `q`.
+    /// * `MalformedTransferData` - `transfer_data` does not decode, or its commitment is not
+    ///   a valid point.
+    /// * `PaymentDoesNotMatchAgreement` - The hidden payment does not equal the signed salary.
+    ///
+    /// # Events
+    ///
+    /// `ItemSettled`, `RunClosed` if it was the last open item, and the token's transfer
+    /// event.
     pub fn settle(
         e: Env,
         period: u32,
@@ -629,8 +843,27 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Gives up an unpaid item, so the employer may reclaim it at once. Worker only.
-    // Errors: `RunNotFound`, `InvalidRunStatus`, `ItemNotFound`, `ItemNotPending`.
+    /// Gives up an unpaid item, so the employer may reclaim it at once.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    /// * `agreement_id` - The agreement of the item.
+    ///
+    /// # Authorization
+    ///
+    /// The item's worker.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
+    /// * `InvalidRunStatus` - The run is not `Funded`.
+    /// * `ItemNotFound` - The run has no item for `agreement_id`.
+    /// * `ItemNotPending` - The item is not `Pending`.
+    ///
+    /// # Events
+    ///
+    /// `ItemReleased`.
     pub fn release_item(e: Env, period: u32, agreement_id: u32) -> Result<(), Error> {
         let run = load_run(&e, period)?;
         if run.status != RunStatus::Funded {
@@ -652,10 +885,38 @@ impl PayrollVault {
         Ok(())
     }
 
-    // Returns an item's escrow to the employer's own confidential account through
-    // the same match check. Employer only. Allowed after `release_item`, or once
-    // `pay_by + reclaim_delay_secs` has passed.
-    // Errors: as `settle`, plus `ReclaimNotAllowed`.
+    /// Returns an item's escrow to the employer's confidential account, through the same
+    /// match check as `settle`.
+    ///
+    /// Allowed after `release_item`, or once `pay_by + reclaim_delay_secs` has passed.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    /// * `agreement_id` - The agreement of the item.
+    /// * `transfer_data` - The token's confidential transfer data to the employer.
+    /// * `delta` - The blinding difference, big-endian, below `q`. Public.
+    ///
+    /// # Authorization
+    ///
+    /// The employer.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
+    /// * `InvalidRunStatus` - The run is not `Funded`.
+    /// * `ItemNotFound` - The run has no item for `agreement_id`.
+    /// * `ItemNotPending` - The item is neither `Pending` nor `Released`.
+    /// * `ReclaimNotAllowed` - The item is `Pending` and the delay has not passed.
+    /// * `InvalidScalar` - `delta` is not below `q`.
+    /// * `MalformedTransferData` - `transfer_data` does not decode, or its commitment is not
+    ///   a valid point.
+    /// * `PaymentDoesNotMatchAgreement` - The returned amount does not equal the salary.
+    ///
+    /// # Events
+    ///
+    /// `ItemReclaimed`, `RunClosed` if it was the last open item, and the token's transfer
+    /// event.
     pub fn reclaim_item(
         e: Env,
         period: u32,
@@ -706,18 +967,45 @@ impl PayrollVault {
         Ok(())
     }
 
-    // The company's configuration.
+    /// Returns the company's configuration.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn get_company(e: Env) -> Company {
         company(&e)
     }
 
-    // One agreement. Errors: `AgreementNotFound`.
+    /// Returns one agreement.
+    ///
+    /// # Arguments
+    ///
+    /// * `agreement_id` - The agreement id.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
+    ///
+    /// # Errors
+    ///
+    /// * `AgreementNotFound` - No agreement has this id.
     pub fn get_agreement(e: Env, agreement_id: u32) -> Result<Agreement, Error> {
         load_agreement(&e, agreement_id)
     }
 
-    // The sealed terms of an agreement, kept in storage because RPC drops events.
-    // Errors: `AgreementNotFound`.
+    /// Returns an agreement's sealed terms, kept in storage because RPC drops old events.
+    ///
+    /// # Arguments
+    ///
+    /// * `agreement_id` - The agreement id.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call. Only the worker's viewing key opens the terms.
+    ///
+    /// # Errors
+    ///
+    /// * `AgreementNotFound` - No agreement has this id.
     pub fn get_sealed_terms(e: Env, agreement_id: u32) -> Result<SealedTerms, Error> {
         e.storage()
             .persistent()
@@ -725,17 +1013,45 @@ impl PayrollVault {
             .ok_or(Error::AgreementNotFound)
     }
 
-    // Ids of agreements that are `Offered` or `Active`.
+    /// Returns the ids of agreements that are `Offered` or `Active`.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn live_agreements(e: Env) -> Vec<u32> {
         live(&e)
     }
 
-    // One run. Errors: `RunNotFound`.
+    /// Returns one run.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
     pub fn get_run(e: Env, period: u32) -> Result<Run, Error> {
         load_run(&e, period)
     }
 
-    // The roster items of a run, in roster order. Errors: `RunNotFound`.
+    /// Returns the roster items of a run, in roster order.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
+    ///
+    /// # Errors
+    ///
+    /// * `RunNotFound` - No run exists for `period`.
     pub fn get_items(e: Env, period: u32) -> Result<Vec<Item>, Error> {
         load_run(&e, period)?;
         let roster: Vec<u32> = e
@@ -750,7 +1066,12 @@ impl PayrollVault {
         Ok(out)
     }
 
-    // The period the next `open_run` must use, or 0 before the first run.
+    /// Returns the period, `YYYYMM`, that the next `open_run` must use; 0 if no run was
+    /// opened or every run was cancelled; the first run must use the earliest active start.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn next_period(e: Env) -> u32 {
         match last_opened(&e) {
             0 => 0,

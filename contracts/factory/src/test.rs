@@ -1,5 +1,5 @@
 //! Factory tests. They deploy the vault from its compiled wasm, so build it
-//! first: `stellar contract build` (see scripts/test-contracts.sh).
+//! first: `sh scripts/build-contracts.sh` (see scripts/test-contracts.sh).
 extern crate std;
 
 use super::*;

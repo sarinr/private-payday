@@ -5,6 +5,13 @@
 //! in one transaction. The factory has no admin and exposes no key rotation.
 #![no_std]
 
+soroban_sdk::contractmeta!(key = "name", val = "Private Payday factory");
+soroban_sdk::contractmeta!(
+    key = "description",
+    val = "Creates Private Payday payroll vaults and records which vaults it created."
+);
+soroban_sdk::contractmeta!(key = "binver", val = "0.1.0");
+
 use soroban_sdk::{
     contract, contractclient, contractevent, contractimpl, contracttype, xdr::ToXdr, Address,
     Bytes, BytesN, ContractExecutable, Env, String,
@@ -22,13 +29,20 @@ pub trait VaultApi {
     fn open_account(e: Env, register_data: Bytes);
 }
 
+/// The factory's configuration, fixed at deployment and passed to every vault it creates.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FactoryConfig {
+    /// The confidential token contract the vaults use.
     pub token: Address,
+    /// The underlying SEP-41 asset the vaults are funded with. The default demo deployment
+    /// uses a test dollar, not USDC; the field name is historical.
     pub usdc: Address,
+    /// The auditor registry where each company's auditor key is registered.
     pub auditors: Address,
+    /// SHA-256 hash of the vault wasm the factory deploys.
     pub vault_wasm: BytesN<32>,
+    /// Seconds after `pay_by` before an employer may reclaim an unpaid item.
     pub reclaim_delay_secs: u64,
 }
 
@@ -40,14 +54,19 @@ enum Key {
     Company(Address),
 }
 
+/// Emitted by `create_company`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompanyCreated {
+    /// The new vault.
     #[topic]
     pub vault: Address,
+    /// The employer who created it.
     #[topic]
     pub employer: Address,
+    /// The company name. Public and not checked.
     pub name: String,
+    /// The company's auditor id.
     pub auditor_id: u32,
 }
 
@@ -77,8 +96,16 @@ fn deploy_salt(e: &Env, employer: &Address, salt: &BytesN<32>) -> BytesN<32> {
 
 #[contractimpl]
 impl PaydayFactory {
-    /// `reclaim_delay_secs` is passed to every vault: 30 days for real use, a
-    /// short delay for the demo deployment.
+    /// Stores the factory's configuration. It cannot change later.
+    ///
+    /// # Arguments
+    ///
+    /// * `token` - The confidential token contract.
+    /// * `usdc` - The underlying SEP-41 asset.
+    /// * `auditors` - The auditor registry. The factory must hold its manager role.
+    /// * `vault_wasm` - SHA-256 hash of the uploaded vault wasm.
+    /// * `reclaim_delay_secs` - Passed to every vault: seconds after `pay_by` before unpaid
+    ///   items can be reclaimed.
     pub fn __constructor(
         e: Env,
         token: Address,
@@ -99,18 +126,57 @@ impl PaydayFactory {
         bump_instance(&e);
     }
 
-    /// The address `create_company(employer, salt, ..)` deploys to. The
+    /// Returns the address `create_company` deploys to for this employer and salt. The
     /// vault's registration proof is bound to it, so clients call this first.
+    ///
+    /// # Arguments
+    ///
+    /// * `employer` - The employer's account. The salt is bound to it.
+    /// * `salt` - Any 32 bytes chosen by the employer.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn vault_address(e: Env, employer: Address, salt: BytesN<32>) -> Address {
         let s = deploy_salt(&e, &employer, &salt);
         e.deployer().with_current_contract(s).deployed_address()
     }
 
-    /// The auditor id the next company will receive.
+    /// Returns the auditor id the next company will receive. Ids count from 1.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn next_auditor_id(e: Env) -> u32 {
         e.storage().instance().get(&Key::NextAuditorId).unwrap()
     }
 
+    /// Creates a company in one transaction and returns its vault address: registers the
+    /// auditor key under the next auditor id, deploys the vault and registers the vault's
+    /// confidential account on the token.
+    ///
+    /// # Arguments
+    ///
+    /// * `employer` - The employer's account.
+    /// * `salt` - Any 32 bytes; with `employer` it fixes the vault address.
+    /// * `name` - The company name. Public and not checked.
+    /// * `auditor_point` - The company's auditor public key, a Grumpkin point as
+    ///   `be(x) || be(y)`.
+    /// * `register_data` - The token's registration data for the vault's account. Its proof
+    ///   must be bound to `vault_address(employer, salt)`.
+    ///
+    /// # Authorization
+    ///
+    /// `employer`.
+    ///
+    /// # Errors
+    ///
+    /// Fails, and changes nothing, if a vault already exists for this employer and salt, or if
+    /// the auditor registry or the token rejects the registration.
+    ///
+    /// # Events
+    ///
+    /// `CompanyCreated`, plus the registry's and the token's registration events.
     pub fn create_company(
         e: Env,
         employer: Address,
@@ -164,7 +230,16 @@ impl PaydayFactory {
         vault
     }
 
-    /// True iff this factory created `vault`. Public verification check 1.
+    /// Returns true if this factory created `vault`, false otherwise. Verification uses it to
+    /// confirm a vault is genuine.
+    ///
+    /// # Arguments
+    ///
+    /// * `vault` - Any contract address.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn is_company(e: Env, vault: Address) -> bool {
         e.storage()
             .persistent()
@@ -172,6 +247,11 @@ impl PaydayFactory {
             .unwrap_or(false)
     }
 
+    /// Returns the factory's configuration.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
     pub fn config(e: Env) -> FactoryConfig {
         config(&e)
     }
