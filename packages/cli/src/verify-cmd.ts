@@ -4,7 +4,7 @@
 // 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT_CODES, Rpc, formatAmount, verifyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
+import { EXIT_CODES, Rpc, formatAmount, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
@@ -56,6 +56,9 @@ export function formatReport(r: VerificationReport, explorer: string): string {
   return out.join("\n");
 }
 
+/** Deployment files the CLI knows, in order: the first is the default. */
+export const KNOWN_DEPLOYMENTS = ["testnet-demo.json", "testnet-circle.json"];
+
 export const exitCode = (r: VerificationReport) => EXIT_CODES[r.result];
 
 export async function verifyCommand(argv: string[]): Promise<number> {
@@ -70,8 +73,11 @@ export async function verifyCommand(argv: string[]): Promise<number> {
     if (a.startsWith("--")) i++; // flag with a value
     else positional.push(a);
   }
-  const depPath = flag("deployment") ?? join(ROOT, "deployments/testnet-demo.json");
-  const dep = JSON.parse(readFileSync(depPath, "utf8")) as Deployment & { official_run?: { vault: string; period: number } };
+  // The known deployments: the default test-dollar one first, then Circle testnet USDC.
+  // --deployment names exactly one instead.
+  const depPaths = flag("deployment") ? [flag("deployment")!] : KNOWN_DEPLOYMENTS.map((f) => join(ROOT, "deployments", f)).filter((p) => existsSync(p));
+  const deps = depPaths.map((p) => JSON.parse(readFileSync(p, "utf8")) as Deployment & { official_run?: { vault: string; period: number } });
+  const dep = deps[0]!;
   let [vault, periodStr] = positional;
   if (!vault && dep.official_run) {
     // No arguments: the official demo run saved in the repo. Reads only.
@@ -86,7 +92,8 @@ export async function verifyCommand(argv: string[]): Promise<number> {
   const period = Number(periodStr);
   const rpc = await new Rpc(flag("rpc") ?? dep.network.rpc).init();
   const saved = loadSavedRun(vault, period, flag("saved"));
-  const report = await verifyRun(rpc, dep, vault, period, saved);
+  const report = await verifyAnyRun(rpc, deps, vault, period, saved);
+  if (!argv.includes("--json") && report.deployment && deps.length > 1) console.log(`Deployment: ${report.deployment} (its factory created this vault)\n`);
   if (argv.includes("--json")) {
     console.log(JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
   } else {

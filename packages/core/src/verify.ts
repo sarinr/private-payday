@@ -738,3 +738,67 @@ export function formatAmount(units: bigint, asset: { symbol: string; decimals: n
 }
 
 export type { Point };
+
+/** Which known deployment created a vault: the one whose factory answers is_company = true. */
+export type DeploymentChoice<D extends Deployment = Deployment> =
+  | { kind: "known"; dep: D }
+  | { kind: "unknown" }
+  | { kind: "could_not_check"; what: string; error: string };
+
+/**
+ * Asks every known factory whether it created `vault`. Never accepts an
+ * unknown factory: no `true` answer is "unknown". A factory that cannot be
+ * read (after retries) makes the answer "could_not_check", never "unknown".
+ */
+export async function selectDeployment<D extends Deployment>(r: Rpc, deps: D[], vault: string): Promise<DeploymentChoice<D>> {
+  const answers = await Promise.all(
+    deps.map(async (dep) => {
+      try {
+        return { dep, is: (await read(`factory ${dep.contracts.factory}`, () => new FactoryClient(r, dep.contracts.factory).isCompany(vault))) === true };
+      } catch (e) {
+        if (e instanceof CouldNotCheck) return { dep, error: e };
+        throw e;
+      }
+    }),
+  );
+  const hit = answers.find((a) => "is" in a && a.is);
+  if (hit) return { kind: "known", dep: hit.dep };
+  const failed = answers.find((a) => "error" in a) as { error: CouldNotCheck } | undefined;
+  if (failed) return { kind: "could_not_check", what: failed.error.what, error: failed.error.error };
+  return { kind: "unknown" };
+}
+
+/**
+ * Verifies a run of any known deployment: picks the deployment by factory,
+ * then runs the seven checks against it. A vault from no known factory is
+ * checked against the first (default) deployment, so check 1 fails with
+ * "not created by this project's current factory".
+ */
+export async function verifyAnyRun<D extends Deployment>(
+  r: Rpc,
+  deps: D[],
+  vault: string,
+  period: number,
+  saved?: SavedRun,
+  onCheck?: OnCheck,
+): Promise<VerificationReport & { deployment: string | null }> {
+  const choice = await selectDeployment(r, deps, vault);
+  if (choice.kind === "could_not_check") {
+    return {
+      result: "COULD_NOT_CHECK",
+      label: "COULD_NOT_CHECK",
+      message: `Stellar RPC did not answer when reading ${choice.what}, so nothing was concluded. Try again in a minute.`,
+      problem: { what: choice.what, error: choice.error },
+      asset: { symbol: "", decimals: 7 },
+      vault,
+      period,
+      company: null,
+      run: null,
+      checks: [],
+      items: [],
+      deployment: null,
+    };
+  }
+  const dep = choice.kind === "known" ? choice.dep : deps[0]!;
+  return { ...(await verifyRun(r, dep, vault, period, saved, onCheck)), deployment: choice.kind === "known" ? dep.profile : null };
+}
