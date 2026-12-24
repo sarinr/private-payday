@@ -43,6 +43,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | The factory deploys the vault at the predicted address, binds the salt to the employer, and opens the vault's account once | `cargo test -p payday-factory` |
 | Rust and TypeScript agree on commitments, match results and funding | `cargo test -p payday-vault fixtures`; `pnpm --filter @payday/core test` (both read `fixtures/crypto.json`) |
 | The committed wasm is what the contract sources build to, and what is deployed | `sh scripts/check-wasm.sh --rebuilt` after `stellar contract build`; `pnpm check:wasm`; `pnpm demo` checks the code on testnet |
+| No tracked scratch file and no local home or temporary-folder path | `sh scripts/check-repo.sh` (runs in `ci`; the patterns are in the script) |
 | Contract unit tests use a stub verifier | `contracts/vault/src/test/mod.rs` (`StubVerifier`) |
 
 ## Deployment
@@ -92,6 +93,10 @@ Browser tests run with Playwright against the production build, served with the 
 | A full guest payroll reaches `VERIFIED`, continues after a reload mid-payroll, and no known test salary or key appears in the console, any URL or the public pages | `e2e/guest.spec.ts` (`GUEST_BROWSERS=firefox,safari` adds engines) | pass | pass | pass | |
 | An employer skips the vault key backup; a worker declines; a wallet backup is downloaded, forgotten and loaded | `e2e/guest-extras.spec.ts` | pass | | | |
 | A guest setup whose worker registration did not finish says so and finishes it | `e2e/guest-extras.spec.ts` | pass | | | |
+| The "Next" note is worked out from the current state: after skipping the backup it says to offer the salaries; for a paid worker it offers withdrawal | `e2e/guest-extras.spec.ts`, `e2e/guest.spec.ts` | pass | | | |
+| When workers accept, the employer's data refreshes without pressing Refresh | `e2e/guest.spec.ts` | pass | pass | pass | |
+| The steps list and the Pay button show the same paid count | `e2e/guest.spec.ts` | pass | pass | pass | |
+| The withdrawal amount starts empty with the button disabled; "Withdraw all" warns that the whole amount becomes public; "Received", "Withdrawn" and "Still hidden" are read from chain and survive a tab switch | `e2e/guest.spec.ts` | pass | pass | pass | |
 | Leaving a role tab during accept, fund and pay keeps the action, its progress and the lock (the Employer tab shows "paying n of 3"); the run ends `Settled` with exactly one payment per worker | `e2e/guest.spec.ts` | pass | pass | pass | |
 | A worker withdraws part of their pay after a warning that the amount becomes public, and sees the transaction | `e2e/guest.spec.ts` | pass | pass | pass | |
 | A period with no run shows "No payroll run" and no failed check | `e2e/verify.spec.ts` | pass | pass | pass | pass (Pixel 7, iPhone 15) |
@@ -111,6 +116,8 @@ https://private-payday.pages.dev, deployed from a clean checkout of commit `1e84
 Proving on the live site, registration (with prover download) then payment, 8 threads: Chromium 2.65 s, 1.40 s; Firefox 2.75 s, 1.60 s; WebKit 2.32 to 3.04 s, 1.12 to 1.20 s.
 
 ### Local build
+
+With the prover limited to 4 threads in WebKit, 5 guest payrolls in WebKit, 4 at a time (`GUEST_BROWSERS=safari playwright test e2e/guest.spec.ts --project=safari --repeat-each=5 --workers=4`, 24 Dec 2026): 5 passed, no page crash, 0 prover worker restarts. Before the limit, the WebKit page crashed while proving in 2 full parallel test runs.
 
 Twenty guest payrolls in a row in Chromium on the production build (`playwright test e2e/guest.spec.ts --project=chrome --repeat-each=20 --workers=1`, 23 Dec 2026): 20 passed, 3.1 to 3.7 minutes each, 0 prover worker crashes and 0 restarts (the guest test counts the "prover worker restarted" console lines).
 

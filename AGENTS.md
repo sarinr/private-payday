@@ -12,6 +12,7 @@
 | `pnpm test` | Core and CLI tests |
 | `pnpm test:live` | Verification against the official run on testnet |
 | `pnpm check:wasm` | Committed wasm matches `SHA256SUMS` and the deployment |
+| `pnpm check:repo` | No tracked scratch files and no local paths |
 | `pnpm test:contracts` | `stellar contract build`, `cargo test`, `cargo clippy --all-targets -- -D warnings` |
 | `sh scripts/check-wasm.sh --rebuilt` | After a contract build: rebuilt wasm equals the committed wasm |
 | `pnpm demo` | A fresh payroll run on testnet, then verification |
