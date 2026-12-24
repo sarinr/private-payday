@@ -6,6 +6,7 @@
 // Needs only Node and pnpm: no Rust, no Stellar CLI, no secrets. All keys are
 // fresh and in memory; no salary, blinding value or key is printed.
 import { createHash } from "node:crypto";
+import { Asset } from "@stellar/stellar-sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -61,14 +62,27 @@ export async function checkDeployedCode(rpc: Rpc, dep: Deployment): Promise<stri
     [dep.contracts.token, "confidential_usdc"],
     [dep.contracts.verifier, "confidential_verifier_example"],
     [dep.contracts.auditors, "confidential_auditor_example"],
-    [dep.contracts.underlying, "demo_faucet"],
+    // The test dollar is our wasm; a Stellar Asset Contract (Circle testnet USDC) is not.
+    ...(dep.wasm_hashes.demo_faucet ? ([[dep.contracts.underlying, "demo_faucet"]] as [string, string][]) : []),
   ];
   for (const [id, name] of onChain) {
     const h = await rpc.contractWasmHash(id);
     if (h !== dep.wasm_hashes[name]) problems.push(`${name} on testnet runs ${h}, not the committed file`);
   }
+  if (!dep.wasm_hashes.demo_faucet) problems.push(...underlyingAssetProblems(dep, await rpc.contractWasmHash(dep.contracts.underlying)));
   const cfg = await rpc.view<{ vault_wasm: Uint8Array }>(dep.contracts.factory, "config");
   if (Buffer.from(cfg.vault_wasm).toString("hex") !== dep.wasm_hashes.payday_vault) problems.push("the factory deploys a different vault code");
+  return problems;
+}
+
+/** A deployment without our test dollar must name a Stellar Asset Contract: its address derived from code + issuer, no wasm. */
+export function underlyingAssetProblems(dep: Deployment, wasmHash: string | null): string[] {
+  const a = dep.underlying_asset;
+  if (!a) return ["the deployment names neither the test dollar nor an asset code and issuer"];
+  const problems: string[] = [];
+  const derived = new Asset(a.code, a.issuer).contractId(dep.network.passphrase);
+  if (derived !== dep.contracts.underlying) problems.push(`the underlying ${dep.contracts.underlying} is not the asset contract of ${a.code}:${a.issuer} (${derived})`);
+  if (wasmHash !== null) problems.push("the underlying runs wasm, so it is not a Stellar Asset Contract");
   return problems;
 }
 

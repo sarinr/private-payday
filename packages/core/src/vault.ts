@@ -64,6 +64,8 @@ export interface Deployment {
   wasm_hashes: Record<string, string>;
   verification_keys_sha256: Record<string, string>;
   auditor0_public_key: string;
+  /** For a Stellar Asset Contract underlying: the classic asset it was derived from, and what the chain reported. */
+  underlying_asset?: { code: string; issuer: string; symbol: string; decimals: number };
 }
 
 /** SealedTerms as the contract's struct argument. */
