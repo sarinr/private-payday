@@ -7,7 +7,11 @@ import transfer from "stellar-confidential-token-sdk/circuits/transfer.json";
 import withdraw from "stellar-confidential-token-sdk/circuits/withdraw.json";
 
 const isolated = (self as unknown as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
-const threads = isolated ? Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 8)) : 1;
+// WebKit (Safari, and every browser on iOS) gets at most 4 threads: with 8,
+// its page crashed under load in our tests.
+const ua = navigator.userAgent;
+const webkit = /AppleWebKit/.test(ua) && !/(Chrome|Chromium|Edg)\//.test(ua);
+const threads = isolated ? Math.max(1, Math.min(navigator.hardwareConcurrency || 4, webkit ? 4 : 8)) : 1;
 
 // bb.js starts its own workers relative to its URL, so it is served intact
 // from /bb and loaded at run time rather than bundled.
