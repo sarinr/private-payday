@@ -69,11 +69,11 @@ function ProofResult({ r, retry }: { r: Exclude<Shown, null>; retry?: () => void
     return (
       <div className="act result" data-testid="proof-result" data-result="PAID">
         <h3><Mark kind="ok" /> Paid</h3>
-        <table className="workers">
+        <table className="workers proof-table">
           <caption className="vh">What the proof shows</caption>
           <tbody>
             <tr><th scope="row">Worker</th><td><Out href={accountLink(r.worker)}>{r.worker}</Out></td></tr>
-            <tr><th scope="row">Company</th><td>{r.company.name} <span className="note">(the name the employer gave; not checked)</span></td></tr>
+            <tr><th scope="row">Company</th><td>{r.company.name} <span className="soft">(the name the employer gave; not checked)</span></td></tr>
             <tr><th scope="row">Employer account</th><td><Out href={accountLink(r.company.employer)}>{r.company.employer}</Out></td></tr>
             <tr><th scope="row">Month</th><td>{monthName(r.period)}</td></tr>
             <tr><th scope="row">Salary</th><td className="amt" data-testid="proof-amount">{formatAmount(r.amount, r.asset)}</td></tr>

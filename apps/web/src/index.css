@@ -230,3 +230,8 @@ h3 { font-size: 19px; font-weight: 700; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .act.result { flex-direction: column; align-items: flex-start; gap: 8px; }
 .act.result h3 { margin: 0; }
+/* The proof result table fits its panel: full addresses wrap instead of widening it. */
+.act.result .proof-table { align-self: stretch; width: 100%; table-layout: fixed; }
+.proof-table th { width: 9.5em; padding-left: 0; }
+.proof-table td { white-space: normal; overflow-wrap: anywhere; text-align: left; padding-right: 0; }
+.proof-table .soft { color: var(--soft); }
