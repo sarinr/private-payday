@@ -139,6 +139,8 @@ https://private-payday.pages.dev, deployed from a clean checkout of commit `14a4
 
 Earlier on 24 Dec, the same live run on `19992cc` failed both phone payrolls on an accessibility check (a payslip table that scrolled sideways at phone width could not be reached with the keyboard); fixed in `14a48cd`.
 
+After the Circle testnet USDC deployment, the site was deployed from a clean checkout of `32a2f57`: `BASE_URL=https://private-payday.pages.dev pnpm --filter @payday/web exec playwright test --workers 4` passed 76, failed 0 (verify pages including both Circle testnet USDC months and the earlier factory's vault, in all five browsers; the full guest payroll in Chromium), with no prover restarts.
+
 #### Before the redeploy
 
 https://private-payday.pages.dev, deployed from a clean checkout of commit `96a929a` on 24 Dec 2026. Every page, `/verify/...` link, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers` (no `unsafe-inline`, no `data:` images, `object-src 'none'`); the served HTML is byte-identical to the build, with nothing added by the host. `/verify/<official vault>/202601` shows "No payroll run" and all seven rows on screen, at 1280 and 360 px.
