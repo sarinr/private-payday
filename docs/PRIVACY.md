@@ -22,6 +22,15 @@
 
 Auditor keys can read but cannot move money.
 
+## Salary proofs
+
+A worker can choose to prove their own salary to someone, with a salary proof file ("Prove my salary" in the web app). The file holds the network, factory, vault, month, agreement id, the worker's address, the salary `v` and its blinding value `r_a`. It holds no spending key, viewing key or vault key, and nobody else's salary.
+
+- Whoever gets the file can read the worker's salary for that agreement, **in every month the agreement covers**: the agreement's commitment `C_agreed` is the same each month, so the same `(v, r_a)` opens it every time.
+- The file can be forwarded, and it cannot be taken back. The web app says so before it creates the file.
+- The checker (`/proof` in the web app, or `pnpm payday proof <file>`) reads the file locally and checks it only against chain data; the file is never uploaded. The web app never puts the amount or `r_a` in a URL, a log or browser storage.
+- It proves that this payroll vault, created by this project's factory, paid this worker account this salary for that month. It does not prove that the person showing the file controls the worker account, or who the employer is in real life.
+
 ## Limits
 
 - The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. The token's verifier accepts only non-zero-knowledge UltraHonk proofs, and OpenZeppelin states that it has not established whether parts of such proofs leak private values ([OpenZeppelin's explanation](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting)). This project makes no stronger claim.

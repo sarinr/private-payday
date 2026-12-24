@@ -81,7 +81,17 @@ The CLI and the web app run the same code and read from Stellar RPC. No Private 
 | `COULD_NOT_CHECK` | Stellar RPC kept failing to answer after retries, so nothing was concluded | 3 |
 | `NO_RUN` | The vault has no payroll run for that period | 4 |
 
-A read error never counts as a failed check: only a confirmed "not found" is used as an answer.
+A read error never counts as a failed check: only a confirmed "not found" is used as an answer. Verification works for vaults of either deployment (the test dollar or Circle testnet USDC): it asks each known factory which one created the vault, and never accepts an unknown factory.
+
+### Prove one salary
+
+A paid worker can prove their own salary to someone they choose, without showing anyone else's: "Prove my salary" in the web app downloads a file, and the other person checks it at [`/proof`](https://private-payday.pages.dev/proof) (the file is read in their browser, never uploaded) or with:
+
+```sh
+pnpm payday proof <file>
+```
+
+The check uses only chain data: the vault was made by this project's factory and runs the published code, the agreement and that month's item belong to the worker, the item is paid, and the salary in the file opens the agreed commitment. Anyone who gets the file can read that salary for every month of the agreement, and can forward it; see [PRIVACY.md](docs/PRIVACY.md#salary-proofs).
 
 ## How it works
 

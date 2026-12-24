@@ -78,6 +78,16 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Circle's testnet issuer has `auth_revocable` set and neither `auth_clawback_enabled` nor `auth_immutable` | Horizon `accounts/GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (24 Dec 2026) | |
 | The verify pages show Circle testnet USDC amounts, link the two months, and the official page links to them | `e2e/verify.spec.ts` | |
 
+## Salary proof
+
+| Claim | Test or command |
+|---|---|
+| A worker's proof file is checked against chain data only and gives "Paid" with the worker, company, month and amount; the amount changed by one unit, `r_a` changed, another worker, another agreement, another period, an unpaid item, an unknown factory, a malformed or oversized file, and an RPC failure each give their own result | `packages/core/test/salary-proof.test.ts` (24 tests) |
+| The file holds the network, factory, vault, period, agreement id, worker, `v` and `r_a`, and no key | `packages/core/test/salary-proof.test.ts`; `e2e/guest.spec.ts` checks the downloaded file against every guest key |
+| End to end on testnet: a paid worker opens their sealed terms from chain, writes a proof, and `pnpm payday proof <file>` says Paid; a copy with the amount changed by 10 units does not match | `pnpm run proof:testnet` (24 Dec 2026; the files are deleted after) |
+| In the browser, the worker sees the warning and downloads the file; a separate browser context opens `/proof`, picks it and sees Paid with the salary; a changed copy does not match; neither screen puts the salary or `r_a` in the console, a URL, a request or browser storage | `e2e/guest.spec.ts` |
+| `/proof` gives clear messages for broken and oversized files, "could not check" when RPC is down, and sends no file content anywhere | `e2e/proof.spec.ts` |
+
 ## Verification and the CLI
 
 | Claim | Test or command |
