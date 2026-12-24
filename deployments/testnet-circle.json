@@ -66,5 +66,54 @@
     "auditors: grant manager to factory": "https://stellar.expert/explorer/testnet/tx/6d28e1e12e5f1bdede7f063b6e094d42ae6db5b6ec86e5eb42e6f415c505c5df",
     "auditors: revoke deployer manager": "https://stellar.expert/explorer/testnet/tx/df488dd4d167206cc27affed9ff16e69d6f6966ceccfc1152fed1db66d7af69e",
     "auditors: renounce admin": "https://stellar.expert/explorer/testnet/tx/5b6f7b09f4a85212f6ccf00b9e938852cbe6dfe61d106dfd8b1e39ba55363a4e"
+  },
+  "runs": {
+    "employer": "GBKHDPQER5JOPIGRBHNXW2EZSYUWHYNA7S3LLZ6MKYDLFZDUVIDNINH3",
+    "vault": "CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G",
+    "periods": [
+      202612,
+      202701
+    ],
+    "leaver": {
+      "worker": "GCJG275IOX4ONFC5ZUBUVVSFHIKRVVM4SKTKI6ELBWX64SGM3KJXAN6G",
+      "agreement_id": 1,
+      "last_period": 202612
+    },
+    "joiner": {
+      "worker": "GANPLRKJ5UFTMJENWD2T4RTOBPMA6GKGB4HMF6QLHZ6OCEWS4VMBJ7C3",
+      "agreement_id": 4,
+      "start_period": 202701
+    },
+    "withdrawal": {
+      "worker": "GAH2OJNOW2RQKHHXBDAEVCSLUCS23WCOBIPQILSVMA5YMSH53XECKNY3",
+      "amount_units": "10000000",
+      "tx": "https://stellar.expert/explorer/testnet/tx/2a7ae2c4e7ccd417a488291047105ab8e8280c63e4f22ac9cb1b3779b86ad550",
+      "merge_tx": "https://stellar.expert/explorer/testnet/tx/b7952389bb554b1a682152a4967c2fbb2fdb357da8a22659b9ccd519b9aae7cf"
+    },
+    "transactions": {
+      "create company": "https://stellar.expert/explorer/testnet/tx/ced536dc8798409ae7e5ae3299db22db9743db123d81e01d126f4514d21420b1",
+      "worker 1 registers": "https://stellar.expert/explorer/testnet/tx/02ad4af324e0e4193f7517e5450071fc7575698feced620242b8eb0841fe37ee",
+      "worker 2 registers": "https://stellar.expert/explorer/testnet/tx/58f4df0f0758ce54afd6686cbcb2dabd313b94a5772d5c85f05e783e4d4af49c",
+      "worker 3 registers": "https://stellar.expert/explorer/testnet/tx/dfcad4a187873786543487d4b15195375ef19a9e1c053b7b1e14597da8f7bbeb",
+      "worker 1 accepts agreement #1": "https://stellar.expert/explorer/testnet/tx/c3dc8bc26d32dc200679dcd5612371d0db00db853cfeeffb922001ce40b02de1",
+      "worker 2 accepts agreement #2": "https://stellar.expert/explorer/testnet/tx/a726881c5c37a85054c92800cb889fb516d5a7fe2674f8718eb326c10871c490",
+      "worker 3 accepts agreement #3": "https://stellar.expert/explorer/testnet/tx/7f6844979af7e996b55f7e59ce71f75d442016b0847c2403cbafd3c62f56d6ee",
+      "202612 open run": "https://stellar.expert/explorer/testnet/tx/6c340ba665fff8d2b13337425f5e9d6d546eeceec30336d13a39d0d880d83c0a",
+      "202612 fund run": "https://stellar.expert/explorer/testnet/tx/900ab76a6d48e47d1c7f10498164f9db16adb27e4e653f4026b28b88d25d302c",
+      "202612 pay worker 1": "https://stellar.expert/explorer/testnet/tx/e92f23f458ad6f3dff136d701024b3b8eaddd0c3e0f9e43b1c9ed195ab62c13e",
+      "202612 pay worker 2": "https://stellar.expert/explorer/testnet/tx/00429ba09fa9ab9a85c6fa2d83294a9e93a2531ae5b15a88a56fcad8c93e1244",
+      "202612 pay worker 3": "https://stellar.expert/explorer/testnet/tx/fa0c47e33b72b1f7db76760a2048774e2016e1081962bb9f949a376d588bcd82",
+      "worker 1 ends agreement": "https://stellar.expert/explorer/testnet/tx/49414b887720b0a5914e5eaa818223506b4f63a0d17947298e33b17797b5d8a2",
+      "worker 4 registers": "https://stellar.expert/explorer/testnet/tx/2168100901400d761730eabb1b17ac79e910b01230645dc6def62c453a0b54ca",
+      "worker 4 accepts agreement #4": "https://stellar.expert/explorer/testnet/tx/1188e97aeebf77a5377c317fce54cd5ce857bb774dbf924e6f23babd1d499e29",
+      "202701 open run": "https://stellar.expert/explorer/testnet/tx/9e4f02328d296adfbbee45881b175757886e97763afb6de39888cd20dcae0d39",
+      "202701 fund run": "https://stellar.expert/explorer/testnet/tx/92bf8147d8379aec2bd22b9aea71e351d1d970a7fcdc4fa9c12bacb74bdc6a8e",
+      "202701 pay worker 2": "https://stellar.expert/explorer/testnet/tx/e5550216c1faa46e295e9029788a504bf3f350611c74cd819beb58ec96cc69a3",
+      "202701 pay worker 3": "https://stellar.expert/explorer/testnet/tx/9a2f78fe5d3964fbaeddf7dae9509e76249447f8f3e3e39a32c995a68c505dd1",
+      "202701 pay worker 4": "https://stellar.expert/explorer/testnet/tx/3dc400e92cdf4d6acd25fb19a9c4d93ba9f5277646017dd8f086d4b3d7bb6d11",
+      "worker 2 USDC trustline": "https://stellar.expert/explorer/testnet/tx/b93c252a3f8ae67b78aced3395236cad7be3d6f458214977d9fe805eeef894cf",
+      "worker 2 merge": "https://stellar.expert/explorer/testnet/tx/b7952389bb554b1a682152a4967c2fbb2fdb357da8a22659b9ccd519b9aae7cf",
+      "worker 2 withdraws 1 USDC": "https://stellar.expert/explorer/testnet/tx/2a7ae2c4e7ccd417a488291047105ab8e8280c63e4f22ac9cb1b3779b86ad550"
+    }
   }
 }
