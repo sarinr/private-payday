@@ -303,7 +303,7 @@ function Employer({ w }: { w: Wallets }) {
         {showPay ? (
           <>
             <div className="bar" aria-hidden="true"><i style={{ width: `${rows.length ? (100 * paidCount) / rows.length : 0}%` }} /></div>
-            <div className="table-wrap">
+            <div className="table-wrap" role="region" aria-label="Payment progress" tabIndex={0}>
               <table data-testid="pay-progress">
                 <caption className="vh">Payment progress</caption>
                 <thead><tr><th scope="col">Worker</th><th scope="col">Salary</th><th scope="col">Status</th></tr></thead>
@@ -324,7 +324,7 @@ function Employer({ w }: { w: Wallets }) {
             </div>
           </>
         ) : backupDone && now <= 2 ? (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Salaries" tabIndex={0}>
             <table className="workers">
               <caption className="vh">Salaries to offer</caption>
               <thead><tr><th scope="col">Worker</th><th scope="col">Salary (PTD)</th><th scope="col">Status</th></tr></thead>
@@ -454,7 +454,7 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
           </div>
         )}
         {chain && chain.roster.length > 0 && (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Payslip" tabIndex={0}>
             <table>
               <caption className="vh">Workers in this run</caption>
               <thead><tr><th scope="col">Worker</th><th scope="col">Salary</th><th scope="col">Status</th></tr></thead>
@@ -475,7 +475,7 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
           </div>
         )}
         {chain && chain.payments.length > 0 && (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Your balance" tabIndex={0}>
             <table data-testid="balance">
               <caption className="vh">Your money</caption>
               <tbody>
@@ -602,7 +602,7 @@ function Auditor({ w }: { w: Wallets }) {
           {Number(period) > 0 && <p>{monthName(Number(period))}</p>}
         </div>
         {rows && (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Payments the auditor can read" tabIndex={0}>
             <table data-testid="audit-table">
               <caption className="vh">Payments read with the auditor key</caption>
               <thead><tr><th scope="col">Worker</th><th scope="col">Amount</th><th scope="col">Payment</th></tr></thead>

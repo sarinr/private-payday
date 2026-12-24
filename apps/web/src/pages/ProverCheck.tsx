@@ -59,7 +59,7 @@ export function ProverCheck() {
         {problem && <ProblemBox p={problem} />}
         {!step && !problem && !done && <div className="empty">Press the button to make two proofs.</div>}
         {done && (
-          <div className="table-wrap" data-testid="prover-done" data-register-ms={done.register} data-transfer-ms={done.transfer} data-threads={info?.threads} data-isolated={String(info?.isolated)}>
+          <div className="table-wrap" role="region" aria-label="Proof times" tabIndex={0} data-testid="prover-done" data-register-ms={done.register} data-transfer-ms={done.transfer} data-threads={info?.threads} data-isolated={String(info?.isolated)}>
             <table>
               <caption className="vh">Proof times</caption>
               <thead><tr><th scope="col">Proof</th><th scope="col">Time in this browser</th></tr></thead>

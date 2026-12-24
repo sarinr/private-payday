@@ -131,7 +131,7 @@ function RunSheet({ report, error, ms, retry }: { report: VerificationReport | n
         </>
       )}
       {run && (
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="Workers in this run" tabIndex={0}>
           <table className="workers">
             <caption className="vh">Workers in this run. Salaries are hidden.</caption>
             <thead><tr><th scope="col">Worker</th><th scope="col">Salary</th><th scope="col">Paid what was agreed</th><th scope="col" className="hide">Payment</th></tr></thead>
