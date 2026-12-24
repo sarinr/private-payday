@@ -175,6 +175,17 @@ Deployed on Stellar testnet on 24 December 2026. Code hashes are in [`deployment
 
 Transactions from the official run: [open](https://stellar.expert/explorer/testnet/tx/56cdbc9d91e7e16bd9427f53378fbca1b27176de776db4074b55cde9ff1a4c78), [fund](https://stellar.expert/explorer/testnet/tx/c71deed5619eee1b47aae966068932e35ed3fe09e356a8e64f52c6fb57472352), [first payment](https://stellar.expert/explorer/testnet/tx/a1217fabb5801a9558b95d156d1f860adad33aea817057b9fe452c63a09fc0d1), [rejected underpayment](https://stellar.expert/explorer/testnet/tx/6614f103580b033ddeb11106d6b349d2555f6167cb60a505275740aeb60eb4ba).
 
+## Verify the contract code
+
+The factory, payroll vault, confidential token and test dollar are built and attested following [SEP-55](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0055.md) (draft). CI builds them with `sh scripts/build-contracts.sh`, checks the result equals the committed wasm, and attests each file with GitHub's build provenance. Each wasm carries `source_repo=github:sarinr/private-payday` and `home_domain=private-payday.pages.dev` in its metadata, and every exported item has a doc that explorers show.
+
+```sh
+gh attestation verify deployments/wasm/payday_vault.wasm -R sarinr/private-payday
+GITHUB_TOKEN=$(gh auth token) pnpm check:build
+```
+
+`pnpm check:build` downloads the code each contract runs from testnet, reads its `source_repo`, and checks the GitHub attestation for that hash. An attestation shows which repository and CI run built the code. It is not an audit. The proof verifier and the auditor registry are OpenZeppelin example contracts this project did not build, so they are not attested.
+
 ## Development
 
 ```

@@ -45,6 +45,14 @@ Every claim in the README and the docs, with the test or command that checks it 
 | The committed wasm is what the contract sources build to, and what is deployed | `sh scripts/check-wasm.sh --rebuilt` after `sh scripts/build-contracts.sh`; `pnpm check:wasm`; `pnpm demo` checks the code on testnet |
 | No tracked scratch file and no local home or temporary-folder path | `sh scripts/check-repo.sh` (runs in `ci`; the patterns are in the script) |
 | Contract unit tests use a stub verifier | `contracts/vault/src/test/mod.rs` (`StubVerifier`) |
+| Every function, type, field, enum value, error and event we wrote has a doc in the wasm interface; OpenZeppelin's inherited items are listed and left alone | `pnpm check:contract-docs` (runs in `contracts`; 174 items on 24 Dec 2026; the previous wasm fails with 169 missing) |
+| Adding the docs and metadata changed only the interface and metadata: the code section is byte-identical, and the data section differs only in the SDK's spec marker hashes (each is the first 8 bytes of SHA-256 of a spec entry, docs included) | `pnpm exec tsx scripts/compare-wasm.ts <old> <new>` for all four contracts (24 Dec 2026) |
+| The vault wasm grew from 27,777 to 45,303 bytes; uploading it was priced at 2.4281 XLM against the 429.5 XLM fee cap (the old code, already on testnet, at 0.0080 XLM) | `pnpm exec tsx scripts/upload-price.ts` (24 Dec 2026) |
+| Each wasm has `source_repo`, `home_domain`, `name`, `description` and `binver` metadata | `stellar contract info meta --wasm deployments/wasm/<file>.wasm` |
+| CI on Linux rebuilds the four contracts with `scripts/build-contracts.sh` to the committed hashes, then attests each file (one attestation per file) on push to `main` | `contracts` workflow, `attest` job; `gh attestation verify deployments/wasm/<file>.wasm -R sarinr/private-payday` (all four verified, commit `1bfd3d9`) |
+| The wasm each deployed contract runs, downloaded from testnet, matches a GitHub attestation from its `source_repo` (SEP-55 steps) | `GITHUB_TOKEN=$(gh auth token) pnpm check:build` (factory, token, official vault, test dollar) |
+| Stellar Expert shows the interface docs; it shows no source link, because it records sources only for builds reported to its own validation endpoint, which its docs describe for its own workflow on mainnet | [vault interface](https://stellar.expert/explorer/testnet/contract/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS?filter=interface) (24 Dec 2026) |
+| `/.well-known/stellar.toml` follows SEP-1, lists the test dollar's contract and is served with `Access-Control-Allow-Origin: *` for that file only | `e2e/stellar-toml.spec.ts` |
 
 ## Deployment
 
