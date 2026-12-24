@@ -70,7 +70,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | A worker decrypts the exact amount of each payment, and the vault's balance can be rebuilt from its events | `pnpm --filter @payday/core test` (wallet) |
 | Totals print with the token's unit; 300 s is labelled a demo setting; the reopened count shows when above 0 | `pnpm --filter @payday/cli test` |
 | The demo stops when a transaction would pass the fee cap, and fits at a 242× rent price (measured on testnet on 22 Dec 2026 as the price of the fee probe) | `pnpm --filter @payday/cli test` (demo preflight) |
-| A full demo spent 0.72 to 1.16 XLM and took 2 min 18 s to 3 min 23 s (nine runs on macOS and Ubuntu, 23 Dec 2026; fees rose during the day) | `pnpm demo` prints the fees per account |
+| A full demo spent 0.61 to 1.16 XLM and took 2 min 18 s to 3 min 23 s (ten runs on macOS and Ubuntu, 23 and 24 Dec 2026; testnet fees change during the day) | `pnpm demo` prints the fees per account |
 | The README's `@payday/core` example runs | `pnpm --filter @payday/core test` (example) |
 | pnpm 9.15.9 and 10.20.0 stop with `ERR_PNPM_UNSUPPORTED_ENGINE` and the required version; pnpm 11.0.0 switches itself to 12.3.4 and installs without changing the lockfile (23 Dec 2026) | `npx pnpm@<version> install` in a fresh clone, with an empty `PNPM_HOME` |
 
