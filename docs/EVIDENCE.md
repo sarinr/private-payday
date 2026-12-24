@@ -119,6 +119,8 @@ Proving on the live site, registration (with prover download) then payment, 8 th
 
 With the prover limited to 4 threads in WebKit, 5 guest payrolls in WebKit, 4 at a time (`GUEST_BROWSERS=safari playwright test e2e/guest.spec.ts --project=safari --repeat-each=5 --workers=4`, 24 Dec 2026): 5 passed, no page crash, 0 prover worker restarts. Before the limit, the WebKit page crashed while proving in 2 full parallel test runs.
 
+In a full parallel run of all browser tests on the production build (24 Dec 2026), the Firefox guest payroll logged 1 prover worker restart and still ended `VERIFIED`, in 6.8 minutes instead of about 3.5.
+
 Twenty guest payrolls in a row in Chromium on the production build (`playwright test e2e/guest.spec.ts --project=chrome --repeat-each=20 --workers=1`, 23 Dec 2026): 20 passed, 3.1 to 3.7 minutes each, 0 prover worker crashes and 0 restarts (the guest test counts the "prover worker restarted" console lines).
 
 Proving time in the browser, measured on 23 December 2026 on the development machine (macOS), registration proof (including loading the prover) then payment proof:
