@@ -5,7 +5,7 @@ import { DEPLOYMENT, accountLink, contractLink, txLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { download, getWallets, setWallets, updateWallets, useWallets, type Wallets } from "../lib/session.ts";
 import { PERIOD_NOW, acceptOffer, createCompany, createGuestWallets, declineOffer, finishGuestSetup, fundRun, offerSalary, openRun, payEveryone, withdrawPay, type PayStatus } from "../lib/actions.ts";
-import { clearNext, clearProblem, refreshEmployer, refreshWorker, resetGuest, start, useGuest, vaultBusy, type Role } from "../lib/guest-store.ts";
+import { clearProblem, refreshEmployer, refreshWorker, resetGuest, start, useGuest, vaultBusy, type Role } from "../lib/guest-store.ts";
 import { explain, type Problem } from "../lib/errors.ts";
 import { proverInfo } from "../prover/client.ts";
 import { Cover, Go, Out, ProblemBox, StatusLine, useTitle } from "../components/ui.tsx";
@@ -22,8 +22,8 @@ const units = (s: string) => {
 };
 const AGREEMENT = ["Offered", "Accepted", "Declined", "Withdrawn", "Ended"];
 
-/** Status line, problem and next step for one role, from the store. */
-function RoleStatus({ role, fallback }: { role: Role; fallback?: string }) {
+/** Status line, problem, or the next step worked out from the current state. */
+function RoleStatus({ role, next }: { role: Role; next?: string }) {
   const g = useGuest();
   const job = g.jobs[role];
   const problem = g.problems[role];
@@ -31,10 +31,12 @@ function RoleStatus({ role, fallback }: { role: Role; fallback?: string }) {
     <>
       {job && <StatusLine text={job.step ? `${job.label} ${job.step}` : job.label} />}
       {!job && problem && <ProblemBox p={problem} />}
-      {!job && !problem && (g.next[role] ?? fallback) && <p className="note" data-testid="next-step">{g.next[role] ?? fallback}</p>}
+      {!job && !problem && next && <p className="note" data-testid="next-step">{next}</p>}
     </>
   );
 }
+
+const names = (ns: number[]) => ns.map((i) => `worker ${i + 1}`).join(" and ");
 
 // ---- setup -----------------------------------------------------------------
 
@@ -51,13 +53,13 @@ function Setup() {
     <div className="wrap hero">
       <div>
         <h1>Run a test payroll</h1>
-        <p className="say">Be the employer, three workers and the auditor, in this tab. The money is test money from Stellar's faucet.</p>
+        <p className="say">Be the employer, three workers and the auditor, in this tab. The test dollars come from this project's own faucet contract; Stellar's friendbot gives each wallet XLM for fees.</p>
         <div className="row">
           <button
             className="btn"
             data-testid="create-guests"
             disabled={busy}
-            onClick={() => start("setup", "setup", "Setting up:", async (ctl) => createGuestWallets(await getRpc(), 3, (s) => ctl.step(s)), { next: "Next: create the company." })}
+            onClick={() => start("setup", "setup", "Setting up:", async (ctl) => createGuestWallets(await getRpc(), 3, (s) => ctl.step(s)))}
           >
             {busy ? "Setting up…" : "Create test wallets"}
           </button>
@@ -134,7 +136,6 @@ function Employer({ w }: { w: Wallets }) {
   useEffect(() => {
     if (co) void refreshEmployer();
   }, [co?.vault, co?.agreements.length, co?.period]);
-  useEffect(() => () => clearNext("employer"), []);
 
   if (!co) {
     return (
@@ -145,10 +146,10 @@ function Employer({ w }: { w: Wallets }) {
             <label>Company name <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
             <p>This makes a payroll vault on testnet. Its key is made in your browser and leaves it only in the backup file you download.</p>
           </div>
-          <RoleStatus role="employer" />
+          <RoleStatus role="employer" next="Next: create the company." />
           <div className="act">
             <p>Takes about 15 seconds, including a proof made in your browser.</p>
-            <button className="btn" data-testid="create-company" disabled={!!job || !name.trim()} onClick={() => start("employer", "company", "Creating the company:", async (ctl) => { ctl.step("making a proof and sending it…"); await createCompany(await getRpc(), name.trim()); }, { next: "Next: save the vault key, then offer salaries." })}>
+            <button className="btn" data-testid="create-company" disabled={!!job || !name.trim()} onClick={() => start("employer", "company", "Creating the company:", async (ctl) => { ctl.step("making a proof and sending it…"); await createCompany(await getRpc(), name.trim()); })}>
               Create company
             </button>
           </div>
@@ -165,9 +166,11 @@ function Employer({ w }: { w: Wallets }) {
   const pending = offered.filter((a) => statusOf(a.id) === 0);
   const run = chain?.run ?? null;
   const items = chain?.items ?? [];
-  const unpaid = items.filter((i) => i.status === 0).length;
+  // One paid count for the steps list, the title and the Pay button: the live
+  // progress while paying, the chain otherwise.
   const rows = g.pay ?? payRowsFromChain(items);
   const paidCount = rows.filter((r) => r.status === "paid").length;
+  const unpaid = rows.length - paidCount;
   const month = monthName(co.period ?? PERIOD_NOW);
   const rosterTotal = items.reduce((s, it) => s + BigInt(co.agreements.find((a) => a.id === it.agreement_id)?.v ?? "0"), 0n);
 
@@ -176,13 +179,13 @@ function Employer({ w }: { w: Wallets }) {
     { name: "Offer salaries", done: !!run || (offered.length > 0 && accepted.length > 0 && pending.length === 0), note: `${accepted.length} of ${w.workers.length} accepted` },
     { name: `Open ${month}`, done: !!run, note: run ? `${run.roster_len} workers on the list` : "The contract lists the workers" },
     { name: "Lock the money", done: !!run && run.status >= 2, note: run && run.status >= 2 ? `${formatAmount(BigInt(run.total), ASSET)}, fully funded` : "Exactly the sum of the salaries" },
-    { name: "Pay everyone", done: run?.status === 3, note: run ? `${run.settled} of ${run.roster_len} paid` : "One proof per worker" },
+    { name: "Pay everyone", done: run?.status === 3, note: run ? `${paidCount} of ${rows.length} paid` : "One proof per worker" },
   ];
   const now = !backupDone ? 0 : !run ? (accepted.length && !pending.length ? 2 : 1) : run.status === 0 ? 3 : run.status === 2 ? 4 : 5;
   const warn = smallTeamWarning(w.workers.length);
 
   const offerOne = (i: number) =>
-    start("employer", "offer", `Offering a sealed salary to worker ${i + 1}:`, async (ctl) => { ctl.step("sending…"); await offerSalary(await getRpc(), i, units(salaries[i]!)); await refreshEmployer(); }, { next: "Next: each worker accepts on their own tab. Then open the run." });
+    start("employer", "offer", `Offering a sealed salary to worker ${i + 1}:`, async (ctl) => { ctl.step("sending…"); await offerSalary(await getRpc(), i, units(salaries[i]!)); await refreshEmployer(); });
   const unoffered = w.workers.map((_, i) => i).filter((i) => !co.agreements.some((a) => a.workerIndex === i));
   const offerAll = () =>
     start("employer", "offer", "Offering sealed salaries:", async (ctl) => {
@@ -191,15 +194,15 @@ function Employer({ w }: { w: Wallets }) {
         await offerSalary(await getRpc(), i, units(salaries[i]!));
       }
       await refreshEmployer();
-    }, { next: "Next: each worker accepts on their own tab. Then open the run." });
+    });
   const doOpen = () => {
     setConfirmOpen(false);
-    return start("employer", "open", `Opening ${month}:`, async (ctl) => { ctl.step("the contract builds the list of workers…"); await openRun(await getRpc()); await refreshEmployer(); }, { next: "Next: lock the money." });
+    return start("employer", "open", `Opening ${month}:`, async (ctl) => { ctl.step("the contract builds the list of workers…"); await openRun(await getRpc()); await refreshEmployer(); });
   };
   const doFund = () =>
-    start("employer", "fund", "Locking the money:", async (ctl) => { await fundRun(await getRpc(), (s) => ctl.step(s)); await refreshEmployer(); }, { next: "Next: pay everyone." });
+    start("employer", "fund", "Locking the money:", async (ctl) => { await fundRun(await getRpc(), (s) => ctl.step(s)); await refreshEmployer(); });
   const doPay = () =>
-    start("employer", "pay", "Paying:", async (ctl) => { ctl.step("one proof per worker. You can switch tabs; payments keep running."); await payEveryone(await getRpc(), (r) => ctl.pay(r)); await refreshEmployer(); }, { next: "Next: check this payroll." });
+    start("employer", "pay", "Paying:", async (ctl) => { ctl.step("one proof per worker. You can switch tabs; payments keep running."); await payEveryone(await getRpc(), (r) => ctl.pay(r)); await refreshEmployer(); });
 
   let main: React.ReactNode = null;
   let side: string;
@@ -236,6 +239,22 @@ function Employer({ w }: { w: Wallets }) {
     main = <Go to={`/verify/${co.vault}/${co.period}`} className="btn" data-testid="verify-link">Check this payroll</Go>;
   }
 
+  const pendingIdx = pending.map((a) => a.workerIndex);
+  const nextText = !backupDone
+    ? "Next: save the vault key, or skip it."
+    : now === 1
+      ? unoffered.length
+        ? "Next: offer the salaries."
+        : pending.length
+          ? `Next: ${names(pendingIdx)} accept${pending.length > 1 ? "" : "s"} on their own tab.`
+          : "Next: offer a salary again; nobody has accepted."
+      : now === 2
+        ? `Next: open ${month}.`
+        : now === 3
+          ? "Next: lock the money."
+          : now === 4
+            ? job?.kind === "pay" ? undefined : "Next: pay everyone."
+            : "Done. Next: check this payroll.";
   const showPay = now >= 4 && run;
   return (
     <div className="work">
@@ -310,7 +329,7 @@ function Employer({ w }: { w: Wallets }) {
         ) : backupDone && now === 3 ? (
           <div className="body"><p>{run!.roster_len} workers on the list for {month}. The vault checks the amount against the sum of the signed salaries without seeing any of them.</p></div>
         ) : null}
-        {warn !== "none" && backupDone && now <= 2 && <p className="note">With fewer than 5 workers, the public payroll total can help others guess salaries.</p>}
+        {warn !== "none" && backupDone && now <= 2 && <p className="note amber">With fewer than 5 workers, the public payroll total can help others guess salaries.</p>}
         {confirmOpen && (
           <div className="note warn" role="alert" data-testid="open-warning">
             <p>{pending.map((a) => `Worker ${a.workerIndex + 1}`).join(" and ")} {pending.length > 1 ? "have" : "has"} not answered the offer yet and will not be on the list for {month}. Open anyway?</p>
@@ -320,7 +339,7 @@ function Employer({ w }: { w: Wallets }) {
             </div>
           </div>
         )}
-        <RoleStatus role="employer" />
+        <RoleStatus role="employer" next={nextText} />
         <div className="act">
           <p>{side}</p>
           <div className="row">
@@ -342,18 +361,43 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
   const vault = w.company?.vault;
   const chain = g.workers[index];
   const job = g.jobs[role];
-  const [withdrawing, setWithdrawing] = useState(false);
+  /** null: no form; "part": the worker types an amount; "all": everything. */
+  const [mode, setMode] = useState<null | "part" | "all">(null);
   const [amount, setAmount] = useState("");
-  const [result, setResult] = useState<{ tx: string; amount: bigint } | null>(null);
   useEffect(() => {
     void refreshWorker(index);
   }, [index, vault, w.company?.period]);
-  useEffect(() => () => clearNext(role), [role]);
 
+  // Everything below is read from chain, so it survives a tab switch.
   const received = chain?.payments.reduce((s, p) => s + p.amount, 0n) ?? 0n;
+  const withdrawn = chain?.withdrawals.reduce((s, x) => s + x.amount, 0n) ?? 0n;
+  const lastWithdrawal = chain?.withdrawals.at(-1);
   const offer = chain?.offers.at(-1);
-  const total = chain?.withdrawable ?? 0n;
-  const wantUnits = amount ? units(amount) : total;
+  const hidden = chain?.withdrawable ?? 0n;
+  const paid = !!chain?.roster.find((r) => r.worker === wk.address)?.paid;
+  const want = mode === "all" ? hidden : amount.trim() ? units(amount) : 0n;
+
+  const nextText = !chain || job
+    ? undefined
+    : !vault || !offer
+      ? "Next: wait for the employer's offer."
+      : offer.status === 0
+        ? "Next: accept or decline the offer."
+        : offer.status === 2
+          ? "Declined. The employer can offer again."
+          : !paid
+            ? "Next: the employer opens the run, locks the money and pays."
+            : hidden > 0n
+              ? "Paid. You can withdraw to your account, or keep the money hidden."
+              : "Done. Everything you were paid is withdrawn.";
+
+  const doWithdraw = () =>
+    start(role, "withdraw", "Withdrawing:", async (ctl) => {
+      await withdrawPay(await getRpc(), index, want, (s) => ctl.step(s === "merging" ? "moving received pay into your balance…" : s === "proving" ? "making a proof in your browser…" : "sending…"));
+      setMode(null);
+      setAmount("");
+      await refreshWorker(index);
+    });
 
   return (
     <div className="work single">
@@ -363,15 +407,14 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
           <span>{offer ? `Agreement ${offer.id}, from ${monthName(offer.start)}` : <Out href={accountLink(wk.address)}>{short(wk.address)}</Out>}</span>
         </div>
         {!chain && <StatusLine text="Reading your offers and payments from Stellar testnet…" testid="loading-worker" />}
-        {chain && !vault && <div className="empty">No offer yet. The employer offers salaries from the Employer tab.</div>}
-        {chain && vault && !offer && <div className="empty">No offer for you yet. The employer offers salaries from the Employer tab.</div>}
+        {chain && !offer && <div className="empty">No offer for you yet. The employer offers salaries from the Employer tab.</div>}
         {offer && (
           <div className="big">
             {offer.review.ok ? (
               <>
                 <strong data-testid="salary">{formatAmount(offer.review.v, ASSET)}</strong>
                 <p>
-                  {chain!.payments.length ? "Paid, and equal to the salary you signed. " : "Your hidden salary, opened in this browser. "}
+                  {paid ? "Paid, and equal to the salary you signed. " : "Your hidden salary, opened in this browser. "}
                   Only you and the employer can open it. The company's auditor and this demo's default worker auditor can read payments to you.
                 </p>
               </>
@@ -403,64 +446,76 @@ function Worker({ w, index }: { w: Wallets; index: number }) {
           </div>
         )}
         {chain && chain.payments.length > 0 && (
-          <p className="note" data-testid="balance">
-            Received: {formatAmount(received, ASSET)}{" "}
-            {chain.balanceOk ? "(matches your confidential balance on chain)" : "(does not match your balance on chain: some payments may be older than Stellar RPC keeps; load a wallet backup)"}
-          </p>
-        )}
-        {withdrawing && (
-          <div className="body" data-testid="withdraw-form">
-            <p><b>The amount you withdraw becomes public on Stellar.</b> Withdrawing your full salary reveals it.</p>
-            <label>
-              Amount to withdraw, in PTD (you have {formatAmount(total, ASSET)})
-              <input className="amount-input" inputMode="decimal" placeholder={formatAmount(total, { ...ASSET, symbol: "" })} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="withdraw-amount" />
-            </label>
+          <div className="table-wrap">
+            <table data-testid="balance">
+              <caption className="vh">Your money</caption>
+              <tbody>
+                <tr><td>Received</td><td className="amt" data-testid="received">{formatAmount(received, ASSET)}</td></tr>
+                {withdrawn > 0n && <tr><td>Withdrawn to your account (public)</td><td className="amt" data-testid="withdrawn">{formatAmount(withdrawn, ASSET)}</td></tr>}
+                <tr>
+                  <td>Still hidden{chain.balanceOk ? ", matches your confidential balance on chain" : ""}</td>
+                  <td className="amt" data-testid="still-hidden">{chain.balanceOk ? formatAmount(hidden, ASSET) : "Unknown"}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         )}
-        {result && (
+        {chain && chain.payments.length > 0 && !chain.balanceOk && (
+          <p className="note amber">Your balance on chain does not match the payments Stellar RPC still keeps (about 7 days). Load a wallet backup to read older payments.</p>
+        )}
+        {lastWithdrawal && !mode && (
           <p className="note" data-testid="withdraw-result">
-            Withdrew {formatAmount(result.amount, ASSET)} to your account. <Out href={txLink(result.tx)}>See the withdrawal</Out>
+            Withdrew {formatAmount(lastWithdrawal.amount, ASSET)} to your account. <Out href={txLink(lastWithdrawal.txHash)}>See the withdrawal</Out>
           </p>
         )}
-        <RoleStatus role={role} />
+        {mode && (
+          <div className="body" data-testid="withdraw-form">
+            {mode === "all" ? (
+              <p className="note amber" style={{ padding: "10px 14px" }} data-testid="withdraw-all-warning">
+                <b>Withdrawing everything makes {formatAmount(hidden, ASSET)} public on Stellar.</b> If that is your whole salary, anyone can now read your salary.
+              </p>
+            ) : (
+              <>
+                <p><b>The amount you withdraw becomes public on Stellar.</b> Withdrawing your full salary reveals it.</p>
+                <label>
+                  Amount to withdraw, in PTD (up to {formatAmount(hidden, ASSET)})
+                  <input className="amount-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="withdraw-amount" />
+                </label>
+              </>
+            )}
+          </div>
+        )}
+        <RoleStatus role={role} next={nextText} />
         <div className="act">
           {offer?.status === 0 ? (
             <>
               <p>Accepting signs this exact hidden salary. The employer cannot change it alone.</p>
               <div className="row">
-                <button className="btn quiet" disabled={!!job} onClick={() => start(role, "decline", "Declining:", async (ctl) => { ctl.step("sending…"); await declineOffer(await getRpc(), vault!, wk, offer.id); await refreshWorker(index); }, { next: "Declined. The employer can offer again." })}>Decline</button>
-                <button className="btn" disabled={!!job || !offer.review.ok} onClick={() => start(role, "accept", "Accepting:", async (ctl) => { ctl.step("you sign the exact hidden salary…"); await acceptOffer(await getRpc(), vault!, wk, offer.id); await refreshWorker(index); }, { next: "Next: the employer opens the run on the Employer tab." })}>Accept</button>
+                <button className="btn quiet" disabled={!!job} onClick={() => start(role, "decline", "Declining:", async (ctl) => { ctl.step("sending…"); await declineOffer(await getRpc(), vault!, wk, offer.id); await Promise.all([refreshWorker(index), refreshEmployer()]); })}>Decline</button>
+                <button className="btn" disabled={!!job || !offer.review.ok} onClick={() => start(role, "accept", "Accepting:", async (ctl) => { ctl.step("you sign the exact hidden salary…"); await acceptOffer(await getRpc(), vault!, wk, offer.id); await Promise.all([refreshWorker(index), refreshEmployer()]); })}>Accept</button>
               </div>
             </>
-          ) : withdrawing ? (
+          ) : mode ? (
             <>
               <p>Moving money to your wallet makes that amount public.</p>
               <div className="row">
-                <button className="btn quiet" disabled={!!job} onClick={() => setWithdrawing(false)}>Cancel</button>
-                <button
-                  className="btn"
-                  data-testid="withdraw-confirm"
-                  disabled={!!job || wantUnits <= 0n || wantUnits > total}
-                  onClick={() =>
-                    start(role, "withdraw", "Withdrawing:", async (ctl) => {
-                      const r = await withdrawPay(await getRpc(), index, wantUnits, (s) => ctl.step(s === "merging" ? "moving received pay into your balance…" : s === "proving" ? "making a proof in your browser…" : "sending…"));
-                      setResult({ tx: r.withdrawTx, amount: wantUnits });
-                      setWithdrawing(false);
-                      setAmount("");
-                      await refreshWorker(index);
-                    }, { next: "Done. The amount is in your account now, and public." })
-                  }
-                >
-                  Withdraw {formatAmount(wantUnits, ASSET)}
+                <button className="btn quiet" disabled={!!job} onClick={() => { setMode(null); setAmount(""); }}>Cancel</button>
+                <button className="btn" data-testid="withdraw-confirm" disabled={!!job || want <= 0n || want > hidden} onClick={doWithdraw}>
+                  {want > 0n ? `Withdraw ${formatAmount(want, ASSET)}` : "Withdraw"}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <p>{total > 0n ? "Moving money to your wallet makes that amount public." : "Payments arrive here after the employer pays."}</p>
+              <p>{hidden > 0n ? "Moving money to your wallet makes that amount public." : "Payments arrive here after the employer pays."}</p>
               <div className="row">
                 <button className="btn quiet" disabled={!!job} onClick={() => { clearProblem(role); void refreshWorker(index); }}>Refresh</button>
-                {total > 0n && chain?.balanceOk && <button className="btn" data-testid="withdraw-open" disabled={!!job} onClick={() => { setResult(null); setWithdrawing(true); }}>Withdraw</button>}
+                {hidden > 0n && chain?.balanceOk && (
+                  <>
+                    <button className="btn quiet" data-testid="withdraw-all" disabled={!!job} onClick={() => setMode("all")}>Withdraw all</button>
+                    <button className="btn" data-testid="withdraw-open" disabled={!!job} onClick={() => setMode("part")}>Withdraw</button>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -540,7 +595,7 @@ function Auditor({ w }: { w: Wallets }) {
           </div>
         )}
         {rows?.length === 0 && <div className="empty">No payments in this run yet.</div>}
-        <RoleStatus role="auditor" />
+        <RoleStatus role="auditor" next={rows ? undefined : "Next: show the amounts."} />
         <div className="act">
           <p>{rows ? "The file contains salaries. Keep it private." : "The key reads every payment this vault made."}</p>
           <div className="row">

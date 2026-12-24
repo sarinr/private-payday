@@ -75,9 +75,10 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   }
 
   // Employer: open, fund.
+  // The employer's data refreshed when the workers accepted: no Refresh needed.
   await page.getByTestId("role-employer").click();
-  await page.getByTestId("refresh").click();
   await expect(page.getByTestId("open-run")).toContainText("3 accepted", { timeout: 60_000 });
+  await expect(page.getByTestId("next-step")).toHaveText(/^Next: open December|^Next: open [A-Z][a-z]+ \d{4}\.$/);
   await page.getByTestId("open-run").click();
   await expect(page.getByTestId("fund-run")).toBeVisible({ timeout: 120_000 });
   await page.getByTestId("fund-run").click();
@@ -97,6 +98,10 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await expect(page.getByTestId("pay-progress")).toBeVisible();
   await expect(page.getByTestId("pay-everyone")).toBeDisabled();
   await expect(page.getByTestId("pay-progress").locator('[data-pay-status="paid"]')).toHaveCount(1, { timeout: 180_000 });
+  // The steps list and the Pay button show the same paid count.
+  const counts = await page.evaluate(() => [document.querySelector(".steps li:last-child small")?.textContent, document.querySelector('[data-testid="pay-everyone"]')?.textContent].map((t) => /(\d+) of (\d+)/.exec(t ?? "")?.[0]));
+  expect(counts[0]).toBeTruthy();
+  expect(counts[0]).toBe(counts[1]);
   await page.reload();
   await page.getByTestId("role-employer").click();
   await expect(page.getByTestId("pay-everyone")).toBeVisible({ timeout: 60_000 });
@@ -105,19 +110,39 @@ test("guest payroll from company creation to VERIFIED, with no leaks", async ({ 
   await page.getByTestId("pay-everyone").click();
   await expect(page.getByTestId("verify-link")).toBeVisible({ timeout: 300_000 });
 
-  // Worker 1 sees the payment, and it matches the balance on chain.
+  // Worker 1 sees the payment; the remaining balance matches the one on chain; the next step fits.
   await page.getByTestId("role-worker-0").click();
-  await expect(page.getByTestId("balance")).toContainText(`${SALARY_FORMS(SALARIES[0]!)[2]} PTD (matches your confidential balance on chain)`, { timeout: 90_000 });
-
+  const salary0 = `${SALARY_FORMS(SALARIES[0]!)[2]} PTD`;
+  await expect(page.getByTestId("received")).toHaveText(salary0, { timeout: 90_000 });
+  await expect(page.getByTestId("balance")).toContainText("matches your confidential balance on chain");
+  await expect(page.getByTestId("still-hidden")).toHaveText(salary0);
+  await expect(page.getByTestId("next-step")).toHaveText("Paid. You can withdraw to your account, or keep the money hidden.");
   await noAxeViolations(page, "worker payslip");
 
-  // Worker 1 withdraws part of the pay to their own account, with a real proof.
+  // "Withdraw all" warns first; cancel it.
+  await page.getByTestId("withdraw-all").click();
+  await expect(page.getByTestId("withdraw-all-warning")).toContainText(`makes ${salary0} public`);
+  await expect(page.getByTestId("withdraw-confirm")).toHaveText(`Withdraw ${salary0}`);
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // Worker 1 withdraws part of the pay: the amount starts empty and the button disabled.
   await page.getByTestId("withdraw-open").click();
   await expect(page.getByTestId("withdraw-form")).toContainText("becomes public");
+  await expect(page.getByTestId("withdraw-amount")).toHaveValue("");
+  await expect(page.getByTestId("withdraw-confirm")).toBeDisabled();
   await page.getByTestId("withdraw-amount").fill("1000");
+  await expect(page.getByTestId("withdraw-confirm")).toBeEnabled();
   await page.getByTestId("withdraw-confirm").click();
   await expect(page.getByTestId("withdraw-result")).toContainText("Withdrew 1,000 PTD", { timeout: 180_000 });
   await expect(page.getByTestId("withdraw-result").getByRole("link")).toHaveAttribute("href", /\/tx\/[0-9a-f]{64}$/);
+  // Received, withdrawn and still hidden come from chain, so they survive a tab switch.
+  const left = (Number(SALARIES[0]) - 1000).toLocaleString("en-US");
+  await page.getByTestId("role-employer").click();
+  await page.getByTestId("role-worker-0").click();
+  await expect(page.getByTestId("received")).toHaveText(salary0, { timeout: 90_000 });
+  await expect(page.getByTestId("withdrawn")).toHaveText("1,000 PTD");
+  await expect(page.getByTestId("still-hidden")).toHaveText(`${left} PTD`);
+  await expect(page.getByTestId("withdraw-result")).toContainText("Withdrew 1,000 PTD");
 
   // Auditor: exactly one payment per worker, and the sum equals the run total.
   await page.getByTestId("role-auditor").click();

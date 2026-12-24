@@ -3,6 +3,7 @@
 // on, and one lock per vault. Components only read it and start actions.
 import { useSyncExternalStore } from "react";
 import { VaultClient, fetchContractEvents, incomingPayments, withdrawableBalance, type IncomingPayment, type Item, type Run } from "@payday/core";
+import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DEPLOYMENT } from "../config.ts";
 import { getRpc } from "./rpc.ts";
 import { explain, type Problem } from "./errors.ts";
@@ -35,20 +36,20 @@ export interface WorkerChain {
   withdrawable: bigint;
   /** Workers on the current run and whether each is paid; amounts stay hidden. */
   roster: { worker: string; paid: boolean }[];
+  /** The worker's withdrawals, read from the token's events (public amounts), oldest first. */
+  withdrawals: { amount: bigint; txHash: string }[];
 }
 
 interface State {
   jobs: Partial<Record<Role, Job>>;
   problems: Partial<Record<Role, Problem>>;
-  /** What to do next, per role, after the last action. */
-  next: Partial<Record<Role, string>>;
   /** Per-worker progress of "Pay everyone"; survives tab switches, not reloads. */
   pay: PayStatus[] | null;
   employer: EmployerChain | null;
   workers: Record<number, WorkerChain>;
 }
 
-let state: State = { jobs: {}, problems: {}, next: {}, pay: null, employer: null, workers: {} };
+let state: State = { jobs: {}, problems: {}, pay: null, employer: null, workers: {} };
 const listeners = new Set<() => void>();
 function set(f: (s: State) => State) {
   state = f(state);
@@ -67,7 +68,7 @@ export function useGuest(): State {
 
 /** Forgets everything, for "Forget guest wallets". */
 export function resetGuest() {
-  set(() => ({ jobs: {}, problems: {}, next: {}, pay: null, employer: null, workers: {} }));
+  set(() => ({ jobs: {}, problems: {}, pay: null, employer: null, workers: {} }));
 }
 
 export const vaultBusy = (s: State) => Object.values(s.jobs).some((j) => j && VAULT_STEPS.has(j.kind));
@@ -82,7 +83,7 @@ export interface Ctl {
  * and pay also take the vault's lock, here and in other tabs of this browser.
  * Returns false when the action could not start.
  */
-export async function start(role: Role, kind: string, label: string, fn: (ctl: Ctl) => Promise<void>, after?: { next?: string }): Promise<boolean> {
+export async function start(role: Role, kind: string, label: string, fn: (ctl: Ctl) => Promise<void>): Promise<boolean> {
   if (state.jobs[role]) return false;
   const lockVault = VAULT_STEPS.has(kind);
   if (lockVault && vaultBusy(state)) return false;
@@ -102,7 +103,6 @@ export async function start(role: Role, kind: string, label: string, fn: (ctl: C
     } else {
       await fn(ctl);
     }
-    set((s) => ({ ...s, next: { ...s.next, [role]: after?.next } }));
     return true;
   } catch (e) {
     set((s) => ({ ...s, problems: { ...s.problems, [role]: explain(e) } }));
@@ -110,11 +110,6 @@ export async function start(role: Role, kind: string, label: string, fn: (ctl: C
   } finally {
     set((s) => ({ ...s, jobs: { ...s.jobs, [role]: undefined } }));
   }
-}
-
-/** Forgets the "next step" note of `role`, so an old one is not shown on a later visit. */
-export function clearNext(role: Role) {
-  if (state.next[role]) set((s) => ({ ...s, next: { ...s.next, [role]: undefined } }));
 }
 
 export function clearProblem(role: Role) {
@@ -158,8 +153,15 @@ export async function refreshWorker(index: number): Promise<void> {
     const payments = incomingPayments(events, DEPLOYMENT.contracts.token, wk.address, workerKeys(wk).vk).filter((p) => !vault || p.from === vault);
     const period = w?.company?.period;
     const roster = vault && period ? ((await new VaultClient(rpc, vault).items(period).catch(() => [])) as Item[]).map((it) => ({ worker: it.worker, paid: it.status === 1 })) : [];
+    const withdrawals = events.flatMap((e) => {
+      if (e.contractId !== DEPLOYMENT.contracts.token) return [];
+      const t = e.topics.map((x) => scValToNative(xdr.ScVal.fromXDR(x, "base64")));
+      if (t[0] !== "withdraw" || t[1] !== wk.address) return [];
+      const d = scValToNative(xdr.ScVal.fromXDR(e.data, "base64")) as { amount?: unknown };
+      return [{ amount: BigInt(String(d.amount ?? 0)), txHash: e.txHash }];
+    });
     const bal = wk.registered ? await withdrawableBalance(rpc, DEPLOYMENT.contracts.token, wk.address, workerKeys(wk), events).catch(() => null) : null;
-    set((s) => ({ ...s, workers: { ...s.workers, [index]: { offers, payments, balanceOk: payments.length ? bal !== null : null, withdrawable: bal?.total ?? 0n, roster } } }));
+    set((s) => ({ ...s, workers: { ...s.workers, [index]: { offers, payments, balanceOk: payments.length ? bal !== null : null, withdrawable: bal?.total ?? 0n, roster, withdrawals } } }));
   } catch (e) {
     set((s) => ({ ...s, problems: { ...s.problems, [role]: explain(e) } }));
   }

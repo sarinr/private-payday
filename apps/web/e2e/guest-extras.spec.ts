@@ -30,6 +30,7 @@ test("skip the vault key backup; a worker declines an offer; a wallet backup can
   await page.getByTestId("skip-backup").click();
   await expect(page.getByTestId("employer").locator(".steps")).toHaveCount(0);
   await expect(page.locator(".steps li").first()).toContainText("Backup skipped");
+  await expect(page.getByTestId("next-step")).toHaveText("Next: offer the salaries.");
   await page.getByTestId("salary-0").fill("2000");
   await page.getByTestId("offer-0").click();
   await expect(page.getByTestId("offer-0")).toHaveCount(0, { timeout: 120_000 });
