@@ -61,7 +61,8 @@ export function App() {
           <NotFound />
         )}
       </main>
-      <footer className="wrap foot">
+      <footer className="wrap">
+        <div className="foot">
         <p>
           Test money only. Unaudited code. Amounts are not published, but the proofs are not zero-knowledge and may leak information about them.{" "}
           <Out href={OZ_ZK_LINK} data-testid="zk-link">Read OpenZeppelin's explanation.</Out>
@@ -70,6 +71,7 @@ export function App() {
           <Go to="/prover-check">Prover check</Go>
           <Out href="https://github.com/sarinr/private-payday">Source code</Out>
         </nav>
+        </div>
       </footer>
     </>
   );

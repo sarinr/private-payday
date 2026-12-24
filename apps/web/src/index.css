@@ -143,7 +143,7 @@ h3 { font-size: 19px; font-weight: 700; }
 .roles button[aria-pressed="true"] .live { color: #6e4a00; }
 
 .work { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; padding-bottom: 40px; align-items: start; }
-.work.single { grid-template-columns: minmax(0, 760px); }
+.work.single { grid-template-columns: minmax(0, 1fr); }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 13px 0; border-top: 1px solid var(--rule); color: var(--soft); }
 .steps li::before { content: counter(s); font-weight: 700; width: 26px; height: 26px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 14px; }
@@ -171,7 +171,9 @@ h3 { font-size: 19px; font-weight: 700; }
 .problem details { margin-top: 6px; color: var(--soft); font-size: 14px; }
 .problem summary { color: var(--tint); cursor: pointer; width: max-content; }
 .problem pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 13px; }
-.note { padding: 12px 24px; border-top: 1px solid var(--rule); color: var(--wait); }
+.note { padding: 12px 24px; border-top: 1px solid var(--rule); color: var(--soft); }
+/* Amber is only for warnings and work in progress. */
+.note.amber { color: var(--wait); }
 .note.warn { background: #3a2f12; color: var(--ink); }
 .empty { padding: 30px 24px; color: var(--soft); }
 .stack { display: grid; gap: 24px; }
@@ -188,7 +190,7 @@ h3 { font-size: 19px; font-weight: 700; }
 .how summary { cursor: pointer; font-weight: 650; }
 .how details p { color: var(--soft); margin-top: 10px; max-width: 70ch; }
 
-.foot { padding-top: 34px; padding-bottom: 60px; color: var(--soft); font-size: 15px; border-top: 1px solid var(--rule); }
+.foot { padding-top: 34px; padding-bottom: 60px; color: var(--soft); font-size: 15px; border-top: 1px solid var(--rule); margin-top: 12px; }
 .foot p { max-width: 80ch; }
 .foot nav { margin-top: 10px; display: flex; gap: 18px; flex-wrap: wrap; }
 
