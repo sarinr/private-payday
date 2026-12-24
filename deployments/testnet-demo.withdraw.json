@@ -1,17 +1,17 @@
 {
   "network": "testnet",
-  "date": "2026-12-23T10:51:15.823Z",
-  "vault": "CDQBMJLGVXV7UA4VMXU576RIMJP5YYZ4NVVO6VRKUUGDJUGEN7WETB5N",
-  "worker": "GA6SNHG4YY2OBUDSZND5I3JEOD4MXSNDP5NL5KLKCSTV22KUV5LRX2HQ",
+  "date": "2026-12-24T07:16:16.292Z",
+  "vault": "CARIHOYY2YUWYCWHFEQ4UBJ6TL2WMVT76BHJXPBIFZEAJAM5B5ENYGIP",
+  "worker": "GDZXS3RF45YWZWMHL2TZ5MXNEPEQAT6CUR2HWO5PBBNSI3LDXABNDYUI",
   "pass": true,
   "public_balance_increase_units": {
     "after_partial": "10000000000",
     "after_full": "25000000000"
   },
   "transactions": {
-    "settle": "https://stellar.expert/explorer/testnet/tx/62d2170c475c445c51663665009378b716ffa1732588c5ead67a2399a9ea9956",
-    "merge": "https://stellar.expert/explorer/testnet/tx/422470585d8cc73ef42fca8e1e4bbc35a543665a60cc1535d97bc1fed83a612e",
-    "withdraw_partial": "https://stellar.expert/explorer/testnet/tx/69c9b8ffc82ed235d22acae639380c194f57521e32bc71292d9e84ba2f64ed9c",
-    "withdraw_rest": "https://stellar.expert/explorer/testnet/tx/99260a2f4cf289e079f3fbeefe38abf442a134786cededac2bc2d9c9b858cbba"
+    "settle": "https://stellar.expert/explorer/testnet/tx/05a56fe92a4850c36fa57158545833bfafaf9bd04c2c3803e3a69d0097b8fcc0",
+    "merge": "https://stellar.expert/explorer/testnet/tx/facb57bbfbba9c4e3b4d5c617db6fb6f0a8a60093fd9c7066973ff230664a3b1",
+    "withdraw_partial": "https://stellar.expert/explorer/testnet/tx/b586bc771f0b14c3b5cc730549129d5b51b01e25430ed2cfd417aec4a222fcbf",
+    "withdraw_rest": "https://stellar.expert/explorer/testnet/tx/721f1d591aa6005abb29f3b5cfdb52ca317ed7c01ec6ae7c9d967169dc363776"
   }
 }
