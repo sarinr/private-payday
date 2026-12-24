@@ -33,5 +33,5 @@ const w = committedWasm("payday_vault");
 const sim = (await r.simulate(Operation.uploadContractWasm({ wasm: w.bytes }), kp.publicKey())) as rpcNs.Api.SimulateTransactionSuccessResponse;
 const fee = Number(sim.minResourceFee);
 const cap = 4_294_967_295 - 100;
-console.log(`vault code ${w.bytes.length} bytes (${w.hash.slice(0, 12)}…): upload ${(fee / 1e7).toFixed(1)} XLM; cap 429.5 XLM → ${fee < cap ? "FITS" : "does not fit"}`);
+console.log(`vault code ${w.bytes.length} bytes (${w.hash.slice(0, 12)}…): upload ${(fee / 1e7).toFixed(4)} XLM; cap 429.5 XLM → ${fee < cap ? "FITS" : "does not fit"}`);
 process.exit(fee < cap ? 0 : 3);
