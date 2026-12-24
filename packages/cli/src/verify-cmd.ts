@@ -4,7 +4,7 @@
 // 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT_CODES, Rpc, formatAmount, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
+import { EXIT_CODES, Rpc, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
@@ -100,4 +100,44 @@ export async function verifyCommand(argv: string[]): Promise<number> {
     console.log(formatReport(report, "https://stellar.expert/explorer/testnet"));
   }
   return exitCode(report);
+}
+
+/**
+ * payday proof <file>: checks a worker's salary proof against chain data.
+ * Exit codes: 0 paid, 1 does not match or not paid yet, 2 invalid file, 3 could not check.
+ */
+export async function proofCommand(argv: string[]): Promise<number> {
+  const path = argv.find((a) => !a.startsWith("--"));
+  if (!path) {
+    console.error("usage: payday proof <file>");
+    return 2;
+  }
+  if (!existsSync(path)) {
+    console.error(`no such file: ${path}`);
+    return 2;
+  }
+  const buf = readFileSync(path);
+  const text = buf.length > SALARY_PROOF_MAX_BYTES ? buf.subarray(0, SALARY_PROOF_MAX_BYTES + 1).toString("utf8") : buf.toString("utf8");
+  const deps = KNOWN_DEPLOYMENTS.map((f) => join(ROOT, "deployments", f)).filter((p) => existsSync(p)).map((p) => JSON.parse(readFileSync(p, "utf8")) as Deployment);
+  const rpc = await new Rpc(deps[0]!.network.rpc).init();
+  const r = await checkSalaryProof(rpc, deps, text);
+  switch (r.result) {
+    case "PAID":
+      console.log(`Paid: worker ${r.worker} was paid ${formatAmount(r.amount, r.asset)} for ${monthName(r.period)} (${r.period})`);
+      console.log(`Company "${r.company.name}", employer ${r.company.employer}, vault ${r.company.vault}, agreement ${r.agreementId}`);
+      console.log("Not proven: that whoever shows this file controls the worker account, or who the employer is in real life.");
+      return 0;
+    case "MISMATCH":
+      console.log(`This proof does not match the payroll: ${r.reason}.`);
+      return 1;
+    case "NOT_PAID":
+      console.log(`Not paid yet: ${r.reason}.`);
+      return 1;
+    case "INVALID_FILE":
+      console.log(`Not a valid salary proof: ${r.reason}.`);
+      return 2;
+    case "COULD_NOT_CHECK":
+      console.log(`Could not check: Stellar RPC did not answer when reading ${r.what}. Try again in a minute.`);
+      return 3;
+  }
 }
