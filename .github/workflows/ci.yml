@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.12
+      - name: No scratch files or local paths
+        run: sh scripts/check-repo.sh
       - run: pnpm install --frozen-lockfile
       - name: Committed wasm matches SHA256SUMS and the deployment
         run: sh scripts/check-wasm.sh

@@ -22,7 +22,8 @@
     "keepalive:testnet": "tsx scripts/keepalive.ts",
     "limits:testnet": "tsx scripts/limits.ts",
     "test:live": "pnpm --filter @payday/cli test:live",
-    "check:wasm": "sh scripts/check-wasm.sh"
+    "check:wasm": "sh scripts/check-wasm.sh",
+    "check:repo": "sh scripts/check-repo.sh"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",
