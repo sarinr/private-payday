@@ -71,3 +71,27 @@ test("when Stellar RPC cannot be reached: could not check, and all seven checks 
   await expect(page.locator(".checks li.skip")).toHaveCount(7);
   expect((await page.locator(".checks li").first().boundingBox())!.x).toBeGreaterThan(0);
 });
+
+test("the official page links to the Circle testnet USDC payroll; both months verify in USDC and link each other", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
+  await page.getByRole("link", { name: "See a two-month payroll in Circle testnet USDC" }).click();
+  await expect(page).toHaveURL(/\/verify\/C[A-Z0-9]{55}\/202612$/);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
+  await expect(page.locator(".checks li.ok")).toHaveCount(7);
+  await expect(page.locator("body")).toContainText("10 USDC");
+  await expect(page.locator("body")).not.toContainText("PTD");
+  await expect(page.getByTestId("circle-months")).toContainText("Circle testnet USDC");
+  await page.getByTestId("circle-months").getByRole("link", { name: "January 2027" }).click();
+  await expect(page).toHaveURL(/\/202701$/);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
+  await expect(page.locator("body")).toContainText("8.75 USDC");
+  await expect(page.locator("table.workers tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("circle-months").getByRole("link", { name: "December 2026" })).toBeVisible();
+});
+
+test("a vault from the earlier factory gets a clear failed result, not a crash", async ({ page }) => {
+  await page.goto("/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202612");
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "FAILED");
+  await expect(page.locator("body")).toContainText("not created by this project's current factory");
+});

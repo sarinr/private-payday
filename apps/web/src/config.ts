@@ -3,9 +3,14 @@
 import type { Deployment, SavedRun } from "@payday/core";
 import deployment from "../../../deployments/testnet-demo.json";
 import cheat from "../../../deployments/testnet-demo.cheat.json";
+import circle from "../../../deployments/testnet-circle.json";
 
 export const DEPLOYMENT = deployment as unknown as Deployment & { official_run: { vault: string; period: number } };
 export const OFFICIAL = DEPLOYMENT.official_run;
+/** The Circle testnet USDC deployment and its two-month run. */
+export const CIRCLE = circle as unknown as Deployment & { runs: { vault: string; periods: number[] } };
+/** Known deployments, the default first. Verification picks one by asking each factory. */
+export const DEPLOYMENTS: Deployment[] = [DEPLOYMENT, CIRCLE];
 export const CHEAT = cheat as unknown as {
   vault: string;
   period: number;

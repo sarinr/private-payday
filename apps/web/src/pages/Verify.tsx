@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CHECK_NAMES, formatAmount, monthName, verifyRun, type Check, type VerificationReport } from "@payday/core";
-import { CHEAT, DEPLOYMENT, OFFICIAL, accountLink, contractLink, savedRun, txLink } from "../config.ts";
+import { CHECK_NAMES, formatAmount, monthName, verifyAnyRun, type Check, type VerificationReport } from "@payday/core";
+import { CHEAT, CIRCLE, DEPLOYMENTS, OFFICIAL, accountLink, contractLink, savedRun, txLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { explain, type Problem } from "../lib/errors.ts";
 import { CheatBand } from "../components/CheatButton.tsx";
@@ -159,6 +159,7 @@ function RunSheet({ report, error, ms, retry }: { report: VerificationReport | n
 export function VerifyPage({ vault, period }: { vault: string; period: number }) {
   const isOfficial = vault === OFFICIAL.vault && period === OFFICIAL.period;
   const isCheatRun = vault === CHEAT.vault && period === CHEAT.period;
+  const circleMonths = vault === CIRCLE.runs.vault ? CIRCLE.runs.periods : [];
   useTitle(isOfficial ? "Check the demo payroll" : `Payroll check, ${monthName(period)}`);
   const [arrived, setArrived] = useState<Record<number, Check>>({});
   const [report, setReport] = useState<VerificationReport | null>(null);
@@ -176,7 +177,7 @@ export function VerifyPage({ vault, period }: { vault: string; period: number })
     const t0 = performance.now();
     (async () => {
       try {
-        const r = await verifyRun(await getRpc(), DEPLOYMENT, vault, period, savedRun(vault, period), (c) => {
+        const r = await verifyAnyRun(await getRpc(), DEPLOYMENTS, vault, period, savedRun(vault, period), (c) => {
           if (live.current) setArrived((a) => ({ ...a, [c.id]: c }));
         });
         if (live.current) {
@@ -210,6 +211,22 @@ export function VerifyPage({ vault, period }: { vault: string; period: number })
             <Go to="/guest" className="btn">Run a test payroll</Go>
             <a href="#cheat" className="btn quiet">Try to underpay someone</a>
           </div>
+          {isOfficial && (
+            <p className="note" data-testid="circle-link">
+              <Go to={`/verify/${CIRCLE.runs.vault}/${CIRCLE.runs.periods[0]}`}>See a two-month payroll in Circle testnet USDC</Go>
+            </p>
+          )}
+          {circleMonths.length > 0 && (
+            <p className="note" data-testid="circle-months">
+              Paid in Circle testnet USDC. Months:{" "}
+              {circleMonths.map((p, i) => (
+                <span key={p}>
+                  {i > 0 && " · "}
+                  {p === period ? <b aria-current="page">{monthName(p)}</b> : <Go to={`/verify/${vault}/${p}`}>{monthName(p)}</Go>}
+                </span>
+              ))}
+            </p>
+          )}
           <div className="key"><Cover label="Example of a hidden amount" /><span>A covered amount. This page can check it but cannot read it.</span></div>
         </div>
         <RunSheet report={report} error={error} ms={ms} retry={retry} />
