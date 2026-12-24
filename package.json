@@ -23,7 +23,8 @@
     "limits:testnet": "tsx scripts/limits.ts",
     "test:live": "pnpm --filter @payday/cli test:live",
     "check:wasm": "sh scripts/check-wasm.sh",
-    "check:repo": "sh scripts/check-repo.sh"
+    "check:repo": "sh scripts/check-repo.sh",
+    "check:contract-docs": "node scripts/check-contract-docs.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",

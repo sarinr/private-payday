@@ -1,16 +1,19 @@
 # Contracts on every push and pull request. No caches: every run starts cold.
+# On push to main and on manual runs, the rebuilt wasm is then attested
+# (SEP-55): one build provenance attestation per file.
 name: contracts
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   contracts:
-    name: Contracts (tests, clippy, wasm hashes)
+    name: Contracts (tests, clippy, docs, wasm hashes)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -28,14 +31,74 @@ jobs:
           mkdir -p "$HOME/.local/bin" && tar -xzf stellar.tgz -C "$HOME/.local/bin" stellar
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Build contracts
-        run: stellar contract build
+      - name: Build contracts (scripts/build-contracts.sh)
+        run: sh scripts/build-contracts.sh
 
       - name: Rebuilt wasm equals the committed and deployed wasm
         run: sh scripts/check-wasm.sh --rebuilt
+
+      - name: Every exported item we wrote has a doc
+        run: node scripts/check-contract-docs.mjs
+
+      - name: Keep the rebuilt wasm for attestation
+        run: |
+          mkdir -p rebuilt
+          for c in payday_vault payday_factory confidential_usdc demo_faucet; do cp "target/wasm32v1-none/release/$c.wasm" rebuilt/; done
+          (cd rebuilt && sha256sum *.wasm)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-wasm
+          path: rebuilt/*.wasm
+          if-no-files-found: error
 
       - name: Contract tests
         run: cargo test
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+
+  attest:
+    name: Attest the rebuilt wasm (SEP-55)
+    needs: contracts
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rebuilt-wasm
+          path: rebuilt
+
+      - name: The files to attest are the committed hashes
+        run: |
+          for c in payday_vault payday_factory confidential_usdc demo_faucet; do
+            got=$(sha256sum "rebuilt/$c.wasm" | cut -c1-64)
+            want=$(grep " $c.wasm" deployments/wasm/SHA256SUMS | cut -c1-64)
+            test "$got" = "$want" || { echo "$c.wasm: $got != $want" >&2; exit 1; }
+            echo "$c.wasm $got"
+          done
+
+      # One attestation per file: SEP-55 reads only the first subject.
+      - name: Attest payday_vault.wasm
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rebuilt/payday_vault.wasm
+      - name: Attest payday_factory.wasm
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rebuilt/payday_factory.wasm
+      - name: Attest confidential_usdc.wasm
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rebuilt/confidential_usdc.wasm
+      - name: Attest demo_faucet.wasm
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rebuilt/demo_faucet.wasm
