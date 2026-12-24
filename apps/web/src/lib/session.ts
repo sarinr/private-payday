@@ -42,6 +42,8 @@ export interface WorkerRecord {
 export interface Wallets {
   mode: "guest";
   createdAt: string;
+  /** The factory of the deployment these wallets were made with. Missing in wallets made before it was recorded. */
+  factory?: string;
   employer: { secret: string; address: string };
   workers: WorkerRecord[];
   company?: CompanyRecord;

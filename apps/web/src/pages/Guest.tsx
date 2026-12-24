@@ -106,6 +106,35 @@ function Setup() {
   );
 }
 
+// ---- wallets from an earlier deployment ------------------------------------
+
+/** Wallets saved with other contracts: say so, and start fresh only when asked. */
+function OldDeployment({ w }: { w: Wallets }) {
+  useTitle("This test payroll used earlier contracts");
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="wrap hero" data-testid="old-deployment">
+      <div>
+        <h1>This test payroll used earlier contracts</h1>
+        <p className="say">Private Payday was deployed again on testnet with new contracts. The test wallets saved in this tab belong to the earlier ones, so this page cannot run them any more. Their test money has no value.</p>
+        <div className="row">
+          <button className="btn quiet" data-testid="old-download" onClick={() => download("payday-guest-wallets-earlier.json", backupText(w))}>Download the old wallet backup</button>
+          {!confirming && <button className="btn" data-testid="fresh-start" onClick={() => setConfirming(true)}>Start a fresh test payroll</button>}
+        </div>
+        {confirming && (
+          <div className="act" data-testid="fresh-confirm-box">
+            <p className="note amber">This removes the old test wallets{w.company ? ", including the vault key," : ""} from this tab. Download the backup first if you want to keep them.</p>
+            <div className="row">
+              <button className="btn" data-testid="fresh-confirm" onClick={() => { resetGuest(); setWallets(null); }}>Remove them and start fresh</button>
+              <button className="btn quiet" onClick={() => setConfirming(false)}>Keep them</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ---- employer --------------------------------------------------------------
 
 function backupText(w: Wallets): string {
@@ -637,6 +666,7 @@ export function GuestPage() {
   useTitle(w?.company ? `${w.company.name}, ${monthName(w.company.period ?? PERIOD_NOW)}` : "Run a test payroll");
   const tabs = useMemo(() => (w ? ([["employer", "Employer"], ...w.workers.map((_, i) => [`worker-${i}`, `Worker ${i + 1}`]), ["auditor", "Auditor"]] as [Role, string][]) : []), [w]);
   if (!w) return <Setup />;
+  if (w.factory !== C.factory) return <OldDeployment w={w} />;
   const empJob = g.jobs.employer;
   const payDone = g.pay?.filter((r) => r.status === "paid").length ?? 0;
   const live = (id: Role) => {

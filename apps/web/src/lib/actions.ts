@@ -59,6 +59,7 @@ export async function createGuestWallets(rpc: Rpc, n: number, onProgress: (s: st
   const w: Wallets = {
     mode: "guest",
     createdAt: new Date().toISOString(),
+    factory: C.factory,
     employer: { secret: employer.secret(), address: employer.publicKey() },
     workers: workers.map((k) => ({ secret: k.secret(), address: k.publicKey(), root: hex32(randomScalar()), registered: false })),
   };
