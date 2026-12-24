@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare-assets": "node scripts/copy-bb.mjs",
-    "dev": "node scripts/copy-bb.mjs && vite",
-    "build": "node scripts/copy-bb.mjs && tsc -p tsconfig.json && vite build",
+    "prepare-assets": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs",
+    "dev": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && vite",
+    "build": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
     "test:e2e": "playwright test",

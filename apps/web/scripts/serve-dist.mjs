@@ -7,11 +7,16 @@ import { extname, join, normalize } from "node:path";
 
 const root = join(process.cwd(), "dist");
 const port = Number(process.env.PORT ?? 4173);
-const headers = {};
+// Rules as in Cloudflare's _headers: a path line ("/*" or an exact path), then
+// indented "Name: value" lines that apply to matching requests.
+const rules = [];
 for (const line of readFileSync(join(root, "_headers"), "utf8").split("\n")) {
   const m = /^\s+([A-Za-z-]+):\s*(.+)$/.exec(line);
-  if (m) headers[m[1]] = m[2];
+  if (m) rules.at(-1).headers[m[1]] = m[2];
+  else if (line.trim()) rules.push({ path: line.trim(), headers: {} });
 }
+const headersFor = (path) => Object.assign({}, ...rules.filter((r) => r.path === "/*" || r.path === path).map((r) => r.headers));
+const headers = rules.find((r) => r.path === "/*").headers;
 // NO_ISOLATION=1 drops the cross-origin isolation headers, to test the one-thread fallback.
 if (process.env.NO_ISOLATION) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy"]) delete headers[h];
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".txt": "text/plain" };
@@ -21,6 +26,6 @@ createServer((req, res) => {
   let file = normalize(join(root, decodeURIComponent(url.pathname)));
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, "index.html");
-  res.writeHead(200, { ...headers, "Content-Type": types[extname(file)] ?? "application/octet-stream" });
+  res.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream", ...headersFor(url.pathname) });
   res.end(readFileSync(file));
 }).listen(port, () => console.log(`serving dist with production headers on http://localhost:${port}`));
