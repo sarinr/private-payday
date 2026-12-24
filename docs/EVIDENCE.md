@@ -111,9 +111,9 @@ Browser tests run with Playwright against the production build, served with the 
 
 https://private-payday.pages.dev, deployed from a clean checkout of commit `96a929a` on 24 Dec 2026. Every page, `/verify/...` link, script and wasm file is served with `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and the Content-Security-Policy in `apps/web/public/_headers` (no `unsafe-inline`, no `data:` images, `object-src 'none'`); the served HTML is byte-identical to the build, with nothing added by the host. `/verify/<official vault>/202601` shows "No payroll run" and all seven rows on screen, at 1280 and 360 px.
 
-`BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari pnpm --filter @payday/web exec playwright test`: Chromium 25 passed, Firefox 10, WebKit 9 passed and 1 failed (the guest test never left the setup screen: after the click on "Create test wallets" nothing started and no error showed; the same test then passed 2 of 2 times alone), Pixel 7 9, iPhone 15 8. 0 prover worker restarts. On the live site the official run verified in 2.2 to 2.9 s; the version before the redesign took 13.1 to 13.2 s in Chromium.
+`BASE_URL=https://private-payday.pages.dev GUEST_BROWSERS=firefox,safari pnpm --filter @payday/web exec playwright test`: Chromium 25 passed, Firefox 10, WebKit 9 passed and 1 failed (the guest test never left the setup screen: after the click on "Create test wallets" nothing started and no error showed; the same test then passed 2 of 2 times alone), Pixel 7 9, iPhone 15 8. 0 prover worker restarts. On the live site, during this parallel run, the official run verified in 2.5 to 3.2 s; the version before the redesign took 13.1 to 13.2 s in Chromium.
 
-Proving on the live site, registration (with prover download) then payment: Chromium and Firefox with 8 threads, about 2.6 to 2.8 s and 1.4 to 1.6 s; WebKit with 4 threads, 5.5 s and 1.7 s.
+Proving on the live site during the same parallel run, registration (with prover download) then payment: Chromium (8 threads) 5.1 s, 1.7 s; Firefox (8 threads) 7.1 s, 2.1 s; WebKit (4 threads) 5.5 s, 1.7 s.
 
 ### Local build
 
