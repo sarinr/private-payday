@@ -13,7 +13,10 @@
 | `pnpm test:live` | Verification against the official run on testnet |
 | `pnpm check:wasm` | Committed wasm matches `SHA256SUMS` and the deployment |
 | `pnpm check:repo` | No tracked scratch files and no local paths |
-| `pnpm test:contracts` | `stellar contract build`, `cargo test`, `cargo clippy --all-targets -- -D warnings` |
+| `pnpm build:contracts` | `sh scripts/build-contracts.sh` (the only build command, with the `source_repo` and `home_domain` metadata), then copies the wasm to `deployments/wasm` and rewrites `SHA256SUMS` |
+| `pnpm test:contracts` | `sh scripts/build-contracts.sh`, `cargo test`, `cargo clippy --all-targets -- -D warnings` |
+| `pnpm check:contract-docs` | After a build: every function, type, field, enum value, error and event we wrote has a doc |
+| `pnpm exec tsx scripts/compare-wasm.ts <old> <new>` | Two builds differ only in docs and metadata: code identical, data identical except spec marker hashes |
 | `sh scripts/check-wasm.sh --rebuilt` | After a contract build: rebuilt wasm equals the committed wasm |
 | `pnpm demo` | A fresh payroll run on testnet, then verification |
 | `pnpm verify [<vault> <period>]` | Verify a run (default: the official run). Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN |
@@ -26,7 +29,7 @@
 
 ## Rules
 
-- Do not change a contract source line if it changes a wasm hash: the deployed code must stay equal to `deployments/wasm`. Exported items in the vault use `//` comments because `///` docs go into the wasm. Run `sh scripts/check-wasm.sh --rebuilt` after any contract edit.
+- Do not change a contract source line if it changes a wasm hash: the deployed code must stay equal to `deployments/wasm`. Exported items (functions, types, fields, enum values, errors, events) need `///` docs: they go into the wasm's interface, and `pnpm check:contract-docs` fails on a missing one. Internal helpers use `//`. Run `sh scripts/check-wasm.sh --rebuilt` after any contract edit.
 - Blinding values are reduced modulo `q` (Grumpkin group order), point coordinates modulo `r_mod`. Never mix them.
 - Proofs: bb.js 0.87.0, keccak transcript, non-zk flavour. Fresh random `sigma` for every payment.
 - Never log, store in plaintext, put in a URL, or send anywhere: salaries, blinding values, spending keys, viewing keys.

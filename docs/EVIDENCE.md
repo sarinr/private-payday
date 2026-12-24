@@ -42,7 +42,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | With 25 agreements no operation uses more than 70% of a testnet per-transaction limit | `cargo test -p payday-factory cost_max_roster` (local metering of the compiled vault: `open_run` 18.8M CPU, `fund_run` 51.3M) |
 | The factory deploys the vault at the predicted address, binds the salt to the employer, and opens the vault's account once | `cargo test -p payday-factory` |
 | Rust and TypeScript agree on commitments, match results and funding | `cargo test -p payday-vault fixtures`; `pnpm --filter @payday/core test` (both read `fixtures/crypto.json`) |
-| The committed wasm is what the contract sources build to, and what is deployed | `sh scripts/check-wasm.sh --rebuilt` after `stellar contract build`; `pnpm check:wasm`; `pnpm demo` checks the code on testnet |
+| The committed wasm is what the contract sources build to, and what is deployed | `sh scripts/check-wasm.sh --rebuilt` after `sh scripts/build-contracts.sh`; `pnpm check:wasm`; `pnpm demo` checks the code on testnet |
 | No tracked scratch file and no local home or temporary-folder path | `sh scripts/check-repo.sh` (runs in `ci`; the patterns are in the script) |
 | Contract unit tests use a stub verifier | `contracts/vault/src/test/mod.rs` (`StubVerifier`) |
 

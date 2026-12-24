@@ -100,7 +100,7 @@ Rules:
 - **Settle.** Run `Funded`, item `Pending`, `delta < q`, a valid `C_transfer`, and the match check. The vault updates state before calling `confidential_transfer(vault, worker, transfer_data)`; the worker comes from storage. Late payment is allowed. The run becomes `Settled` when every item is settled, or `ClosedIncomplete` when none is pending and at least one was reclaimed.
 - **Reclaim.** Allowed after `release_item`, or once `pay_by + reclaim_delay_secs` has passed. Same match check; pays the employer's own confidential account.
 - No other function moves funds. The vault is not upgradeable.
-- **Storage.** On write, entries with fewer than 29 days left are extended to 30 days. Expired entries are archived and can be restored. Exported vault items use plain comments, not doc comments, which keeps the wasm small (on-chain code pays rent by size).
+- **Storage.** On write, entries with fewer than 29 days left are extended to 30 days. Expired entries are archived and can be restored. Every exported item we wrote carries a `///` doc, so explorers show the interface; this makes the vault wasm 45,303 bytes instead of 27,777 (on-chain code pays rent by size). The code and data are unchanged apart from the SDK's spec marker hashes (`scripts/compare-wasm.ts`).
 
 Errors:
 
