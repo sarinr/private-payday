@@ -162,18 +162,18 @@ pnpm --filter @payday/core exec tsx examples/match-check.ts
 
 ## Contracts
 
-Deployed on Stellar testnet on 23 December 2026. Code hashes are in [`deployments/testnet-demo.json`](deployments/testnet-demo.json), and `pnpm check:wasm` compares them with the committed builds.
+Deployed on Stellar testnet on 24 December 2026. Code hashes are in [`deployments/testnet-demo.json`](deployments/testnet-demo.json), and `pnpm check:wasm` compares them with the committed builds.
 
 | Contract | Address |
 |---|---|
-| Payday factory | [`CBMANUO4VTTYYCJ2RLVTRGYPQNMXUTXHHH64G2I24HIDDRV5JOPQQ4PQ`](https://stellar.expert/explorer/testnet/contract/CBMANUO4VTTYYCJ2RLVTRGYPQNMXUTXHHH64G2I24HIDDRV5JOPQQ4PQ) |
-| Payroll vault, official demo run | [`CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3`](https://stellar.expert/explorer/testnet/contract/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3) |
-| Confidential token | [`CA57AIGKOBMVHMZZRIA5OIQH5YQEY44IAYMNHHXTUYMXJZLQZVVYOMIO`](https://stellar.expert/explorer/testnet/contract/CA57AIGKOBMVHMZZRIA5OIQH5YQEY44IAYMNHHXTUYMXJZLQZVVYOMIO) |
-| Proof verifier | [`CAIYY4NWWZOXORTLUQWKQ3IN5U4AXMBNB4HQUNVXSX5FJAGF7VQTA4F5`](https://stellar.expert/explorer/testnet/contract/CAIYY4NWWZOXORTLUQWKQ3IN5U4AXMBNB4HQUNVXSX5FJAGF7VQTA4F5) |
-| Auditor registry | [`CAL4MTJ6HZ34Z2UBNTIYH5ZJLYHGKWSC5UVUPPDE6Z2MQNZ4CNOQAAF7`](https://stellar.expert/explorer/testnet/contract/CAL4MTJ6HZ34Z2UBNTIYH5ZJLYHGKWSC5UVUPPDE6Z2MQNZ4CNOQAAF7) |
-| Test dollar (PTD) | [`CCEPZJF66PPUPOATK3HA326BYSIJTXPX5INUKYP54HOKEFVY3UHJAD26`](https://stellar.expert/explorer/testnet/contract/CCEPZJF66PPUPOATK3HA326BYSIJTXPX5INUKYP54HOKEFVY3UHJAD26) |
+| Payday factory | [`CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ`](https://stellar.expert/explorer/testnet/contract/CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ) |
+| Payroll vault, official demo run | [`CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS`](https://stellar.expert/explorer/testnet/contract/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS) |
+| Confidential token | [`CCRGUXYMZRTHFIC6EO4WBKHODOMWW7AGI6JVIJ5VDNG4CBFRYPPK5FBN`](https://stellar.expert/explorer/testnet/contract/CCRGUXYMZRTHFIC6EO4WBKHODOMWW7AGI6JVIJ5VDNG4CBFRYPPK5FBN) |
+| Proof verifier | [`CA2OCYUQ5XH3O3IQUBRLSDIXNSDYSC64RVMP7WQPCASE35H4MKXQONVE`](https://stellar.expert/explorer/testnet/contract/CA2OCYUQ5XH3O3IQUBRLSDIXNSDYSC64RVMP7WQPCASE35H4MKXQONVE) |
+| Auditor registry | [`CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS`](https://stellar.expert/explorer/testnet/contract/CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS) |
+| Test dollar (PTD) | [`CA3HVVUDV7XSKWKHB6V34PWG4QFNTL7P7C6ZLLNU5FHDEX2AGJ3ZDI76`](https://stellar.expert/explorer/testnet/contract/CA3HVVUDV7XSKWKHB6V34PWG4QFNTL7P7C6ZLLNU5FHDEX2AGJ3ZDI76) |
 
-Transactions from the official run: [open](https://stellar.expert/explorer/testnet/tx/43bdfe1df8bd55248e30055ba9148ac840ff554a8baaea7880a70830c5bcb962), [fund](https://stellar.expert/explorer/testnet/tx/fa3cdb2eb760ce982b6518e827854abccdb1d3d6b166eaf481f517636c0b763a), [first payment](https://stellar.expert/explorer/testnet/tx/80af39471b929ed1673789300b0762120fb54468b63a6ef697287c308cc93709), [rejected underpayment](https://stellar.expert/explorer/testnet/tx/803a776574b7af44ee15308647cca5b018f8da2ba92a210421e3ae7b21f945e5).
+Transactions from the official run: [open](https://stellar.expert/explorer/testnet/tx/56cdbc9d91e7e16bd9427f53378fbca1b27176de776db4074b55cde9ff1a4c78), [fund](https://stellar.expert/explorer/testnet/tx/c71deed5619eee1b47aae966068932e35ed3fe09e356a8e64f52c6fb57472352), [first payment](https://stellar.expert/explorer/testnet/tx/a1217fabb5801a9558b95d156d1f860adad33aea817057b9fe452c63a09fc0d1), [rejected underpayment](https://stellar.expert/explorer/testnet/tx/6614f103580b033ddeb11106d6b349d2555f6167cb60a505275740aeb60eb4ba).
 
 ## Development
 

@@ -6,12 +6,12 @@ Every claim in the README and the docs, with the test or command that checks it 
 
 | Claim | Test or command | Transaction |
 |---|---|---|
-| A payment one unit short of the agreed salary fails on chain with error 20, visible in the transaction's diagnostic events | `pnpm demo` (its last worker); `contracts/vault`: `err_20_payment_does_not_match_agreement`, `exact_pay_accepted_under_and_over_rejected` | [803a7765…](https://stellar.expert/explorer/testnet/tx/803a776574b7af44ee15308647cca5b018f8da2ba92a210421e3ae7b21f945e5) |
-| The match check and the real proof verification run in the same transaction (`settle → confidential_transfer → verify_proof`) | `pnpm run smoke:testnet`, call trace in `deployments/testnet-demo.smoke.json` | [3fbab20f…](https://stellar.expert/explorer/testnet/tx/3fbab20fb44a5080e76515a3a4d171e813d35bbc1c608062fdd95998c3960e83) |
-| A settle with a real proof used 109,383,270 CPU instructions and 8,069,748 bytes of memory (23 Dec 2026) | `deployments/testnet-demo.smoke.json` | [3fbab20f…](https://stellar.expert/explorer/testnet/tx/3fbab20fb44a5080e76515a3a4d171e813d35bbc1c608062fdd95998c3960e83) |
-| A run is funded with exactly the sum of the hidden salaries | `inv_05_funded_run_received_exact_sum`, `err_17_funding_mismatch` | [fund run](https://stellar.expert/explorer/testnet/tx/fa3cdb2eb760ce982b6518e827854abccdb1d3d6b166eaf481f517636c0b763a) |
-| The contract builds the roster; a run is `Settled` only when every item is paid | `inv_04_roster_is_exactly_the_active_agreements`, `inv_03_run_settled_iff_every_item_settled` | [open run](https://stellar.expert/explorer/testnet/tx/43bdfe1df8bd55248e30055ba9148ac840ff554a8baaea7880a70830c5bcb962) |
-| The "Try to cheat" underpayment fails on chain with error 20 | `pnpm run cheat:testnet` (submits it once); `deployments/testnet-demo.cheat.json` | [3a2aef10…](https://stellar.expert/explorer/testnet/tx/3a2aef10242fb04f6859afc32021e803b5c1a8390cf1a3ddb6bf8af47d5ae90e) |
+| A payment one unit short of the agreed salary fails on chain with error 20, visible in the transaction's diagnostic events | `pnpm demo` (its last worker); `contracts/vault`: `err_20_payment_does_not_match_agreement`, `exact_pay_accepted_under_and_over_rejected` | [6614f103…](https://stellar.expert/explorer/testnet/tx/6614f103580b033ddeb11106d6b349d2555f6167cb60a505275740aeb60eb4ba) |
+| The match check and the real proof verification run in the same transaction (`settle → confidential_transfer → verify_proof`) | `pnpm run smoke:testnet`, call trace in `deployments/testnet-demo.smoke.json` | [759375d6…](https://stellar.expert/explorer/testnet/tx/759375d6035d91e5ec3fddb19c02db8cd1d0c11fe229817c8c093a82b0eac24a) |
+| A settle with a real proof used 109,425,495 CPU instructions and 8,106,704 bytes of memory (24 Dec 2026) | `deployments/testnet-demo.smoke.json` | [759375d6…](https://stellar.expert/explorer/testnet/tx/759375d6035d91e5ec3fddb19c02db8cd1d0c11fe229817c8c093a82b0eac24a) |
+| A run is funded with exactly the sum of the hidden salaries | `inv_05_funded_run_received_exact_sum`, `err_17_funding_mismatch` | [fund run](https://stellar.expert/explorer/testnet/tx/c71deed5619eee1b47aae966068932e35ed3fe09e356a8e64f52c6fb57472352) |
+| The contract builds the roster; a run is `Settled` only when every item is paid | `inv_04_roster_is_exactly_the_active_agreements`, `inv_03_run_settled_iff_every_item_settled` | [open run](https://stellar.expert/explorer/testnet/tx/56cdbc9d91e7e16bd9427f53378fbca1b27176de776db4074b55cde9ff1a4c78) |
+| The "Try to cheat" underpayment fails on chain with error 20 | `pnpm run cheat:testnet` (submits it once); `deployments/testnet-demo.cheat.json` | [a66e96f0…](https://stellar.expert/explorer/testnet/tx/a66e96f0941175669468f056c5bc257d77af85cdc1cfeb8ea1b15d94e1dafdba) |
 
 ## Company creation
 
@@ -19,15 +19,15 @@ Every claim in the README and the docs, with the test or command that checks it 
 |---|---|---|
 | Two `create_company` calls built against the same ledger state conflict: the later one fails on chain with a storage error for the auditor registry key outside its footprint | 5 calls at once without retry (23 Dec 2026): 1 created, 4 failed | [7fdd7154…](https://stellar.expert/explorer/testnet/tx/7fdd71541e0bd7b1cfb62a17cbd60b5f0c6590ef8c75a9361d9c490d5989165d) (failed) |
 | `create_company` retries only a final counter conflict, with the same vault address and a footprint covering the next 8 ids, up to 3 attempts; any other failure is not retried | `pnpm --filter @payday/core test` (create-company) | |
-| Five companies created at once were all created, with distinct auditor ids: the first on its first attempt, the other four on their second (three runs, 23 Dec 2026) | `pnpm run companies:testnet`; `deployments/testnet-demo.companies-at-once.json` | [cb496c5d…](https://stellar.expert/explorer/testnet/tx/cb496c5dd31c77b13c3f2d505cc0b685b1df9db87353ae55395c41b1cc4d19fe) (first attempt), [ea2a1118…](https://stellar.expert/explorer/testnet/tx/ea2a1118723a4e274f1157f607c1954641ecdbea3abb51a9cabde6d9257aae60) (second attempt) |
-| A failed attempt cost 0.0103 XLM; a creation cost 0.0650 XLM on its first attempt and 0.0662 XLM on a retry (23 Dec 2026) | `fee_charged` of the transactions on the left | as above |
+| Five companies created at once were all created, with distinct auditor ids: the first on its first attempt, the other four on their second (24 Dec 2026, after the redeploy; three earlier runs on 23 Dec had the same pattern) | `pnpm run companies:testnet`; `deployments/testnet-demo.companies-at-once.json` | [94c327ef…](https://stellar.expert/explorer/testnet/tx/94c327ef63a9cc47aef3c65eb78d3077d3f0cd2522b6c2efe7798f8e0ecbf18e) (first attempt), [97769e0c…](https://stellar.expert/explorer/testnet/tx/97769e0c890e844d94abf93149c0b89b1b61d146d6626f167a62f8bf2aacd445) (second attempt) |
+| A failed attempt cost 0.0103 XLM (23 Dec 2026, previous deployment); a creation cost 0.0521 XLM on its first attempt and 0.0532 XLM on a retry (24 Dec 2026) | `fee_charged` of the transactions in the two rows above | as above |
 
 ## Withdrawal
 
 | Claim | Test or command | Transaction |
 |---|---|---|
 | A worker's balances are rebuilt from token events through payments, a merge, a partial and a full withdrawal, and match the SDK's own openings | `pnpm --filter @payday/core test` (withdraw) | |
-| A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (23 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/422470585d8cc73ef42fca8e1e4bbc35a543665a60cc1535d97bc1fed83a612e), [partial](https://stellar.expert/explorer/testnet/tx/69c9b8ffc82ed235d22acae639380c194f57521e32bc71292d9e84ba2f64ed9c), [rest](https://stellar.expert/explorer/testnet/tx/99260a2f4cf289e079f3fbeefe38abf442a134786cededac2bc2d9c9b858cbba) |
+| A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (24 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/facb57bbfbba9c4e3b4d5c617db6fb6f0a8a60093fd9c7066973ff230664a3b1), [partial](https://stellar.expert/explorer/testnet/tx/b586bc771f0b14c3b5cc730549129d5b51b01e25430ed2cfd417aec4a222fcbf), [rest](https://stellar.expert/explorer/testnet/tx/721f1d591aa6005abb29f3b5cfdb52ca317ed7c01ec6ae7c9d967169dc363776) |
 | In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/guest.spec.ts` | |
 
 ## Contracts
@@ -50,10 +50,10 @@ Every claim in the README and the docs, with the test or command that checks it 
 
 | Claim | Transaction |
 |---|---|
-| The verifier's six verification keys are OpenZeppelin v0.8.0's (sha256-checked before registration) | [transfer key](https://stellar.expert/explorer/testnet/tx/b768775c32e379e4223adecedb0323dda7275ef1c132362f27167634e6d96bb8), [register key](https://stellar.expert/explorer/testnet/tx/0f38bdffe5fb18c641a3e204f236291b41c5ace7202dc3fc7f792d203a98555a) |
-| Nobody can change the verification keys: the deployer's `manager` role was revoked and the admin renounced | [revoke](https://stellar.expert/explorer/testnet/tx/2b36de113b5819dee588d4d3d3f1368403e62675cefc24dca1f6f988357b3852), [renounce](https://stellar.expert/explorer/testnet/tx/e1d20ae75e009e17326e86a180b656b1416749b2192844077a7f835ff736ce97); check 2 of `pnpm verify` reads it back |
-| Only the factory can register auditor keys | [grant to factory](https://stellar.expert/explorer/testnet/tx/2ceef56910d437da3d926c4149f5d7d4785cb97dd041f0e30a45f4c7fbab3ec0), [revoke deployer](https://stellar.expert/explorer/testnet/tx/fb09222286766db7ad1caad4c5651ea2eeaa9880d45bdf37646c229157f5773a), [renounce admin](https://stellar.expert/explorer/testnet/tx/dd07a263ac25af668211e545cb300a880a1e702cb7dcb36e8b8920a6aee8c777) |
-| Factory and token creation | [factory](https://stellar.expert/explorer/testnet/tx/606d9e992e73851b7f30a40a0d01a31535d870654e2bd64c038fab365564b9ac), [token](https://stellar.expert/explorer/testnet/tx/a4350a04d6cf76e8d0ca14daafbcdfbbb60210f5484053f78d6a3d1aa9d43c1e) |
+| The verifier's six verification keys are OpenZeppelin v0.8.0's (sha256-checked before registration) | [transfer key](https://stellar.expert/explorer/testnet/tx/50dac9c53a1117d1cfc7d8af05837058574776b5477791368f6f3899ddc3ae34), [register key](https://stellar.expert/explorer/testnet/tx/095025832d0ac44171c180a95617e4bf1f26a5e09d9d1b3bbebc2cb48acb495f) |
+| Nobody can change the verification keys: the deployer's `manager` role was revoked and the admin renounced | [revoke](https://stellar.expert/explorer/testnet/tx/9d004d501cf3b38108507be81190d8d7a54d9340981683e43e0fd0134981c754), [renounce](https://stellar.expert/explorer/testnet/tx/e945016e3d3551eee22e3f0bc317b4a55d4dc691263b065c008c59933fba1ca9); check 2 of `pnpm verify` reads it back |
+| Only the factory can register auditor keys | [grant to factory](https://stellar.expert/explorer/testnet/tx/0b086cdb63fef6d34a9c68d0f6ac571e8ad0b1cb09a2570e0464753fb2908470), [revoke deployer](https://stellar.expert/explorer/testnet/tx/7a265057fce7a091ef1e47cbc5503c4e9f1e28114d4137d470da0f8fafb8993e), [renounce admin](https://stellar.expert/explorer/testnet/tx/2e08e952ce6e6254f28f369999324572c719e340ccd9ee2f17cace158847a9ed) |
+| Factory and token creation | [factory](https://stellar.expert/explorer/testnet/tx/ce3c6ad674e1125c591a23f598d62d048b4645d6cc6315b95cd68264305dd63d), [token](https://stellar.expert/explorer/testnet/tx/ad6044ab42100b65c278f64f910d599bbbd39b4f83e9456481e55b24f503b3e4) |
 
 ## Verification and the CLI
 
@@ -71,6 +71,7 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Totals print with the token's unit; 300 s is labelled a demo setting; the reopened count shows when above 0 | `pnpm --filter @payday/cli test` |
 | The demo stops when a transaction would pass the fee cap, and fits at a 242× rent price (measured on testnet on 22 Dec 2026 as the price of the fee probe) | `pnpm --filter @payday/cli test` (demo preflight) |
 | A full demo spent 0.61 to 1.16 XLM and took 2 min 18 s to 3 min 23 s (ten runs on macOS and Ubuntu, 23 and 24 Dec 2026; testnet fees change during the day) | `pnpm demo` prints the fees per account |
+| The official run of the 24 Dec redeploy spent 9.90 XLM in 2 min 51 s: its fee check measured testnet rent at 224.3 times the normal price at that moment | `pnpm run redeploy:testnet` prints the fee check and the fees per account |
 | The README's `@payday/core` example runs | `pnpm --filter @payday/core test` (example) |
 | pnpm 9.15.9 and 10.20.0 stop with `ERR_PNPM_UNSUPPORTED_ENGINE` and the required version; pnpm 11.0.0 switches itself to 12.3.4 and installs without changing the lockfile (23 Dec 2026) | `npx pnpm@<version> install` in a fresh clone, with an empty `PNPM_HOME` |
 
