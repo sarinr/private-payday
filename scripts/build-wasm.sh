@@ -4,7 +4,7 @@
 # Not needed to run the demo or to redeploy: the built files are committed.
 set -eu
 cd "$(dirname "$0")/.."
-stellar contract build
+sh scripts/build-contracts.sh
 for c in payday_vault payday_factory confidential_usdc demo_faucet; do
   cp "target/wasm32v1-none/release/$c.wasm" deployments/wasm/
 done
