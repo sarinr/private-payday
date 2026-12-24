@@ -23,7 +23,7 @@ Private Payday keeps the amounts hidden and makes the obligation checkable:
 
 It runs on Stellar testnet with a test dollar, and once with [Circle testnet USDC](#circle-testnet-usdc). The code is unaudited; see [Limitations](#limitations) and [SECURITY.md](SECURITY.md).
 
-## Quick start
+## How to run
 
 You need Node.js 22.12 or later, pnpm 12.3.4 or later, and internet access. You do not need Rust, the Stellar CLI, a wallet or any secrets.
 
@@ -257,7 +257,7 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 - The demo uses a test dollar and a 300-second reclaim delay. The Circle testnet USDC run needs a manual faucet step, and Circle can freeze that asset.
 - A salary proof reveals the salary for every month of the agreement to whoever gets the file, and can be forwarded. It does not prove who is showing it.
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run, and web app users need their wallet backup to read older payments.
-- In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened once more on 24 Dec 2026, in a live run with five payrolls proving in parallel. In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. Details are in [EVIDENCE.md](docs/EVIDENCE.md).
+- In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened twice more on 24 Dec 2026, once in a live run with five payrolls proving in parallel and once in the first attempt of the CI testnet-demo run (the rerun passed). In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. Details are in [EVIDENCE.md](docs/EVIDENCE.md).
 - Many companies created at the same moment can conflict. The client retries up to 3 times; after that, the employer has to try again.
 
 ## Related work
