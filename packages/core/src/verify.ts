@@ -142,7 +142,7 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     const codeOk = s.vaultWasmHash === dep.wasm_hashes.payday_vault;
     const why = [
       codeOk ? "vault code matches the published hash" : `vault code ${s.vaultWasmHash ?? "unknown"} is not the published ${dep.wasm_hashes.payday_vault}`,
-      s.isCompany ? "created by the published factory" : "not created by the published factory",
+      s.isCompany ? "created by the published factory" : "not created by this project's current factory",
     ];
     push(1, "Vault runs the reviewed code", codeOk && s.isCompany ? "passed" : "failed", why.join("; "));
   }

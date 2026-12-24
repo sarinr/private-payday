@@ -88,6 +88,7 @@ check("reclaim delay 300 s is labelled a demo setting", good.company?.reclaimDel
   s.isCompany = false;
   const r = evaluate(s, dep);
   check("vault not made by our factory → FAILED (check 1)", r.result === "FAILED" && status(r, 1) === "failed");
+  check("…with a clear reason", r.checks.find((c) => c.id === 1)!.detail.includes("not created by this project's current factory"));
 }
 // Different vault code.
 {
