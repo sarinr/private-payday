@@ -212,12 +212,12 @@ export function VerifyPage({ vault, period }: { vault: string; period: number })
             <a href="#cheat" className="btn quiet">Try to underpay someone</a>
           </div>
           {isOfficial && (
-            <p className="note" data-testid="circle-link">
+            <p className="aside" data-testid="circle-link">
               <Go to={`/verify/${CIRCLE.runs.vault}/${CIRCLE.runs.periods[0]}`}>See a two-month payroll in Circle testnet USDC</Go>
             </p>
           )}
           {circleMonths.length > 0 && (
-            <p className="note" data-testid="circle-months">
+            <p className="aside" data-testid="circle-months">
               Paid in Circle testnet USDC. Months:{" "}
               {circleMonths.map((p, i) => (
                 <span key={p}>

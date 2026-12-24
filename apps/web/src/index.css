@@ -171,6 +171,7 @@ h3 { font-size: 19px; font-weight: 700; }
 .problem details { margin-top: 6px; color: var(--soft); font-size: 14px; }
 .problem summary { color: var(--tint); cursor: pointer; width: max-content; }
 .problem pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 13px; }
+.aside { margin: 16px 0 0; color: var(--soft); }
 .note { padding: 12px 24px; border-top: 1px solid var(--rule); color: var(--soft); }
 /* Amber is only for warnings and work in progress. */
 .note.amber { color: var(--wait); }
@@ -227,3 +228,5 @@ h3 { font-size: 19px; font-weight: 700; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: 0.35; } }
+.act.result { flex-direction: column; align-items: flex-start; gap: 8px; }
+.act.result h3 { margin: 0; }

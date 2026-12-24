@@ -21,7 +21,7 @@ Private Payday keeps the amounts hidden and makes the obligation checkable:
 - **Auditors** read one company's payments with a key that cannot move money.
 - **Anyone** can check a payroll run without an account.
 
-It runs on Stellar testnet with a test dollar. The code is unaudited; see [Limitations](#limitations).
+It runs on Stellar testnet with a test dollar, and once with [Circle testnet USDC](#circle-testnet-usdc). The code is unaudited; see [Limitations](#limitations) and [SECURITY.md](SECURITY.md).
 
 ## Quick start
 
@@ -37,13 +37,13 @@ pnpm install && pnpm demo
 The demo creates a company with five workers on testnet, pays them with real proofs, tries to underpay one of them, and verifies the result. It takes about 3 minutes. Friendbot supplies the testnet XLM.
 
 ```
-[  90s] Opening run 202612 (the contract builds the roster itself)...
-[ 102s] Funding the run with exactly the sum of the hidden salaries...
-[ 105s] Paying each worker with a confidential transfer that must match the signed agreement...
-[ 146s]   Trying to underpay the last worker by one unit (real proof, submitted to testnet)...
-[ 157s]   rejected: Error(Contract, #20) in the transaction's diagnostic events; simulation said Error(Contract, #20)
+[  89s] Opening run 202612 (the contract builds the roster itself)...
+[  98s] Funding the run with exactly the sum of the hidden salaries...
+[ 104s] Paying each worker with a confidential transfer that must match the signed agreement...
+[ 140s]   Trying to underpay the last worker by one unit (real proof, submitted to testnet)...
+[ 155s]   rejected: Error(Contract, #20) in the transaction's diagnostic events; simulation said Error(Contract, #20)
 Result: VERIFIED
-[ 177s] Done in 2 min 57 s: VERIFIED
+[ 171s] Done in 2 min 51 s: VERIFIED
 ```
 
 Output is abridged. Tested on macOS and on Ubuntu 24.04.
@@ -57,8 +57,12 @@ pnpm verify --json              # every check, machine-readable
 ```
 
 ```
-Company "Demo Co", employer GD3PHZCAWSK5L376K7RNGEE5VDH62QWL5TMXZP5PZJSE3UUR7OO4D4JL
-Run: Settled, 5/5 paid, 0 reclaimed, total 21,620 PTD (public by design)
+Deployment: testnet-demo (its factory created this vault)
+
+Vault CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS, period 202612
+Company "Demo Co", employer GAVTXBHY3UNVREAR4G3255XVPMXELAAMCEFABUIR2HGJQK74BRPLX256
+Reclaim delay: 300 s (demo setting)
+Run: Settled, 5/5 paid, 0 reclaimed, total 18,595 PTD (public by design)
 
   [PASS] 1. Vault runs the reviewed code: vault code matches the published hash; created by the published factory
   [PASS] 2. Token, verifier and verification keys match the deployment: token, verifier, six verification keys; no one can change them
@@ -213,10 +217,10 @@ GITHUB_TOKEN=$(gh auth token) pnpm check:build
 ```
 contracts/      payroll vault, factory, confidential token, test dollar (Rust)
 packages/core   cryptography, contract clients, payments, verification (TypeScript)
-packages/cli    payday verify, payday demo
+packages/cli    payday verify, payday proof, payday demo
 apps/web        static web app (React, Vite)
 scripts/        deployment and testnet scripts
-deployments/    addresses, built contracts, saved demo run
+deployments/    addresses, built contracts, saved runs
 docs/           architecture, privacy, evidence
 ```
 
@@ -224,7 +228,8 @@ docs/           architecture, privacy, evidence
 pnpm test                            # core and CLI tests
 pnpm test:live                       # verification against testnet
 pnpm test:contracts                  # needs Rust 1.100.1 and Stellar CLI 30.0.1
-pnpm check:wasm                      # committed builds match the deployment
+pnpm check:wasm                      # committed builds match both deployments
+GITHUB_TOKEN=$(gh auth token) pnpm check:build   # deployed code matches its attestation
 pnpm --filter @payday/web dev        # web app on http://localhost:5173
 pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e
 ```
@@ -235,7 +240,7 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 
 **Security**
 
-- The code is unaudited and runs on testnet only.
+- The code is unaudited and runs on testnet only. Report problems as described in [SECURITY.md](SECURITY.md).
 - Contract unit tests use a stub verifier. Real proofs are tested on testnet.
 - Losing the vault key locks the money in the vault.
 
@@ -249,9 +254,10 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 **Scope**
 
 - "Every worker" means every worker with an accepted agreement. The contract cannot force an employer to open, fund or finish a run.
-- The demo uses a test dollar and a 300-second reclaim delay.
+- The demo uses a test dollar and a 300-second reclaim delay. The Circle testnet USDC run needs a manual faucet step, and Circle can freeze that asset.
+- A salary proof reveals the salary for every month of the agreement to whoever gets the file, and can be forwarded. It does not prove who is showing it.
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run, and web app users need their wallet backup to read older payments.
-- In WebKit (Playwright's Safari engine) the whole page crashed while proving in 2 full test runs with several 8-thread provers on one machine. The prover now uses at most 4 threads in WebKit; 5 guest payrolls in WebKit, 4 at a time, then passed with no crash. On 24 Dec 2026 the page crashed once more, in the desktop WebKit payroll of a live run with five full payrolls in parallel (two of them in WebKit); run alone afterwards it passed twice. The crash is reduced, not gone. Twenty guest payrolls in a row in Chromium had no prover crash. In one full parallel test run, the prover in Firefox stopped answering once; the page restarted it and the payroll finished, about 3 minutes late.
+- In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened once more on 24 Dec 2026, in a live run with five payrolls proving in parallel. In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. Details are in [EVIDENCE.md](docs/EVIDENCE.md).
 - Many companies created at the same moment can conflict. The client retries up to 3 times; after that, the employer has to try again.
 
 ## Related work

@@ -67,7 +67,7 @@ export function ProofPage() {
 function ProofResult({ r, retry }: { r: Exclude<Shown, null>; retry?: () => void }) {
   if (r.result === "PAID") {
     return (
-      <div className="act" data-testid="proof-result" data-result="PAID">
+      <div className="act result" data-testid="proof-result" data-result="PAID">
         <h3><Mark kind="ok" /> Paid</h3>
         <table className="workers">
           <caption className="vh">What the proof shows</caption>
@@ -96,7 +96,7 @@ function ProofResult({ r, retry }: { r: Exclude<Shown, null>; retry?: () => void
             ? ["This file is too large to be a salary proof", "bad" as const, `A salary proof is under ${SALARY_PROOF_MAX_BYTES} bytes. The file was not read.`]
             : ["This file is not a valid salary proof", "bad" as const, `${r.reason}.`];
   return (
-    <div className="act" data-testid="proof-result" data-result={r.result}>
+    <div className="act result" data-testid="proof-result" data-result={r.result}>
       <h3><Mark kind={kind} /> {title}</h3>
       <p>{detail.charAt(0).toUpperCase() + detail.slice(1)}</p>
       {r.result === "COULD_NOT_CHECK" && retry && <button className="btn quiet" onClick={retry}>Try again</button>}
