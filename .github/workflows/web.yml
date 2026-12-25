@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   web:
-    name: Web app (build, verify page, prover)
+    name: Web app (build, checks, public pages, wallet flows)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -24,7 +24,16 @@ jobs:
         run: |
           pnpm --filter @payday/web typecheck
           pnpm --filter @payday/web build
+          pnpm --filter @payday/web build:wallet-test
+      - name: Content-Security-Policy and bundle checks
+        run: |
+          pnpm --filter @payday/web check:csp
+          pnpm --filter @payday/web check:bundle
       - name: Browsers
         run: pnpm --filter @payday/web exec playwright install --with-deps chromium
-      - name: Verify page and prover (reads only)
-        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/prover.spec.ts --project chrome --project phone-chrome
+      - name: Public pages, old links, accessibility, prover (reads only)
+        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts --project chrome --project phone-chrome
+      - name: Wallet flows with the test-only wallet build
+        run: |
+          (cd apps/web && DIST=dist-wallet-test PORT=4182 node scripts/serve-dist.mjs &) && sleep 1
+          WALLET_BASE_URL=http://localhost:4182 BASE_URL=http://localhost:4182 pnpm --filter @payday/web exec playwright test e2e/wallet.spec.ts --project chrome
