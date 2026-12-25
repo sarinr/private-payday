@@ -25,9 +25,11 @@ async function connect(page: Page, task: "pay" | "paid" = "pay") {
   await page.getByTestId("wallet-test").click();
 }
 
-async function fundIfAsked(page: Page) {
+/** Waits for the friendbot offer or the next screen; funds if offered. */
+async function fundIfAsked(page: Page, next = "currency-go") {
   const gate = page.getByTestId("fund-gate");
-  if (await gate.isVisible({ timeout: 15_000 }).catch(() => false)) {
+  await expect(gate.or(page.getByTestId(next))).toBeVisible({ timeout: 60_000 });
+  if (await gate.isVisible()) {
     await page.getByTestId("friendbot").click();
     await expect(gate).toHaveCount(0, { timeout: 90_000 });
   }
@@ -66,14 +68,14 @@ test.describe("wallet", () => {
     await fundIfAsked(page);
     await page.getByTestId("currency-go").click();
     await page.getByTestId("create-keys").click();
-    await expect(page.getByText("You declined in your wallet. Nothing was sent.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("error")).toContainText("You declined in your wallet. Nothing was sent.", { timeout: 30_000 });
     await page.getByTestId("create-keys").click();
     await expect(page.getByTestId("company-name")).toBeVisible({ timeout: 60_000 });
     // The wallet switches account before the next signature.
     await page.evaluate((s) => window.__testWalletChange?.({ secret: s }), Keypair.random().secret());
     await page.getByTestId("company-name").fill("Switch Co");
     await page.getByTestId("create-company").click();
-    await expect(page.getByText(/switched to another account/)).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId("error")).toContainText("switched to another account", { timeout: 120_000 });
     await ctx.close();
   });
 
@@ -104,7 +106,8 @@ test.describe("wallet", () => {
     await expect(wp.getByText("Invite Co invited you to its payroll")).toBeVisible({ timeout: 60_000 });
     await wp.getByTestId("join-wallet").click();
     await wp.getByTestId("wallet-test").click();
-    await expect(wp.getByTestId("join-waiting")).toBeVisible({ timeout: 300_000 });
+    await expect(wp.getByTestId("join-waiting").or(wp.getByTestId("error"))).toBeVisible({ timeout: 300_000 });
+    if (await wp.getByTestId("error").isVisible()) throw new Error(`join failed: ${await wp.getByTestId("error").locator("pre").textContent()}`);
 
     await expect(ep.getByTestId("join-confirm")).toBeVisible({ timeout: 120_000 });
     await ep.getByTestId("confirm-join").click();

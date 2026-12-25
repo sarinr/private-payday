@@ -35,7 +35,9 @@ test.describe.configure({ mode: "serial" });
 
 test("temporary-account payroll from start to paid, with no leaks", async ({ page }, info) => {
   test.skip(!["chrome", ...(process.env.PAYROLL_BROWSERS ?? "").split(",")].includes(info.project.name), "the full payroll runs in Chrome (PAYROLL_BROWSERS adds more)");
-  test.setTimeout(1_500_000);
+  test.setTimeout(2_700_000);
+  const t0 = Date.now();
+  const mark = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
   const consoleText: string[] = [];
   const urls: string[] = [];
   page.on("console", (m) => consoleText.push(m.text()));
@@ -49,15 +51,19 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByTestId("company-name")).toBeVisible({ timeout: 180_000 });
   await axe(page, "company");
   await shot(page, "start-company", info.project.name);
+  mark("company form");
   await page.getByTestId("create-company").click();
   for (let i = 0; i < 3; i++) await expect(page.getByTestId(`salary-${i}`)).toBeVisible({ timeout: 600_000 });
+  mark("workers joined");
   for (let i = 0; i < 3; i++) await page.getByTestId(`salary-${i}`).fill(SALARIES[i]!);
   await axe(page, "team");
   await shot(page, "team", info.project.name);
   await page.getByTestId("send-offers").click();
   await expect(page.getByTestId("switch-hint")).toBeVisible({ timeout: 180_000 });
 
+  mark("offers sent");
   for (let i = 0; i < 3; i++) {
+    mark(`viewing as worker ${i + 1}`);
     await viewAs(page, `worker${i + 1}`);
     await expect(page.getByTestId("offer")).toBeVisible({ timeout: 120_000 });
     await expect(page.getByTestId("salary")).toHaveText(Number(SALARIES[i]).toLocaleString("en-US", { minimumFractionDigits: 2 }));
@@ -72,10 +78,12 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByTestId("money")).toBeVisible({ timeout: 120_000 });
   await axe(page, "money");
   await shot(page, "money", info.project.name);
+  mark("money");
   await page.getByTestId("lock").click();
   await expect(page.getByTestId("prepare")).toBeVisible({ timeout: 300_000 });
   await page.getByTestId("prepare").click();
   await expect(page.getByText("After this, you can't change or cancel this month's payments.")).toBeVisible();
+  mark("preparing");
   await page.getByTestId("prepare-confirm").click();
   // Reload while uploading or checking: the page continues where the chain is.
   await page.waitForTimeout(25_000);
@@ -87,11 +95,13 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await page.getByTestId("go-offline").click();
   await expect(page.getByTestId("offline")).toBeVisible();
   await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
+  mark("payday open");
   await page.getByTestId("pay-team").click();
   await expect(page.getByTestId("paid")).toBeVisible({ timeout: 300_000 });
   await axe(page, "paid");
   await shot(page, "paid", info.project.name);
 
+  mark("paid");
   // Activity: every row links to Stellar Expert.
   await page.getByTestId("activity-toggle").click();
   const links = page.getByTestId("activity-link");

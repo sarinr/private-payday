@@ -87,7 +87,9 @@ export async function connectWallet(o: WalletOption): Promise<Connection> {
   a.onChange((s) => {
     const cur = getConnection();
     if (!cur) return;
-    if ((s.address && s.address !== cur.address) || (s.network && s.network !== NETWORK_PASSPHRASE)) changed = s;
+    const address = s.address && s.address !== cur.address ? s.address : undefined;
+    const network = s.network && s.network !== NETWORK_PASSPHRASE ? s.network : undefined;
+    if (address || network) changed = { address, network };
     emit();
   });
   return c;

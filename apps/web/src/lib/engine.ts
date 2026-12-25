@@ -145,10 +145,10 @@ export async function findWalletCompany(rpc: Rpc, employer: string, keys: Wallet
 // ---- joining -------------------------------------------------------------
 
 /** A worker joins with one approval: own auditor key, token account, join request. */
-export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret: bigint, vault: string, inviteId: Uint8Array): Promise<string> {
+export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret: bigint, vault: string, inviteId: Uint8Array, factory = C().factory): Promise<string> {
   const reg = await buildRegistration(workerProvers, keys, who.address);
   // Retries when someone else took the next auditor id at the same moment.
-  const sent = await new FactoryClient(rpc, C().factory).join(who.signer, { worker: who.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: reg });
+  const sent = await new FactoryClient(rpc, factory).join(who.signer, { worker: who.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: reg });
   return sent.hash;
 }
 

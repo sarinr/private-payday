@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import { VaultClient, confidentialAccount, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
-import { DEPLOYMENTS, NEW, NEW_CIRCLE } from "../config.ts";
+import { NEW, NEW_CIRCLE } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { useJob } from "../lib/job.ts";
 import { fundWithFriendbot } from "../lib/cheat.ts";
@@ -43,7 +43,7 @@ export function JoinPage() {
   const inv = useMemo(readInvite, []);
   const conn = useConnection();
   const job = useJob();
-  const [company, setCompany] = useState<{ name: string; token: string } | null>(null);
+  const [company, setCompany] = useState<{ name: string; token: string; factory: string } | null>(null);
   const [me, setMe] = useState<{ who: Who; keys: KeyPair } | null>(null);
   const [offer, setOffer] = useState<OfferView | null>(null);
   const [dialog, setDialog] = useState(false);
@@ -51,7 +51,15 @@ export function JoinPage() {
 
   useEffect(() => {
     if (!inv) return;
-    getRpc().then((rpc) => new VaultClient(rpc, inv.vault).company()).then((c) => setCompany({ name: c.name, token: c.token }), () => setCompany(null));
+    (async () => {
+      const rpc = await getRpc();
+      const c = await new VaultClient(rpc, inv.vault).company();
+      // The factory that created this vault: only a 0.2 factory can take a join.
+      const { FactoryClient } = await import("@payday/core");
+      let factory = "";
+      for (const d of [NEW, NEW_CIRCLE]) if (d && !factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
+      setCompany({ name: c.name, token: c.token, factory });
+    })().catch(() => setCompany(null));
   }, [inv]);
   useEffect(() => {
     if (!inv || !company) return;
@@ -77,7 +85,7 @@ export function JoinPage() {
 
   if (!inv) return <div className="wrap narrow"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
   if (!company) return <div className="wrap narrow"><Wait text="Reading the company from Stellar testnet…" /></div>;
-  const known = DEPLOYMENTS.some((d) => d.contracts.token === company.token) || [NEW, NEW_CIRCLE].some((d) => d?.contracts.token === company.token);
+  const known = !!company.factory;
 
   async function joinWithWallet() {
     setRefused(null);
@@ -95,7 +103,7 @@ export function JoinPage() {
       const keys = await wk.account();
       if ((await checkExistingAccount(rpc, company!.token, conn!.address, wk)) === "new") {
         step("Approve joining in your wallet (one approval)…");
-        await joinVault(rpc, who, keys, await wk.auditor(), inv!.vault, hexToBytes(inv!.invite));
+        await joinVault(rpc, who, keys, await wk.auditor(), inv!.vault, hexToBytes(inv!.invite), company!.factory);
       } else {
         step("Approve the join request in your wallet…");
         await rpc.send(who.signer, new VaultClient(rpc, inv!.vault).requestJoinOp(conn!.address, hexToBytes(inv!.invite)), "request_join");
@@ -116,7 +124,7 @@ export function JoinPage() {
       const who: Who = { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" };
       const keys = newAccountKeys(company!.token, root);
       step("Joining…");
-      await joinVault(rpc, who, keys, auditor, inv!.vault, hexToBytes(inv!.invite));
+      await joinVault(rpc, who, keys, auditor, inv!.vault, hexToBytes(inv!.invite), company!.factory);
       sessionStorage.setItem(KEY, JSON.stringify({ ...j, joined: true }));
       setMe({ who, keys });
     });
@@ -127,11 +135,11 @@ export function JoinPage() {
       <div className="wrap narrow join">
         <h1 className="h1">{company.name} invited you to its payroll</h1>
         <p className="lead soft">Join first. Then {company.name} can send you a private salary offer.</p>
-        {!known && <p className="err">This vault is not from a factory this page knows. Do not join unless you trust the link.</p>}
+        {!known && <p className="err" data-testid="unknown-vault">This vault is not from a factory this page can join. Ask the employer for a new invite.</p>}
         {conn && <p className="soft small">{SIGN_WARNING}</p>}
         <div className="stack">
-          <Btn onClick={() => (conn ? void joinWithWallet() : setDialog(true))} disabled={!!job.busy} testid="join-wallet">{conn ? "Join with my wallet" : "Join with my wallet"}</Btn>
-          <Btn kind="quiet" onClick={joinTemp} disabled={!!job.busy} testid="join-temp">Use a temporary account</Btn>
+          <Btn onClick={() => (conn ? void joinWithWallet() : setDialog(true))} disabled={!!job.busy || !known} testid="join-wallet">{conn ? "Join with my wallet" : "Join with my wallet"}</Btn>
+          <Btn kind="quiet" onClick={joinTemp} disabled={!!job.busy || !known} testid="join-temp">Use a temporary account</Btn>
         </div>
         {refused && <p className="err" role="alert">{refused}</p>}
         {job.busy && <Wait text={job.busy} />}

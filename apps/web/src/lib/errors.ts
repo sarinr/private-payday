@@ -1,6 +1,8 @@
 // Plain words for the errors visitors meet, with the technical text kept for
 // a "Details" link and a next step where there is one.
-import { TxFailed, isTransient } from "@payday/core";
+import { SendRefused, TxFailed, isTransient } from "@payday/core";
+import { WalletError } from "./wallet.ts";
+import { KeysRefused } from "./wallet-keys.ts";
 
 export interface Problem {
   message: string;
@@ -17,10 +19,17 @@ const VAULT_ERRORS: Record<number, string> = {
   17: "The amount locked did not equal the sum of the salaries.",
   19: "That worker was already paid in this run.",
   20: "The payment did not match the signed salary, so the contract refused it.",
+  23: "A prepared payday exists for this company, so this step waits until it is paid.",
+  27: "This month can't use a prepared payday: someone was already paid, reclaimed, or gave up their pay.",
+  31: "Payday has not come yet.",
+  34: "The money has not arrived in the vault yet.",
+  37: "This invite already has five join requests. Ask the employer for a new invite.",
 };
 
 export function explain(e: unknown): Problem {
   const details = String((e as Error)?.message ?? e);
+  // Wallet, key and send refusals already speak plainly.
+  if (e instanceof WalletError || e instanceof KeysRefused || e instanceof SendRefused) return { message: details, details };
   if (e instanceof TxFailed && e.contractError !== undefined && VAULT_ERRORS[e.contractError]) {
     return { message: VAULT_ERRORS[e.contractError]!, next: "Refresh to see the current state, then try the step again.", details };
   }
