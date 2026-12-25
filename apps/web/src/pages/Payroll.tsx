@@ -1,6 +1,7 @@
 // Payroll: the start screen, then the employer, worker or auditor view.
 import { useState } from "react";
 import { useBook, setBook } from "../lib/book.ts";
+import { NEW, NEW_CIRCLE } from "../config.ts";
 import { useConnection } from "../lib/wallet.ts";
 import { useView, workerIndex } from "../lib/view.ts";
 import { getRpc } from "../lib/rpc.ts";
@@ -80,9 +81,21 @@ function TempPayroll() {
   return <EmployerView />;
 }
 
+/** A payroll made with a factory this page no longer creates payrolls in. */
+function OldDeployment() {
+  return (
+    <div className="wrap narrow" data-testid="old-deployment">
+      <h1 className="h1">This payroll was made with an earlier deployment</h1>
+      <p className="soft">This page now creates payrolls with newer contracts. The earlier payroll is still on testnet, and its check link still works.</p>
+      <div className="row"><Btn onClick={() => setBook(null)} testid="fresh-start">Start a new payroll</Btn></div>
+    </div>
+  );
+}
+
 export function PayrollPage({ path }: { path: string }) {
   const book = useBook();
   void path;
+  if (book && ![NEW.contracts.factory, NEW_CIRCLE?.contracts.factory].includes(book.factory)) return <OldDeployment />;
   if (book?.mode === "temp") return <TempPayroll />;
   if (book?.mode === "wallet") return <WalletPayroll task={book.task} onExit={() => setBook(null)} />;
   return <Start />;

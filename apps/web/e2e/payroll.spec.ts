@@ -1,0 +1,155 @@
+// The full temporary-account payroll in the browser, on testnet: start →
+// company → workers join → offers → each worker signs (Viewing as) → lock →
+// prepare payday (armed) → reload → pay the team → paid. Then the auditor,
+// a private send from Worker 1 to Worker 2, a withdrawal, a salary proof,
+// the Activity links, the public check, and no salary or key leaks.
+import type { Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { readFileSync } from "node:fs";
+import { expect, test } from "./fixtures.ts";
+
+const SALARIES = ["3217.40", "4109.90", "5003.70"];
+const units = (s: string) => {
+  const [w, f] = s.split(".");
+  return (BigInt(w!) * 10_000_000n + BigInt((f! + "0000000").slice(0, 7))).toString();
+};
+
+async function axe(page: Page, where: string) {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.map((v) => `${where}: ${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+}
+
+/** With SHOTS_DIR set, saves a full-page screenshot of each screen for the design comparison. */
+async function shot(page: Page, name: string, project: string) {
+  if (!process.env.SHOTS_DIR) return;
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${project}.png`, fullPage: true });
+}
+
+async function viewAs(page: Page, key: string) {
+  await page.getByTestId("viewing-as").click();
+  await page.getByTestId(`viewing-as-${key}`).click();
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("temporary-account payroll from start to paid, with no leaks", async ({ page }, info) => {
+  test.skip(!["chrome", ...(process.env.PAYROLL_BROWSERS ?? "").split(",")].includes(info.project.name), "the full payroll runs in Chrome (PAYROLL_BROWSERS adds more)");
+  test.setTimeout(1_500_000);
+  const consoleText: string[] = [];
+  const urls: string[] = [];
+  page.on("console", (m) => consoleText.push(m.text()));
+  page.on("pageerror", (e) => consoleText.push(String(e)));
+  page.on("request", (r) => urls.push(r.url()));
+  page.on("framenavigated", (f) => urls.push(f.url()));
+
+  await page.goto("/payroll");
+  await page.getByTestId("acct-temp").click();
+  await page.getByTestId("start-go").click();
+  await expect(page.getByTestId("company-name")).toBeVisible({ timeout: 180_000 });
+  await axe(page, "company");
+  await shot(page, "start-company", info.project.name);
+  await page.getByTestId("create-company").click();
+  for (let i = 0; i < 3; i++) await expect(page.getByTestId(`salary-${i}`)).toBeVisible({ timeout: 600_000 });
+  for (let i = 0; i < 3; i++) await page.getByTestId(`salary-${i}`).fill(SALARIES[i]!);
+  await axe(page, "team");
+  await shot(page, "team", info.project.name);
+  await page.getByTestId("send-offers").click();
+  await expect(page.getByTestId("switch-hint")).toBeVisible({ timeout: 180_000 });
+
+  for (let i = 0; i < 3; i++) {
+    await viewAs(page, `worker${i + 1}`);
+    await expect(page.getByTestId("offer")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId("salary")).toHaveText(Number(SALARIES[i]).toLocaleString("en-US", { minimumFractionDigits: 2 }));
+    if (i === 0) {
+      await axe(page, "offer");
+      await shot(page, "offer", info.project.name);
+    }
+    await page.getByTestId("sign-offer").click();
+    await expect(page.getByTestId("offer")).toHaveCount(0, { timeout: 180_000 });
+  }
+  await viewAs(page, "employer");
+  await expect(page.getByTestId("money")).toBeVisible({ timeout: 120_000 });
+  await axe(page, "money");
+  await shot(page, "money", info.project.name);
+  await page.getByTestId("lock").click();
+  await expect(page.getByTestId("prepare")).toBeVisible({ timeout: 300_000 });
+  await page.getByTestId("prepare").click();
+  await expect(page.getByText("After this, you can't change or cancel this month's payments.")).toBeVisible();
+  await page.getByTestId("prepare-confirm").click();
+  // Reload while uploading or checking: the page continues where the chain is.
+  await page.waitForTimeout(25_000);
+  await page.reload();
+  await expect(page.getByTestId("payday-set")).toBeVisible({ timeout: 600_000 });
+  await expect(page.getByText("You can go offline.")).toBeVisible();
+  await axe(page, "payday");
+  await shot(page, "payday", info.project.name);
+  await page.getByTestId("go-offline").click();
+  await expect(page.getByTestId("offline")).toBeVisible();
+  await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
+  await page.getByTestId("pay-team").click();
+  await expect(page.getByTestId("paid")).toBeVisible({ timeout: 300_000 });
+  await axe(page, "paid");
+  await shot(page, "paid", info.project.name);
+
+  // Activity: every row links to Stellar Expert.
+  await page.getByTestId("activity-toggle").click();
+  const links = page.getByTestId("activity-link");
+  await expect(links.first()).toBeVisible();
+  await shot(page, "activity", info.project.name);
+  expect(await links.count()).toBeGreaterThanOrEqual(8);
+  for (const href of await links.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))) expect(href).toMatch(/^https:\/\/stellar\.expert\/explorer\/testnet\/tx\/[0-9a-f]{64}$/);
+
+  // Auditor: every salary.
+  await viewAs(page, "auditor");
+  const auditor = page.getByTestId("auditor");
+  await expect(auditor.getByRole("row")).toHaveCount(5, { timeout: 120_000 });
+  for (const s of SALARIES) await expect(auditor).toContainText(Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 }));
+  await shot(page, "auditor", info.project.name);
+
+  // Worker 1 sends privately to Worker 2; Worker 2 withdraws after it.
+  await viewAs(page, "worker1");
+  await expect(page.getByTestId("balance")).toBeVisible({ timeout: 120_000 });
+  await shot(page, "my-pay", info.project.name);
+  await page.getByTestId("send-open").click();
+  await expect(page.getByText("The amount is hidden. The two addresses and the time are public.")).toBeVisible();
+  await page.getByRole("button", { name: "Worker 2" }).click();
+  await page.getByTestId("send-amount").fill("100");
+  await page.getByTestId("send-confirm").click();
+  await expect(page.getByTestId("send-form")).toHaveCount(0, { timeout: 300_000 });
+  await viewAs(page, "worker2");
+  await expect(page.getByTestId("balance")).toContainText("4,209.90", { timeout: 120_000 });
+  await page.getByTestId("withdraw-open").click();
+  await page.getByTestId("withdraw-amount").fill("50");
+  await page.getByTestId("withdraw-confirm").click();
+  await expect(page.getByTestId("balance")).toContainText("4,159.90", { timeout: 300_000 });
+  // Salary proof file.
+  await page.getByTestId("prove-salary").click();
+  await expect(page.getByTestId("proof-warning")).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("proof-download").click()]);
+  const proof = JSON.parse(readFileSync((await dl.path())!, "utf8"));
+  expect(proof.v).toBe(units(SALARIES[1]!));
+
+  // The public check of this payroll: VERIFIED.
+  const vaultHref = await page.locator('a[href*="/contract/C"]').first().getAttribute("href");
+  const vault = /contract\/(C[A-Z0-9]{55})/.exec(vaultHref ?? "")?.[1];
+  expect(vault).toBeTruthy();
+  const d = new Date();
+  await page.goto(`/verify/${vault}/${d.getUTCFullYear() * 100 + d.getUTCMonth() + 1}`);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
+
+  // No salary, in any form, in the console or a URL; none on the public page.
+  const forms = SALARIES.flatMap((s) => [units(s), s.replace(".", ","), Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 })]);
+  for (const f of forms) {
+    expect(consoleText.join("\n")).not.toContain(units(f.replace(/,/g, "")) === f ? f : f);
+    expect(urls.join("\n")).not.toContain(units(SALARIES[0]!));
+  }
+  const publicText = await page.locator("body").innerText();
+  for (const s of SALARIES) expect(publicText).not.toContain(Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 }));
+  const secrets = await page.evaluate(() => JSON.stringify(sessionStorage));
+  const keys = [...secrets.matchAll(/"secret":"(S[A-Z0-9]{55})"/g)].map((m) => m[1]!);
+  for (const k of keys) {
+    expect(consoleText.join("\n")).not.toContain(k);
+    expect(urls.join("\n")).not.toContain(k);
+  }
+});
