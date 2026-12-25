@@ -82,3 +82,35 @@ async function run(outcomes: Parameters<typeof fakeRpc>[0]) {
   const r = await run(["other-footprint", "ok"]);
   check("a footprint error outside register_key is not retried", !r.ok && r.sends.length === 1);
 }
+
+// join: the same counter, the same retry; a worker already registered is not retried.
+{
+  let counter = 3;
+  let joined = false;
+  const outcomes = ["conflict", "ok"];
+  const sends: string[] = [];
+  const rpc = {
+    async view(_c: string, fn: string) {
+      if (fn === "next_auditor_id") return counter;
+      if (fn === "auditor_of") return joined ? counter - 1 : null;
+      if (fn === "config") return { auditors: "CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS" };
+      throw new Error(fn);
+    },
+    async send() {
+      const o = outcomes[sends.length] ?? "ok";
+      sends.push(o);
+      counter++;
+      if (o === "ok") {
+        joined = true;
+        return { hash: `h${sends.length}`, ledger: 1, feeCharged: "1", envelopeBytes: 1 };
+      }
+      throw new TxFailed("join: FAILED", `h${sends.length}`, undefined, "FAILED");
+    },
+    async diagnostics() {
+      return FOOTPRINT;
+    },
+  };
+  const f = new FactoryClient(rpc as unknown as Rpc, "CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ");
+  const r = await f.join(keypairSigner(Keypair.random()), { worker: Keypair.random().publicKey(), vault: VAULT, inviteId: new Uint8Array(32), auditorPoint: H, registerData: new Uint8Array() }, { delayMs: () => 0 });
+  check("join retries a counter conflict and lands on the second attempt", r.attempts === 2 && sends.join() === "conflict,ok");
+}

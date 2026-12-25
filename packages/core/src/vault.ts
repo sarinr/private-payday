@@ -205,21 +205,46 @@ export class FactoryClient {
     a: { employer: string; salt: Uint8Array; name: string; auditorPoint: Point; registerData: Uint8Array },
     opts: { attempts?: number; delayMs?: () => number; onRetry?: (attempt: number) => void } = {},
   ): Promise<Sent & { attempts: number }> {
-    const attempts = opts.attempts ?? 3;
-    const delayMs = opts.delayMs ?? (() => 1000 + Math.random() * 2000);
     const vault = await this.vaultAddress(a.employer, a.salt);
     const op = this.createCompanyOp(a.employer, a.salt, a.name, a.auditorPoint, a.registerData);
+    return this.retryOnCounter(signer, op, "create_company", () => this.isCompany(vault), opts);
+  }
+
+  /**
+   * Submits `join`. It takes the next id from the same shared counter as
+   * `create_company`, so two joins (or a join and a new company) built against
+   * the same ledger state conflict; the same retry applies. A retry cannot
+   * register twice: the worker's own auditor key can exist only once.
+   */
+  async join(
+    signer: Signer,
+    a: { worker: string; vault: string; inviteId: Uint8Array; auditorPoint: Point; registerData: Uint8Array },
+    opts: { attempts?: number; delayMs?: () => number; onRetry?: (attempt: number) => void } = {},
+  ): Promise<Sent & { attempts: number }> {
+    const op = this.joinOp(a.worker, a.vault, a.inviteId, a.auditorPoint, a.registerData);
+    return this.retryOnCounter(signer, op, "join", async () => (await this.auditorOf(a.worker)) != null, opts);
+  }
+
+  private async retryOnCounter(
+    signer: Signer,
+    op: xdr.Operation,
+    label: string,
+    done: () => Promise<boolean>,
+    opts: { attempts?: number; delayMs?: () => number; onRetry?: (attempt: number) => void },
+  ): Promise<Sent & { attempts: number }> {
+    const attempts = opts.attempts ?? 3;
+    const delayMs = opts.delayMs ?? (() => 1000 + Math.random() * 2000);
     let auditors: string | undefined;
     for (let attempt = 1; ; attempt++) {
       const expectedId = await this.nextAuditorId();
       const widen = auditors ? (d: SorobanDataBuilder) => widenAuditorFootprint(d, auditors!, expectedId) : undefined;
       try {
-        return { ...(await this.rpc.send(signer, op, "create_company", widen)), attempts: attempt };
+        return { ...(await this.rpc.send(signer, op, label, widen)), attempts: attempt };
       } catch (e) {
-        if (!(await this.isCounterConflict(e, vault, expectedId))) throw e;
+        if (!(await this.isCounterConflict(e, done, expectedId))) throw e;
         if (attempt >= attempts) {
           throw new TxFailed(
-            `create_company: other companies were created at the same moment ${attempts} times in a row; nothing was created, try again`,
+            `${label}: others took the next auditor id at the same moment ${attempts} times in a row; nothing was created, try again`,
             (e as TxFailed).hash,
             undefined,
             "FAILED",
@@ -232,10 +257,10 @@ export class FactoryClient {
     }
   }
 
-  /** True iff `e` is a final on-chain failure caused by another company taking auditor id `expectedId` first. */
-  private async isCounterConflict(e: unknown, vault: string, expectedId: number): Promise<boolean> {
+  /** True iff `e` is a final on-chain failure caused by someone else taking auditor id `expectedId` first. */
+  private async isCounterConflict(e: unknown, done: () => Promise<boolean>, expectedId: number): Promise<boolean> {
     if (!(e instanceof TxFailed) || e.status !== "FAILED" || !e.hash) return false;
-    if (await this.isCompany(vault)) return false;
+    if (await done()) return false;
     if ((await this.nextAuditorId()) <= expectedId) return false;
     const diag = await this.rpc.diagnostics(e.hash);
     return diag === "[]" || (/outside of the footprint/.test(diag) && /register_key/.test(diag));
