@@ -642,3 +642,27 @@ fn plan_events() {
     assert_eq!(topics_named(&h, "plan_paid"), 1);
     assert_eq!(topics_named(&h, "item_settled"), 2);
 }
+
+// ---- discarded plan data -------------------------------------------------
+
+/// A plan is uploaded, then discarded by the employer before pay_by.
+fn discarded(n: usize) -> (H, StdVec<Terms>, StdVec<Prepared>) {
+    let (mut h, ts) = funded(n);
+    let plan = h.chain(&ts, |t| t.v);
+    h.sign(P, &plan);
+    let all: StdVec<usize> = (0..n).collect();
+    h.v.upload_plan(&h.uploads(&plan, &all));
+    let emp = h.employer.clone();
+    h.v.discard_plan(&emp);
+    (h, ts, plan)
+}
+
+#[test]
+fn discarded_plan_data_cannot_be_settled_early_by_a_stranger() {
+    let (h, _ts, plan) = discarded(2);
+    // The uploaded payments are public. Without the employer, before pay_by: refused.
+    h.e.set_auths(&[]);
+    assert!(h.v.try_settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta).is_err());
+    h.e.mock_all_auths();
+    assert_eq!(h.v.get_run(&P).settled, 0);
+}
