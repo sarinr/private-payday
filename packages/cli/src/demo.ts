@@ -119,7 +119,7 @@ export interface DemoResult {
   transactions: Record<string, string>;
 }
 
-export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; official?: boolean } = {}): Promise<DemoResult> {
+export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; official?: boolean; leaveForAgent?: boolean } = {}): Promise<DemoResult> {
   const started = Date.now();
   const log = (s: string) => {
     if (!opts.quiet) console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s] ${s}`);
@@ -214,6 +214,10 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
       plan = await co.vc.plan();
     }
     log(`Payday is set for ${new Date(Number(payBy) * 1000).toISOString()}; the plan can no longer change`);
+    if (opts.leaveForAgent) {
+      log(`Left for an agent: vault ${co.vault}, month ${period}. Nobody here pays it.`);
+      return { cost: { employer: 0n, workers: [], total: 0n, byLabel: {} }, vault: co.vault, period, label: "ARMED", seconds: Math.round((Date.now() - started) / 1000), savedRun: "", transactions: txs };
+    }
     const wait = Number(payBy) - Math.floor(Date.now() / 1000) + 6;
     if (wait > 0) {
       log(`Waiting ${wait} s for payday...`);

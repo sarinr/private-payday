@@ -14,7 +14,7 @@ try {
     process.exit(await proofCommand(rest));
   } else if (cmd === "demo") {
     const { runDemo } = await import("./demo.ts");
-    const r = await runDemo();
+    const r = await runDemo({ leaveForAgent: rest.includes("--leave-for-agent") });
     if (rest.includes("--cost-json")) console.log(JSON.stringify(r.cost, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
     process.exit(0);
   } else if (["prepare", "check", "pay", "send", "fund", "routes"].includes(cmd ?? "")) {
