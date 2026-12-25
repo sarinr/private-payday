@@ -127,6 +127,17 @@ export async function newWorker(ctx: Ctx): Promise<Worker> {
   return { ...a, keys, registerTx: sent.hash };
 }
 
+/** 0.2: a worker joins a vault with one transaction: own auditor key, token account and join request. */
+export async function joinWorker(ctx: Ctx, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
+  const a = actor();
+  await friendbot(ctx, a.kp);
+  const keys = newAccountKeys(ctx.dep.contracts.token);
+  const auditorSecret = randomScalar();
+  const data = await buildRegistration(ctx.provers, keys, a.address);
+  const sent = await new FactoryClient(ctx.rpc, ctx.dep.contracts.factory).join(a.signer, { worker: a.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: data });
+  return { ...a, keys, registerTx: sent.hash, auditorSecret };
+}
+
 /** Employer offers; the worker reads the offer from chain, opens it, checks it and accepts. */
 export async function hire(ctx: Ctx, co: Company, w: Worker, v: bigint, start: number): Promise<Hire> {
   const acct = await confidentialAccount(ctx.rpc, ctx.dep.contracts.token, w.address);

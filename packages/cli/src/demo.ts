@@ -9,10 +9,16 @@ import { createHash } from "node:crypto";
 import { Asset } from "@stellar/stellar-sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import {
   ProverSetupError,
   Rpc,
+  auditorKey,
+  confidentialAccount,
   fetchRunEvents,
+  planUploadScVal,
+  preparePlan,
+  uploadBatches,
   verifyRun,
   type Deployment,
   type SavedRun,
@@ -25,11 +31,10 @@ import {
   createCompany,
   fundRun,
   hire,
+  joinWorker,
   mintTestDollars,
-  newWorker,
   openRun,
   rejectedPaymentOnChain,
-  settle,
   txLink,
   type Ctx,
   type Hire,
@@ -39,6 +44,8 @@ import { ROOT, exitCode, formatReport, savedRunPath } from "./verify-cmd.ts";
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const FRIENDBOT = process.env.FRIENDBOT_URL ?? "https://friendbot.stellar.org";
 const WORKERS = 5;
+// Payday a few minutes ahead: enough to prepare, upload and check five payments.
+const PAYDAY_SECS = 300;
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -93,6 +100,8 @@ function currentPeriod(): number {
 
 export interface DemoCost {
   employer: bigint;
+  /** The unrelated account that uploaded, checked and paid. */
+  stranger?: bigint;
   workers: bigint[];
   total: bigint;
   byLabel: Record<string, string[]>;
@@ -115,7 +124,7 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
   const log = (s: string) => {
     if (!opts.quiet) console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s] ${s}`);
   };
-  const dep = JSON.parse(readFileSync(opts.deploymentPath ?? join(ROOT, "deployments/testnet-demo.json"), "utf8")) as Deployment;
+  const dep = JSON.parse(readFileSync(opts.deploymentPath ?? join(ROOT, "deployments/testnet-demo-v02.json"), "utf8")) as Deployment;
   const rpc = await new Rpc(dep.network.rpc).init();
   log(`Private Payday demo on Stellar testnet (protocol ${rpc.protocol})`);
   log(`Deployment ${dep.profile}: factory ${dep.contracts.factory}`);
@@ -144,9 +153,11 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
     note("create company", co.createdTx);
     log(`  vault ${co.vault}`);
 
-    log(`Registering ${WORKERS} workers on the confidential token...`);
-    const workers = await Promise.all(Array.from({ length: WORKERS }, () => newWorker(ctx)));
-    workers.forEach((w, i) => note(`worker ${i + 1} registers`, w.registerTx));
+    log(`${WORKERS} workers join with their own auditor keys (one transaction each)...`);
+    const invite = new Uint8Array(randomBytes(32));
+    const workers = [];
+    for (let i = 0; i < WORKERS; i++) workers.push(await joinWorker(ctx, co.vault, invite));
+    workers.forEach((w, i) => note(`worker ${i + 1} joins`, w.registerTx));
 
     const period = currentPeriod();
     log(`Offering hidden salaries; each worker opens the sealed terms from chain and checks them before accepting...`);
@@ -159,23 +170,58 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
       note(`worker ${i + 1} accepts agreement #${h.id}`, h.acceptTx);
     }
 
-    log(`Opening run ${period} (the contract builds the roster itself)...`);
-    note("open run", (await openRun(ctx, co, period, BigInt(Math.floor(Date.now() / 1000) + 7 * 86400))).hash);
+    const payBy = BigInt(Math.floor(Date.now() / 1000) + PAYDAY_SECS);
+    log(`Opening run ${period} with payday in ${PAYDAY_SECS / 60} minutes (the contract builds the roster itself)...`);
+    note("open run", (await openRun(ctx, co, period, payBy)).hash);
     const total = hires.reduce((s, h) => s + h.v, 0n);
     await mintTestDollars(ctx, co.employer, total);
     log("Funding the run with exactly the sum of the hidden salaries...");
     note("fund run", (await fundRun(ctx, co, period, hires)).hash);
 
-    log("Paying each worker with a confidential transfer that must match the signed agreement...");
-    let rejection;
-    for (const [i, h] of hires.entries()) {
-      if (i === hires.length - 1) {
-        log("  Trying to underpay the last worker by one unit (real proof, submitted to testnet)...");
-        rejection = await rejectedPaymentOnChain(ctx, co, period, h);
-        if (rejection.txHash) note("rejected underpayment", rejection.txHash);
-        log(`  rejected: ${rejection.onChainDiagnostic}; simulation said ${rejection.simulationCode !== undefined ? `Error(Contract, #${rejection.simulationCode})` : rejection.simulationError}`);
-      }
-      note(`pay worker ${i + 1}`, (await settle(ctx, co, period, h)).hash);
+    log("Trying to underpay the last worker by one unit (real proof, submitted to testnet)...");
+    const rejection = await rejectedPaymentOnChain(ctx, co, period, hires[hires.length - 1]!);
+    if (rejection.txHash) note("rejected underpayment", rejection.txHash);
+    log(`  rejected: ${rejection.onChainDiagnostic}; simulation said ${rejection.simulationCode !== undefined ? `Error(Contract, #${rejection.simulationCode})` : rejection.simulationError}`);
+
+    log("Preparing payday: every payment is made now, in order, and the employer signs their hashes once...");
+    const vacct = await confidentialAccount(rpc, dep.contracts.token, co.vault);
+    const kAudS = await auditorKey(rpc, dep.contracts.auditors, vacct.auditorId);
+    const prepared = await preparePlan(provers, {
+      vaultKeys: co.vaultKeys,
+      state: co.state,
+      auditorSender: kAudS,
+      items: await Promise.all(hires.map(async (h) => {
+        const w = await confidentialAccount(rpc, dep.contracts.token, h.worker.address);
+        return { agreementId: h.id, amount: h.v, rA: h.rA, workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, dep.contracts.auditors, w.auditorId) };
+      })),
+    });
+    note("employer signs the plan", (await rpc.send(co.employer.signer, co.vc.signPlanOp(period, prepared.payments.map((p) => p.agreementId), prepared.payments.map((p) => p.hash)), "sign_plan")).hash);
+    // The employer and vault keys are not used again: drop them.
+    (co as { vaultKeys?: unknown }).vaultKeys = undefined;
+    (co.employer as { signer?: unknown }).signer = undefined;
+    (co.employer as { kp?: unknown }).kp = undefined;
+    log("  the employer and vault keys are dropped; an unrelated account does the rest");
+
+    const stranger = actor();
+    await friendbot(ctx, stranger.kp);
+    log(`Unrelated account ${stranger.address}: uploads, checks, and on payday pays`);
+    for (const b of uploadBatches(prepared.payments.length)) {
+      note(`upload payments ${b[0]! + 1}-${b[b.length - 1]! + 1}`, (await rpc.send(stranger.signer, co.vc.uploadPlanOp(b.map((i) => planUploadScVal(i, prepared.payments[i]!))), "upload_plan")).hash);
+    }
+    let plan = await co.vc.plan();
+    while (plan && plan.armed_at === 0n) {
+      note(`check payments to #${Math.min(plan.ids.length, plan.checked + 3)}`, (await rpc.send(stranger.signer, co.vc.checkPlanOp(3), "check_plan")).hash);
+      plan = await co.vc.plan();
+    }
+    log(`Payday is set for ${new Date(Number(payBy) * 1000).toISOString()}; the plan can no longer change`);
+    const wait = Number(payBy) - Math.floor(Date.now() / 1000) + 6;
+    if (wait > 0) {
+      log(`Waiting ${wait} s for payday...`);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+    while (plan) {
+      note(`pay workers ${plan.paid + 1}-${Math.min(plan.ids.length, plan.paid + 3)} (unrelated account)`, (await rpc.send(stranger.signer, co.vc.payPlanOp(3), "pay_plan")).hash);
+      plan = await co.vc.plan();
     }
 
     log("Saving a copy of the run's events, so check 6 stays possible after RPC drops them...");
@@ -203,6 +249,7 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
     if (!opts.quiet) console.log("\n" + formatReport(report, EXPLORER) + "\n");
     const cost: DemoCost = {
       employer: rpc.spent.get(co.employer.address) ?? 0n,
+      stranger: rpc.spent.get(stranger.address) ?? 0n,
       workers: workers.map((w) => rpc.spent.get(w.address) ?? 0n),
       total: [...rpc.spent.values()].reduce((a, b) => a + b, 0n),
       byLabel: Object.fromEntries([...rpc.spentByLabel].map(([k, v]) => [k, v.map(String)])),

@@ -57,7 +57,7 @@ export function formatReport(r: VerificationReport, explorer: string): string {
 }
 
 /** Deployment files the CLI knows, in order: the first is the default. */
-export const KNOWN_DEPLOYMENTS = ["testnet-demo.json", "testnet-circle.json"];
+export const KNOWN_DEPLOYMENTS = ["testnet-demo.json", "testnet-circle.json", "testnet-demo-v02.json", "testnet-circle-v02.json"];
 
 export const exitCode = (r: VerificationReport) => EXIT_CODES[r.result];
 
