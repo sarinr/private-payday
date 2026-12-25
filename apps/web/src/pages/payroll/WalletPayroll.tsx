@@ -1,7 +1,7 @@
 // Payroll with the visitor's own wallet. First the hidden-amount keys (one
 // message, signed twice), then: Pay a team (the wallet is the employer), or
 // Get paid (a demo company run by this page hires the wallet).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FactoryClient, VaultClient, confidentialAccount, type Rpc } from "@payday/core";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { KeyPair } from "stellar-confidential-token-sdk";
@@ -194,6 +194,28 @@ function WalletGetPaid({ c, keys }: { c: Connection; keys: WalletKeys }) {
   );
 }
 
+/** A wallet account with no test XLM can't pay fees: offer friendbot first. */
+function FundGate({ address, children }: { address: string; children: ReactNode }) {
+  const [funded, setFunded] = useState<boolean | null>(null);
+  const job = useJob();
+  useEffect(() => {
+    let live = true;
+    getRpc().then((r) => r.xlmBalance(address)).then((b) => live && setFunded(b !== null), () => live && setFunded(true));
+    return () => {
+      live = false;
+    };
+  }, [address]);
+  if (funded === null) return <Wait text="Reading your account from Stellar testnet…" />;
+  if (funded) return <>{children}</>;
+  return (
+    <Panel title="Your account has no test XLM" testid="fund-gate" foot="Test XLM pays network fees on testnet. It has no value." action={<Btn onClick={() => job.run("Asking friendbot…", async () => { await fundWithFriendbot(await getRpc(), address); setFunded(true); })} disabled={!!job.busy} testid="friendbot">Get test XLM</Btn>}>
+      <p className="soft">Stellar testnet's friendbot can fund {address.slice(0, 4)}…{address.slice(-4)} for free.</p>
+      {job.busy && <Wait text={job.busy} />}
+      {job.problem && <ProblemBox p={job.problem} />}
+    </Panel>
+  );
+}
+
 export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: () => void }) {
   const c = useConnection();
   const [keys, setKeys] = useState<WalletKeys | null>(null);
@@ -212,7 +234,9 @@ export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: ()
   return (
     <div className="wrap">
       <PayrollHead title={task === "pay" ? "Pay a team" : "Get paid"} sub={`With your wallet, ${c.address.slice(0, 4)}…${c.address.slice(-4)}`} />
-      {task === "pay" && !book ? <CurrencyChoice c={c} /> : !keys ? <KeysGate c={c} token={token} onKeys={setKeys} /> : <ActorsProvider actors={actors!}>{task === "pay" ? <WalletEmployer c={c} keys={keys} /> : <WalletGetPaid c={c} keys={keys} />}</ActorsProvider>}
+      <FundGate address={c.address}>
+        {task === "pay" && !book ? <CurrencyChoice c={c} /> : !keys ? <KeysGate c={c} token={token} onKeys={setKeys} /> : <ActorsProvider actors={actors!}>{task === "pay" ? <WalletEmployer c={c} keys={keys} /> : <WalletGetPaid c={c} keys={keys} />}</ActorsProvider>}
+      </FundGate>
     </div>
   );
 }
