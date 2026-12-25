@@ -20,7 +20,7 @@ const SALARIES = [3_150_0000000n, 4_200_0000000n, 2_800_0000000n];
 
 export async function runDemoCompany(
   rpc: Rpc,
-  p: { visitor: Who; joinVisitor: (vault: string, invite: Uint8Array) => Promise<void>; onProgress: (d: DemoProgress) => void; step: (s: string) => void },
+  p: { visitor: Who; tempVisitor?: boolean; joinVisitor: (vault: string, invite: Uint8Array) => Promise<void>; onProgress: (d: DemoProgress) => void; step: (s: string) => void },
 ): Promise<void> {
   const say = (stage: DemoProgress["stage"], text: string) => {
     p.onProgress({ stage, text });
@@ -41,6 +41,7 @@ export async function runDemoCompany(
     workers: ws.map((k) => ({ address: k.publicKey(), secret: k.secret(), root: hex32(randomScalar()), auditor: hex32(randomScalar()), joined: false })),
     team: [{ name: "You", worker: p.visitor.address }, { name: "Worker 2" }, { name: "Worker 3" }],
     activity: [],
+    ...(p.tempVisitor ? { visitor: "temp" as const } : {}),
   });
   const employer = tempWho(emp.secret(), "the demo company");
   const vault = await createCompany(rpc, employer, "Demo Studio", { salt: crypto.getRandomValues(new Uint8Array(32)) });

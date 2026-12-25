@@ -15,6 +15,8 @@ import { KeysRefused, checkExistingAccount, createKeys, heldKeys } from "../../l
 import { fundWithFriendbot } from "../../lib/cheat.ts";
 import { useJob } from "../../lib/job.ts";
 import { C, ensureFeeAccount, joinVault, signOffer, tempWho, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
+import { newAccountKeys } from "@payday/core";
+import { randomScalar } from "stellar-confidential-token-sdk";
 import { runDemoCompany, type DemoProgress } from "../../lib/demo-company.ts";
 import { Btn, Panel, PayrollHead, Wait } from "../../components/kit.tsx";
 import { ProblemBox, useTitle } from "../../components/ui.tsx";
@@ -121,16 +123,45 @@ export function newWalletBook(address: string, task: Book["task"], factory: stri
 
 /** A demo company run by this page hires the wallet with two temporary workers and pays them. */
 function WalletGetPaid({ c, keys }: { c: Connection; keys: WalletKeys }) {
-  const job = useJob();
-  const book = useBook();
-  const [progress, setProgress] = useState<DemoProgress | null>(null);
-  const [acct, setAcct] = useState<{ keys: KeyPair; auditor: bigint } | null>(null);
-  const [offer, setOffer] = useState<OfferView | null>(null);
   const me: Who = useMemo(() => ({ address: c.address, signer: walletSigner(c), label: "you" }), [c]);
-  useTitle("Get paid");
+  const [acct, setAcct] = useState<{ keys: KeyPair; auditor: bigint } | null>(null);
   useEffect(() => {
     void Promise.all([keys.account(), keys.auditor()]).then(([k, a]) => setAcct({ keys: k, auditor: a }));
   }, [keys]);
+  return <GetPaid me={me} acct={acct} wallet={keys} />;
+}
+
+/** Get paid with a temporary account: the visitor is a temporary account this page makes. */
+export function TempGetPaid() {
+  const [v, setV] = useState<{ me: Who; acct: { keys: KeyPair; auditor: bigint } } | null>(null);
+  useEffect(() => {
+    let raw = sessionStorage.getItem("payday.visitor.v1");
+    if (!raw) {
+      const kp = Keypair.random();
+      raw = JSON.stringify({ secret: kp.secret(), root: randomScalar().toString(16), auditor: randomScalar().toString(16) });
+      sessionStorage.setItem("payday.visitor.v1", raw);
+    }
+    const x = JSON.parse(raw) as { secret: string; root: string; auditor: string };
+    setV({ me: tempWho(x.secret, "you"), acct: { keys: newAccountKeys(NEW.contracts.token, BigInt("0x" + x.root)), auditor: BigInt("0x" + x.auditor) } });
+  }, []);
+  if (!v) return <Wait text="Making your temporary account…" />;
+  return (
+    <div className="wrap">
+      <PayrollHead title="Get paid" sub="With a temporary account" />
+      <GetPaid me={v.me} acct={v.acct} />
+    </div>
+  );
+}
+
+/** A demo company run by this page hires the visitor (wallet or temporary account) and pays them. */
+function GetPaid({ me, acct, wallet }: { me: Who; acct: { keys: KeyPair; auditor: bigint } | null; wallet?: WalletKeys }) {
+  const job = useJob();
+  const book = useBook();
+  const [progress, setProgress] = useState<DemoProgress | null>(null);
+  const [offer, setOffer] = useState<OfferView | null>(null);
+  const c = { address: me.address };
+  const keys = wallet;
+  useTitle("Get paid");
 
   async function start() {
     await job.run("Getting test XLM…", async (step) => {
@@ -139,9 +170,10 @@ function WalletGetPaid({ c, keys }: { c: Connection; keys: WalletKeys }) {
         step("Your account has no test XLM. Funding it from friendbot…");
         await fundWithFriendbot(rpc, c.address);
       }
-      await checkExistingAccount(rpc, C().token, c.address, keys);
+      if (keys) await checkExistingAccount(rpc, C().token, c.address, keys);
       await runDemoCompany(rpc, {
         visitor: me,
+        tempVisitor: !wallet,
         joinVisitor: async (vault, invite) => {
           const registered = await confidentialAccount(rpc, C().token, c.address).then(() => true, () => false);
           if (registered) {

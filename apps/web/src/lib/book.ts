@@ -60,6 +60,8 @@ export interface Book {
   /** The employer cleared the employer and vault keys ("Go offline"). */
   offline?: boolean;
   funding?: { source: "stellar" | number; fast?: boolean; burnTx?: string; mintTx?: string };
+  /** "Get paid" demo company whose visitor is a temporary account this page made. */
+  visitor?: "temp";
   activity: ActivityRow[];
 }
 

@@ -13,7 +13,7 @@ import { WalletDialog } from "../components/WalletDialog.tsx";
 import { EmployerView } from "./payroll/Employer.tsx";
 import { WorkerView } from "./payroll/Worker.tsx";
 import { AuditorView } from "./payroll/Auditor.tsx";
-import { WalletPayroll } from "./payroll/WalletPayroll.tsx";
+import { TempGetPaid, WalletPayroll } from "./payroll/WalletPayroll.tsx";
 
 type Task = "pay" | "paid";
 type Account = "wallet" | "temp";
@@ -28,7 +28,9 @@ function Start() {
   const [dialog, setDialog] = useState(false);
   const [walletGo, setWalletGo] = useState<Task | null>(null);
 
+  const [tempPaid, setTempPaid] = useState(false);
   if (walletGo && conn) return <WalletPayroll task={walletGo} onExit={() => setWalletGo(null)} />;
+  if (tempPaid) return <TempGetPaid />;
 
   async function go() {
     setError(null);
@@ -37,6 +39,7 @@ function Start() {
       else setDialog(true);
       return;
     }
+    if (task === "paid") return setTempPaid(true);
     try {
       await newTempBook(await getRpc(), task, 3, setBusy);
     } catch (e) {
@@ -96,6 +99,7 @@ export function PayrollPage({ path }: { path: string }) {
   const book = useBook();
   void path;
   if (book && ![NEW.contracts.factory, NEW_CIRCLE?.contracts.factory].includes(book.factory)) return <OldDeployment />;
+  if (book?.visitor === "temp") return <TempGetPaid />;
   if (book?.mode === "temp") return <TempPayroll />;
   if (book?.mode === "wallet") return <WalletPayroll task={book.task} onExit={() => setBook(null)} />;
   return <Start />;
