@@ -12,7 +12,7 @@
 // The auditor id 0 secret goes to .secrets/<profile>-auditor0.json (mode 600,
 // git-ignored) and is never printed.
 //
-// Usage: pnpm run deploy:testnet [--profile testnet-demo|testnet-circle] [--reclaim-delay 300]
+// Usage: pnpm run deploy:testnet [--profile testnet-demo-v02|testnet-circle-v02] [--reclaim-delay 300]
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Address, Asset, Contract, Keypair, Operation, scValToNative, type xdr } from "@stellar/stellar-sdk";
@@ -48,9 +48,10 @@ export const CIRCLE_USDC = {
   contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 };
 
-export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): Promise<void> {
-  if (profile !== "testnet-demo" && profile !== "testnet-circle") throw new Error(`unknown profile ${profile}`);
-  const circle = profile === "testnet-circle";
+export async function deploy(profile = "testnet-demo-v02", reclaimDelay?: bigint): Promise<void> {
+  const PROFILES = ["testnet-demo-v02", "testnet-circle-v02", "testnet-v02-test"];
+  if (!PROFILES.includes(profile)) throw new Error(`unknown profile ${profile}; this script deploys ${PROFILES.join(", ")} (the v0.1.0 profiles stay as they are)`);
+  const circle = profile.includes("circle");
   const delay = reclaimDelay ?? 300n;
   const r = await new Rpc(NETWORK.rpc).init();
   console.log(`deploying ${profile} to ${NETWORK.rpc} (protocol ${r.protocol})`);
@@ -117,7 +118,7 @@ export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): P
   const vaultHash = await upload("payday_vault");
   const factory = await create(
     await upload("payday_factory"),
-    [sc.addr(token), sc.addr(faucet), sc.addr(auditors), sc.bytes(vaultHash), sc.u64(delay)],
+    [sc.addr(token), sc.addr(faucet), sc.addr(auditors), sc.bytes(vaultHash), sc.u64(delay), sc.addr(verifier)],
     "factory",
   );
 
@@ -178,5 +179,5 @@ export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): P
 }
 
 if (process.argv[1]?.endsWith("deploy.ts")) {
-  await deploy(arg("profile", "testnet-demo"), process.argv.includes("--reclaim-delay") ? BigInt(arg("reclaim-delay", "300")) : undefined);
+  await deploy(arg("profile", "testnet-demo-v02"), process.argv.includes("--reclaim-delay") ? BigInt(arg("reclaim-delay", "300")) : undefined);
 }
