@@ -1,21 +1,19 @@
 // The employer's four steps: Team, Money, Payday, Paid. The step comes from
 // the chain, so a reload continues where the payroll is.
 import { useEffect, useState } from "react";
-import { NEW } from "../../config.ts";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, updateBook, useBook, type Member } from "../../lib/book.ts";
 import { useActors } from "../../lib/actors.tsx";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
-import { PERIOD_NOW, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payTeam, prepareAndSign, sendOffers, uploadAndCheck } from "../../lib/engine.ts";
+import { PERIOD_NOW, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, planBlocked, prepareAndSign, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Panel, PayrollHead, Steps, Tx, Wait, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
 import { Go, ProblemBox, useTitle } from "../../components/ui.tsx";
 import { Activity } from "../../components/Activity.tsx";
 import { FundingSource, type Source } from "../../components/Funding.tsx";
 import { AgentPanel } from "./Agent.tsx";
 
-const UNIT = NEW.underlying_asset?.symbol ?? "PTD";
 
 /** Which step the payroll is at, from chain. */
 export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): number {
@@ -91,7 +89,7 @@ function Team({ chain }: { chain: ChainState | null }) {
     >
       <div className="table-wrap" role="region" aria-label="Team" tabIndex={0}>
         <table className="t">
-          <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {UNIT}</th><th scope="col">Agreement</th></tr></thead>
+          <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Agreement</th></tr></thead>
           <tbody>
             {book.team.map((m, i) => (
               <tr key={i}>
@@ -156,12 +154,12 @@ function Money({ chain }: { chain: ChainState }) {
       title="Lock the money"
       testid="money"
       foot="Locked money is set aside for this payroll."
-      action={source.kind === "stellar" ? <Btn onClick={lock} disabled={!!job.busy || !emp} testid="lock">Lock {money(total)} {UNIT}</Btn> : undefined}
+      action={source.kind === "stellar" ? <Btn onClick={lock} disabled={!!job.busy || !emp} testid="lock">Lock {money(total)} {unit()}</Btn> : undefined}
     >
       <div className="two">
         <div>
           <p className="big" data-testid="total">{money(total)}</p>
-          <p className="soft">{UNIT} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
+          <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
           {!temp && (
             <fieldset className="radios">
               <legend>Payday</legend>
@@ -200,6 +198,24 @@ function Payday({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.armed_at, !!plan]);
+
+  const blocked = !plan ? planBlocked(chain.run!, chain.items) : null;
+  if (blocked) {
+    const left = chain.items.filter((i) => i.status === 0).length;
+    return (
+      <Panel
+        title="Pay this month the ordinary way"
+        testid="pay-ordinary"
+        foot={`${blocked} A prepared payday must cover every worker, so this month is paid now, one payment at a time.`}
+        action={<Btn onClick={() => job.run("Paying…", async (step) => payOrdinary(await getRpc(), emp!, keys!, book.period!, step))} disabled={!!job.busy || !emp || !keys || left === 0} testid="pay-now">Pay {left} now</Btn>}
+      >
+        <p className="soft">You make and sign each payment. Each one is still checked against the signed salary.</p>
+        <Approvals n={left} what="one per payment" />
+        {job.busy && <Wait text={job.busy} />}
+        {job.problem && <ProblemBox p={job.problem} />}
+      </Panel>
+    );
+  }
 
   if (!plan || plan.armed_at === 0n) {
     return (
@@ -268,7 +284,7 @@ function Paid({ chain }: { chain: ChainState }) {
     >
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
         <table className="t">
-          <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {UNIT}</th><th scope="col">Status</th><th scope="col">Payment</th></tr></thead>
+          <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Status</th><th scope="col">Payment</th></tr></thead>
           <tbody>
             {chain.items.map((it) => {
               const m = book.team.find((x) => x.agreementId === it.agreement_id);

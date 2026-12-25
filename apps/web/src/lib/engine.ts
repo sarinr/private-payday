@@ -398,3 +398,38 @@ export function goOffline() {
 
 export const memberReady = (m: Member) => !!m.worker && !m.agreementId;
 export type { TempWorker };
+
+/**
+ * The ordinary way: the employer makes and signs each payment. For a month
+ * that cannot use a prepared payday (an item released, paid or reclaimed
+ * already, or a discarded plan before payday). Resumes from the first unpaid item.
+ */
+export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period: number, onStep: (s: string) => void): Promise<void> {
+  const { buildPayment } = await import("@payday/core");
+  const b = getBook()!;
+  const vault = b.company!.vault;
+  const vc = new VaultClient(rpc, vault);
+  const vk = await keys.vault(vault);
+  let state = await vaultState(rpc, vault, vk);
+  const vacct = await confidentialAccount(rpc, C().token, vault);
+  const kAudS = await auditorKey(rpc, C().auditors, vacct.auditorId);
+  const items = (await vc.items(period)).filter((it) => it.status === 0);
+  for (const [n, it] of items.entries()) {
+    const m = b.team.find((x) => x.agreementId === it.agreement_id);
+    if (!m?.v || !m.rA) throw new Error(`the salary for agreement ${it.agreement_id} is not known in this browser`);
+    onStep(`Paying ${n + 1} of ${items.length}: making the proof in your browser…`);
+    const w = await confidentialAccount(rpc, C().token, it.worker);
+    const p = await buildPayment(workerProvers, { vaultKeys: vk, state, amount: BigInt(m.v), rA: big(m.rA), workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, C().auditors, w.auditorId), auditorSender: kAudS });
+    onStep(`Paying ${n + 1} of ${items.length}: sign the payment…`);
+    const sent = await rpc.send(who.signer, vc.settleOp(period, it.agreement_id, p.transferData, p.delta), "settle");
+    logActivity(`${m.name} paid`, who.label, sent.hash);
+    state = p.next;
+  }
+}
+
+/** Why a funded month cannot use a prepared payday, or null if it can. */
+export function planBlocked(run: { settled: number; reclaimed: number }, items: { status: number }[]): string | null {
+  if (run.settled > 0 || run.reclaimed > 0) return "Someone in this month has already been paid or reclaimed.";
+  if (items.some((i) => i.status === 2)) return "A worker gave up their pay for this month.";
+  return null;
+}
