@@ -7,7 +7,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { KeyPair } from "stellar-confidential-token-sdk";
 import { NEW, NEW_CIRCLE } from "../../config.ts";
 import { getRpc } from "../../lib/rpc.ts";
-import { setBook, updateBook, useBook, type Book } from "../../lib/book.ts";
+import { savedTeam, setBook, updateBook, useBook, type Book } from "../../lib/book.ts";
 import { ActorsProvider, type Actors } from "../../lib/actors.tsx";
 import { useConnection, walletSigner, type Connection } from "../../lib/wallet.ts";
 import { SIGN_WARNING } from "../../lib/keys.ts";
@@ -34,6 +34,7 @@ function walletActors(c: Connection, keys: WalletKeys): Actors {
     workerKeys: async () => null,
     fee: (rpc) => ensureFeeAccount(rpc),
     companyKeys: async () => ({ salt: await keys.companySalt(0), vaultKeys: (v) => keys.vault(v), auditor: (v) => keys.companyAuditor(v) }),
+    blindFor: (v, w) => keys.agreementBlind(v, w),
   };
 }
 
@@ -101,6 +102,7 @@ function WalletEmployer({ c, keys }: { c: Connection; keys: WalletKeys }) {
         const co = await new VaultClient(rpc, vault).company();
         updateBook((b) => {
           b.company = { name: co.name, vault, auditorId: co.auditor_id };
+          b.team = savedTeam(vault);
         });
       }
       setLooked(true);

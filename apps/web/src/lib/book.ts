@@ -96,6 +96,10 @@ export function setBook(b: Book | null) {
   loaded = true;
   if (!b) sessionStorage.removeItem(KEY);
   else sessionStorage.setItem(KEY, JSON.stringify(persistable(b)));
+  // A wallet employer's names and invites outlive the tab (no salaries, no keys).
+  if (b?.mode === "wallet" && !b.employer.secret && b.company) {
+    localStorage.setItem(`payday.team.${b.company.vault}`, JSON.stringify(b.team.map(({ name, invite, worker, agreementId }) => ({ name, invite, worker, agreementId }))));
+  }
   for (const s of subs) s();
 }
 
@@ -121,4 +125,13 @@ export function logActivity(what: string, by: string, hash: string, ok = true) {
   updateBook((b) => {
     if (!b.activity.some((a) => a.hash === hash && a.what === what)) b.activity.unshift({ what, by, hash, ok, at: Math.floor(Date.now() / 1000) });
   });
+}
+
+/** Names and invites a wallet employer kept in this browser for a vault. */
+export function savedTeam(vault: string): Member[] {
+  try {
+    return JSON.parse(localStorage.getItem(`payday.team.${vault}`) ?? "[]") as Member[];
+  } catch {
+    return [];
+  }
 }

@@ -38,7 +38,7 @@ html { scrollbar-color: var(--off) var(--desk); }
 .skip-link:focus { left: 8px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+.wrap { max-width: 1216px; margin: 0 auto; padding: 0 28px; }
 .top { display: flex; align-items: center; gap: 28px; height: 72px; }
 .brand { display: flex; gap: 10px; align-items: center; font-weight: 750; font-size: 18px; color: var(--ink); text-decoration: none; }
 .brand i { width: 30px; height: 19px; border: 1.5px solid var(--ink); display: block; }
@@ -200,7 +200,7 @@ h3 { font-size: 19px; font-weight: 700; }
 @media (max-width: 860px) {
   .hero, .two, .work { grid-template-columns: 1fr; gap: 34px; }
   .hero { padding-top: 20px; padding-bottom: 48px; }
-  .wrap { padding-left: 16px; padding-right: 16px; }
+  .wrap { padding-left: 28px; padding-right: 28px; }
   .top { gap: 10px; height: auto; padding-top: 14px; padding-bottom: 10px; flex-wrap: wrap; }
   .top nav { width: 100%; margin: 0; flex-wrap: wrap; }
   .top nav a { padding: 8px 0; margin-right: 18px; font-size: 15px; white-space: nowrap; }
@@ -411,3 +411,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   .field-row > div { flex-direction: column; }
   .stack .b, .join .b { width: 100%; }
 }
+.t tfoot th { color: var(--ink); }
+.foot2 { border-top: 0; }
+@media (max-width: 640px) {
+  .wrap { padding-left: 28px; padding-right: 28px; }
+  .top2 nav { margin-left: auto; }
+  .top2 .net { display: inline; margin-left: auto; }
+  .hero2-text h1 { font-size: 46px; line-height: 1.04; }
+  .verdict-bar span { margin-left: 0; width: 100%; text-align: right; }
+}
+@media (max-width: 360px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  .hero2-text h1 { font-size: 38px; }
+}
+.field-row > div > .inp { flex: 1 1 auto; width: auto; }

@@ -45,9 +45,10 @@ function usePreparedAt(vault: string, period: number): number | null {
 
 export function CheckPage({ vault, period, proof }: { vault?: string; period?: number; proof?: boolean }) {
   useTitle(proof ? "Check a salary proof" : "Check a payroll");
-  const [input, setInput] = useState(vault ?? "");
+  const [input, setInput] = useState(vault ?? OFFICIAL.vault);
   const [bad, setBad] = useState(false);
-  const target = vault && period ? { vault, period } : null;
+  // With no payroll named, the page checks the demo payroll.
+  const target = vault && period ? { vault, period } : { vault: OFFICIAL.vault, period: OFFICIAL.period };
   const v = useVerification(target?.vault ?? null, target?.period ?? null);
   const preparedAt = usePreparedAt(target?.vault ?? "", target?.period ?? 0);
 
@@ -86,7 +87,7 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
       <form className="field-row" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <label htmlFor="target">Payroll link or vault address</label>
         <div>
-          <input id="target" value={input} onChange={(e) => setInput(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={bad} aria-describedby={bad ? "target-err" : undefined} data-testid="check-input" />
+          <input id="target" className="inp" value={input} onChange={(e) => setInput(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={bad} aria-describedby={bad ? "target-err" : undefined} data-testid="check-input" />
           <Btn type="submit" testid="check-go">Check</Btn>
         </div>
         {bad && <p id="target-err" className="err">That is not a payroll link or a vault address (C…).</p>}

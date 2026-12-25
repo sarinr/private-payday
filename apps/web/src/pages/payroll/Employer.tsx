@@ -34,11 +34,16 @@ function Approvals({ n, what }: { n: number; what: string }) {
 
 // ---- Team ----------------------------------------------------------------
 
+/** The invite link holds only the vault and a random invite id, in the fragment (never sent to a server). */
+export const inviteLink = (vault: string, invite: string) => `${location.origin}/join#v=${vault}&i=${invite}`;
+
 function Team({ chain }: { chain: ChainState | null }) {
   const book = useBook()!;
   const actors = useActors();
   const job = useJob();
   const [salaries, setSalaries] = useState<Record<number, string>>({});
+  const [copied, setCopied] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
   const [name, setName] = useState(book.mode === "temp" ? "Acme Studio" : "");
   const emp = actors.employer();
 
@@ -68,7 +73,26 @@ function Team({ chain }: { chain: ChainState | null }) {
     if (a?.status === 2) return <span className="bad-t">Declined</span>;
     if (a?.status === 0) return <span className="wait-t">Offered, waiting for a signature</span>;
     if (m.worker) return <span>Joined, <Addr id={m.worker} /></span>;
-    return <span className="wait-t">Invited</span>;
+    const asked = m.invite ? chain?.joins[m.invite] ?? [] : [];
+    if (asked.length) {
+      // Anyone with the link can join: show who did, and confirm before an offer.
+      return (
+        <span className="joins" data-testid="join-confirm">
+          {asked.map((a) => (
+            <span key={a}>
+              Joined: <Addr id={a} />{" "}
+              <Btn kind="link" onClick={() => updateBook((b) => { const t = b.team.find((x) => x.invite === m.invite); if (t) t.worker = a; })} testid="confirm-join">Confirm this address</Btn>
+            </span>
+          ))}
+        </span>
+      );
+    }
+    return (
+      <span>
+        <span className="wait-t">Invited</span>{" "}
+        {m.invite && <Btn kind="link" onClick={() => void navigator.clipboard.writeText(inviteLink(book.company!.vault, m.invite!)).then(() => setCopied(m.invite!))} testid="copy-invite">{copied === m.invite ? "Copied" : "Copy invite"}</Btn>}
+      </span>
+    );
   };
   const ready = book.team.map((m, i) => ({ m, i })).filter(({ m }) => m.worker && !m.agreementId);
   const parsed = ready.map(({ m, i }) => ({ index: i, worker: m.worker!, v: parseMoney(salaries[i] ?? "") }));
@@ -83,7 +107,8 @@ function Team({ chain }: { chain: ChainState | null }) {
       foot="Only you, the worker and your auditor see each salary."
       action={ready.length > 0 ? (
         <Btn onClick={() => job.run("Sealing the salaries to each worker…", async () => {
-          await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW);
+          const vault = getBook()!.company!.vault;
+          await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW, actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
         })} disabled={!valid || !!job.busy || !emp} testid="send-offers">Send {ready.length} {ready.length === 1 ? "offer" : "offers"}</Btn>
       ) : undefined}
     >
@@ -105,6 +130,13 @@ function Team({ chain }: { chain: ChainState | null }) {
           </tbody>
         </table>
       </div>
+      {book.mode === "wallet" && (
+        <form className="row invite" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; const id = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join(""); updateBook((b) => { b.team.push({ name: newName.trim().slice(0, 40), invite: id }); }); setNewName(""); }}>
+          <label className="vh" htmlFor="invite-name">Name (kept in this browser only)</label>
+          <input id="invite-name" className="inp" placeholder="Name, kept in this browser only" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} data-testid="invite-name" />
+          <Btn kind="link" type="submit" testid="invite-add">Invite a worker</Btn>
+        </form>
+      )}
       <Approvals n={ready.length ? 1 : 0} what="send every offer at once" />
       {temp && offeredUnsigned.length > 0 && (
         <p className="soft" data-testid="switch-hint">
@@ -130,7 +162,47 @@ function defaultPayBy(temp: boolean): number {
   return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 17) / 1000);
 }
 
+/** A wallet employer in a new browser re-types salaries; each must open the commitment on chain exactly. */
+function RecoverSalaries({ chain, missing }: { chain: ChainState; missing: { m: Member; i: number }[] }) {
+  const actors = useActors();
+  const book = useBook()!;
+  const [vals, setVals] = useState<Record<number, string>>({});
+  const [bad, setBad] = useState<number[]>([]);
+  async function save() {
+    const { commit, pointFrom, hex, toBytes32 } = await import("@payday/core");
+    const wrong: number[] = [];
+    const found: Record<number, { v: string; rA: string }> = {};
+    for (const { m, i } of missing) {
+      const v = parseMoney(vals[i] ?? "");
+      const a = chain.agreements[m.agreementId!];
+      const rA = await actors.blindFor!(book.company!.vault, m.worker!);
+      if (v === null || !a || !commit(v, rA).equals(pointFrom(a.c_agreed))) wrong.push(i);
+      else found[i] = { v: v.toString(), rA: hex(toBytes32(rA)) };
+    }
+    setBad(wrong);
+    if (!wrong.length) updateBook((b) => { for (const [i, f] of Object.entries(found)) Object.assign(b.team[Number(i)]!, f); });
+  }
+  return (
+    <Panel title="Enter the salaries again" testid="recover-salaries" foot="This browser does not keep salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={save} testid="recover-save">Check and continue</Btn>}>
+      {missing.map(({ m, i }) => (
+        <p key={i}>
+          <label className="lbl" htmlFor={`rec-${i}`}>{m.name}</label>
+          <input id={`rec-${i}`} className="inp num" inputMode="decimal" value={vals[i] ?? ""} onChange={(e) => setVals({ ...vals, [i]: e.target.value })} aria-invalid={bad.includes(i)} />
+          {bad.includes(i) && <span className="err"> Not the signed salary.</span>}
+        </p>
+      ))}
+    </Panel>
+  );
+}
+
 function Money({ chain }: { chain: ChainState }) {
+  const missing = useBook()!.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain.agreements[m.agreementId]?.status === 1 && !m.v);
+  const actors = useActors();
+  if (missing.length && actors.blindFor) return <RecoverSalaries chain={chain} missing={missing} />;
+  return <MoneyLock chain={chain} />;
+}
+
+function MoneyLock({ chain }: { chain: ChainState }) {
   const book = useBook()!;
   const actors = useActors();
   const job = useJob();
@@ -180,6 +252,13 @@ function Money({ chain }: { chain: ChainState }) {
 // ---- Payday --------------------------------------------------------------
 
 function Payday({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
+  const missing = useBook()!.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain.agreements[m.agreementId]?.status === 1 && !m.v);
+  const actors0 = useActors();
+  if (missing.length && actors0.blindFor && !chain.plan) return <RecoverSalaries chain={chain} missing={missing} />;
+  return <PaydayInner chain={chain} onAgent={onAgent} />;
+}
+
+function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
   const book = useBook()!;
   const actors = useActors();
   const job = useJob();

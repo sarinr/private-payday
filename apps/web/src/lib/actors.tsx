@@ -15,6 +15,8 @@ export interface Actors {
   workerKeys(i: number): Promise<{ keys: KeyPair; auditor: bigint } | null>;
   fee(rpc: Rpc): Promise<Who>;
   /** Salt and key sources for a new company: random for temporary accounts, from the wallet's keys otherwise. */
+  /** Wallet employers: a salary's r_a from the wallet keys, so it can be rebuilt in another browser. */
+  blindFor?: (vault: string, worker: string) => Promise<bigint>;
   companyKeys(): Promise<{ salt: Uint8Array; vaultKeys?: (v: string) => Promise<KeyPair>; auditor?: (v: string) => Promise<bigint> }>;
   /** Wallet mode: how many wallet approvals a step needs is shown before it starts. */
   wallet: boolean;
