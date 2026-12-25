@@ -12,6 +12,7 @@ mod funding;
 mod invariants;
 mod joins;
 mod plan;
+mod plan_property;
 mod property;
 
 use crate::curve::{self, Scalar};
