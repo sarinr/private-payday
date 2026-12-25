@@ -20,14 +20,19 @@ struct World {
 }
 
 fn env_or(name: &str, d: usize) -> usize {
-    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
 }
 
 impl World {
     fn new(seed: u64, n: usize) -> World {
         let mut h = H::with_seed(seed);
         h.stub().set_bind(&true);
-        let ts: StdVec<Terms> = (0..n).map(|i| h.hire(10_0000000 + i as u128, PS[0])).collect();
+        let ts: StdVec<Terms> = (0..n)
+            .map(|i| h.hire(10_0000000 + i as u128, PS[0]))
+            .collect();
         let stranger = Address::generate(&h.e);
         StellarAssetClient::new(&h.e, &h.usdc).mint(&stranger, &1_000_000_0000000);
         World {
@@ -53,7 +58,10 @@ impl World {
                 for it in items.unwrap().iter() {
                     let key = (p, it.agreement_id);
                     match self.resolved.get(&key) {
-                        Some(s) => assert_eq!(*s, it.status, "{ctx}: item {key:?} changed after it was resolved"),
+                        Some(s) => assert_eq!(
+                            *s, it.status,
+                            "{ctx}: item {key:?} changed after it was resolved"
+                        ),
                         None => {
                             if it.status != ItemStatus::Pending {
                                 self.resolved.insert(key, it.status);
@@ -64,7 +72,11 @@ impl World {
             }
         }
         // Escrow: the token holds exactly what was deposited; nothing left it.
-        assert_eq!(self.h.usdc_balance(&self.h.token), self.deposited, "{ctx}: escrow");
+        assert_eq!(
+            self.h.usdc_balance(&self.h.token),
+            self.deposited,
+            "{ctx}: escrow"
+        );
     }
 }
 
@@ -80,7 +92,11 @@ fn step(w: &mut World, rng: &mut Rng, ctx: &str) {
         }
         1 => {
             let (total, r) = h.funding(&w.ts.clone());
-            if h.v.try_fund_run(&p, &total, &r).map(|x| x.is_ok()).unwrap_or(false) {
+            if h.v
+                .try_fund_run(&p, &total, &r)
+                .map(|x| x.is_ok())
+                .unwrap_or(false)
+            {
                 w.deposited += total;
             }
         }
@@ -88,7 +104,11 @@ fn step(w: &mut World, rng: &mut Rng, ctx: &str) {
             let (total, r) = h.funding(&w.ts.clone());
             let _ = h.v.try_commit_funding(&p, &total, &r);
             StellarAssetClient::new(&h.e, &h.usdc).mint(&h.vault, &total);
-            if h.v.try_fund_from_balance(&p).map(|x| x.is_ok()).unwrap_or(false) {
+            if h.v
+                .try_fund_from_balance(&p)
+                .map(|x| x.is_ok())
+                .unwrap_or(false)
+            {
                 w.deposited += total;
             }
         }
@@ -96,9 +116,19 @@ fn step(w: &mut World, rng: &mut Rng, ctx: &str) {
             // Sign a plan (sometimes with a bad payment).
             let ts = w.ts.clone();
             let bad = rng.below(5) == 0;
-            let chain = h.chain(&ts, |t| if bad && t.id == ts[0].id { t.v + 1 } else { t.v });
+            let chain = h.chain(&ts, |t| {
+                if bad && t.id == ts[0].id {
+                    t.v + 1
+                } else {
+                    t.v
+                }
+            });
             let (ids, hashes) = ids_hashes(&h.e, &chain);
-            if h.v.try_sign_plan(&p, &ids, &hashes).map(|x| x.is_ok()).unwrap_or(false) {
+            if h.v
+                .try_sign_plan(&p, &ids, &hashes)
+                .map(|x| x.is_ok())
+                .unwrap_or(false)
+            {
                 let order: StdVec<usize> = (0..chain.len()).rev().collect();
                 let _ = h.v.try_upload_plan(&h.uploads(&chain, &order));
             }
@@ -110,7 +140,11 @@ fn step(w: &mut World, rng: &mut Rng, ctx: &str) {
             let _ = h.v.try_pay_plan(&(1 + rng.below(3) as u32));
         }
         8 => {
-            let who = if rng.below(2) == 0 { h.employer.clone() } else { w.stranger.clone() };
+            let who = if rng.below(2) == 0 {
+                h.employer.clone()
+            } else {
+                w.stranger.clone()
+            };
             let _ = h.v.try_discard_plan(&who);
         }
         9 => {
@@ -150,7 +184,11 @@ fn step(w: &mut World, rng: &mut Rng, ctx: &str) {
     let after = h.v.try_get_plan().ok().map(|r| r.unwrap());
     if let (Some(a), Some(b)) = (&plan, &after) {
         if a.paid == b.paid {
-            assert_eq!(h.ct_account(&h.vault).0, spend_before, "{ctx}: spendable moved under a plan");
+            assert_eq!(
+                h.ct_account(&h.vault).0,
+                spend_before,
+                "{ctx}: spendable moved under a plan"
+            );
         }
     }
     w.check(ctx);
@@ -184,7 +222,11 @@ fn property_plans_keep_items_escrow_and_finish() {
                 }
                 w.h.e.mock_all_auths();
                 for id in plan.ids.iter() {
-                    assert_eq!(w.h.item(plan.period, id).status, ItemStatus::Settled, "seed {seed}");
+                    assert_eq!(
+                        w.h.item(plan.period, id).status,
+                        ItemStatus::Settled,
+                        "seed {seed}"
+                    );
                 }
                 armed_finished += 1;
             }
@@ -207,10 +249,16 @@ fn property_armed_plan_survives_every_interference() {
         w.h.arm(PS[0], &chain);
         let mut rng = Rng::new(seed * 104_729);
         for i in 0..env_or("PROP_STEPS", 60) {
-            step(&mut w, &mut rng, &std::format!("armed seed {seed} step {i}"));
+            step(
+                &mut w,
+                &mut rng,
+                &std::format!("armed seed {seed} step {i}"),
+            );
         }
+        // The first plan may already be paid during the steps, and a later,
+        // unarmed plan may exist: only an armed plan must be payable.
         let plan = w.h.v.try_get_plan();
-        if let Ok(Ok(plan)) = plan {
+        if let Ok(Ok(plan)) = plan.map(|r| r.ok().filter(|p| p.armed_at != 0).ok_or(())) {
             let t = w.h.e.ledger().timestamp().max(plan.pay_by);
             w.h.set_time(t);
             w.h.e.set_auths(&[]);
@@ -220,7 +268,11 @@ fn property_armed_plan_survives_every_interference() {
             w.h.e.mock_all_auths();
         }
         for t in &ts {
-            assert_eq!(w.h.item(PS[0], t.id).status, ItemStatus::Settled, "seed {seed}");
+            assert_eq!(
+                w.h.item(PS[0], t.id).status,
+                ItemStatus::Settled,
+                "seed {seed}"
+            );
         }
         w.check(&std::format!("armed seed {seed} end"));
     }
