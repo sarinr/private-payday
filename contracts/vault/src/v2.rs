@@ -21,7 +21,7 @@ pub trait AuditorApi {
 // storage outlives `pay_by` even if ledgers close faster than 5 s.
 const FAST_LEDGERS_PER_DAY: u64 = 21_600;
 // Plan storage lives at least this long past `pay_by`.
-const MARGIN_DAYS: u64 = 30;
+const MARGIN_DAYS: u64 = 7;
 const JOIN_TTL: u32 = 7 * 17_280;
 
 fn checks(e: &Env) -> Result<Checks, Error> {

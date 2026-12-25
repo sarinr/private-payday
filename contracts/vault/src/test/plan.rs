@@ -374,8 +374,8 @@ fn plan_storage_outlives_pay_by() {
     let ttl = |k: DataKey| {
         h.e.as_contract(&h.vault, || h.e.storage().persistent().get_ttl(&k))
     };
-    // 80 days to pay_by plus a 30-day margin, counted at 4 s per ledger.
-    let need = (80 + 30) * 86_400 / 5;
+    // 80 days to pay_by plus a 7-day margin, even at 5 s per ledger.
+    let need = (80 + 7) * 86_400 / 5;
     assert!(ttl(DataKey::Plan) >= need);
     assert!(ttl(DataKey::PlanPayment(0)) >= need);
     assert!(ttl(DataKey::Item(P, ts[0].id)) >= need);
