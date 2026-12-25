@@ -1229,6 +1229,7 @@ version = "0.1.0"
 dependencies = [
  "confidential-usdc",
  "payday-vault",
+ "soroban-poseidon",
  "soroban-sdk",
  "stellar-confidential",
  "stellar-contract-utils",
