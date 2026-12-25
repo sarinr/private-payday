@@ -381,7 +381,18 @@ export async function payTeam(rpc: Rpc, who: Who, onStep: (s: string) => void): 
   while (plan) {
     const n = Math.min(3, plan.ids.length - plan.paid);
     onStep(`Paying ${plan.paid + 1}–${plan.paid + n} of ${plan.ids.length}…`);
-    const sent = await rpc.send(who.signer, vc.payPlanOp(n), "pay_plan");
+    let sent;
+    // The ledger's clock can trail this computer's by a few seconds at payday.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        sent = await rpc.send(who.signer, vc.payPlanOp(n), "pay_plan");
+        break;
+      } catch (e) {
+        if (!/#31\b/.test(String((e as Error).message)) || attempt >= 12) throw e;
+        onStep("Waiting a few seconds for the network's clock to reach payday…");
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
     logActivity(`Payments ${plan.paid + 1}–${plan.paid + n} paid`, who.label, sent.hash);
     plan = await vc.plan();
   }
