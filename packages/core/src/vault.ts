@@ -111,6 +111,46 @@ export class VaultClient {
   fundRunOp = (period: number, total: bigint, rSum: bigint) => this.op("fund_run", [sc.u32(period), sc.i128(total), sc.bytes(toBytes32(rSum))]);
   settleOp = (period: number, id: number, transferData: Uint8Array, delta: bigint) =>
     this.op("settle", [sc.u32(period), sc.u32(id), sc.bytes(transferData), sc.bytes(toBytes32(delta))]);
+  releaseOp = (period: number, id: number) => this.op("release_item", [sc.u32(period), sc.u32(id)]);
+  reclaimOp = (period: number, id: number, transferData: Uint8Array, delta: bigint) =>
+    this.op("reclaim_item", [sc.u32(period), sc.u32(id), sc.bytes(transferData), sc.bytes(toBytes32(delta))]);
+  cancelRunOp = (period: number) => this.op("cancel_run", [sc.u32(period)]);
+  endAgreementOp = (caller: string, id: number, lastPeriod: number) => this.op("end_agreement", [sc.addr(caller), sc.u32(id), sc.u32(lastPeriod)]);
+  declineOp = (id: number) => this.op("decline_agreement", [sc.u32(id)]);
+
+  // v0.2: plans, funding from balance, joins, several offers.
+  signPlanOp = (period: number, ids: number[], hashes: Uint8Array[]) =>
+    this.op("sign_plan", [sc.u32(period), xdr.ScVal.scvVec(ids.map((i) => sc.u32(i))), xdr.ScVal.scvVec(hashes.map((h) => sc.bytes(h)))]);
+  uploadPlanOp = (uploads: xdr.ScVal[]) => this.op("upload_plan", [xdr.ScVal.scvVec(uploads)]);
+  checkPlanOp = (n: number) => this.op("check_plan", [sc.u32(n)]);
+  payPlanOp = (n: number) => this.op("pay_plan", [sc.u32(n)]);
+  discardPlanOp = (caller: string) => this.op("discard_plan", [sc.addr(caller)]);
+  commitFundingOp = (period: number, total: bigint, rSum: bigint) => this.op("commit_funding", [sc.u32(period), sc.i128(total), sc.bytes(toBytes32(rSum))]);
+  fundFromBalanceOp = (period: number) => this.op("fund_from_balance", [sc.u32(period)]);
+  sweepSurplusOp = (amount: bigint) => this.op("sweep_surplus", [sc.i128(amount)]);
+  requestJoinOp = (worker: string, inviteId: Uint8Array) => this.op("request_join", [sc.addr(worker), sc.bytes(inviteId)]);
+  offerAgreementsOp = (offers: xdr.ScVal[]) => this.op("offer_agreements", [xdr.ScVal.scvVec(offers)]);
+
+  /** The plan, or null if none exists. */
+  plan = async () => {
+    try {
+      return await this.rpc.view<import("./plan.ts").Plan>(this.id, "get_plan");
+    } catch (e) {
+      if (/Error\(Contract, #24\)/.test(String((e as Error).message))) return null;
+      throw e;
+    }
+  };
+  commitment = async (period: number) => {
+    try {
+      return await this.rpc.view<import("./plan.ts").Commitment>(this.id, "get_commitment", [sc.u32(period)]);
+    } catch (e) {
+      if (/Error\(Contract, #33\)/.test(String((e as Error).message))) return null;
+      throw e;
+    }
+  };
+  surplus = () => this.rpc.view<bigint>(this.id, "get_surplus");
+  joins = (inviteId: Uint8Array) => this.rpc.view<string[]>(this.id, "get_joins", [sc.bytes(inviteId)]);
+  checks = () => this.rpc.view<{ verifier: string; auditors: string; addr_f: Uint8Array }>(this.id, "get_checks");
 
   send(signer: Signer, op: xdr.Operation, label: string) {
     return this.rpc.send(signer, op, label);
@@ -129,6 +169,11 @@ export class FactoryClient {
   isCompany = (vault: string) => this.rpc.view<boolean>(this.id, "is_company", [sc.addr(vault)]);
   nextAuditorId = () => this.rpc.view<number>(this.id, "next_auditor_id");
   config = () => this.rpc.view<{ token: string; usdc: string; auditors: string; vault_wasm: Uint8Array; reclaim_delay_secs: bigint }>(this.id, "config");
+  factoryChecks = () => this.rpc.view<{ verifier: string; addr_f: Uint8Array }>(this.id, "checks");
+  auditorOf = (account: string) => this.rpc.view<number | null | undefined>(this.id, "auditor_of", [sc.addr(account)]);
+  registerAuditorOp = (account: string, point: Point) => new Contract(this.id).call("register_auditor", sc.addr(account), sc.bytes(pointBytes(point)));
+  joinOp = (worker: string, vault: string, inviteId: Uint8Array, auditorPoint: Point, registerData: Uint8Array) =>
+    new Contract(this.id).call("join", sc.addr(worker), sc.addr(vault), sc.bytes(inviteId), sc.bytes(pointBytes(auditorPoint)), sc.bytes(registerData));
 
   createCompanyOp(employer: string, salt: Uint8Array, name: string, auditorPoint: Point, registerData: Uint8Array) {
     return new Contract(this.id).call(
