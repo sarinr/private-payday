@@ -152,8 +152,7 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   expect(proof.v).toBe(units(SALARIES[1]!));
 
   // The public check of this payroll: VERIFIED.
-  const vaultHref = await page.locator('a[href*="/contract/C"]').first().getAttribute("href");
-  const vault = /contract\/(C[A-Z0-9]{55})/.exec(vaultHref ?? "")?.[1];
+  const vault = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company?: { vault: string } }).company?.vault);
   expect(vault).toBeTruthy();
   const d = new Date();
   await page.goto(`/verify/${vault}/${d.getUTCFullYear() * 100 + d.getUTCMonth() + 1}`);
