@@ -159,10 +159,12 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
 
   // No salary, in any form, in the console or a URL; none on the public page.
-  const forms = SALARIES.flatMap((s) => [units(s), s.replace(".", ","), Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 })]);
+  const forms = SALARIES.flatMap((s) => [units(s), s, Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 })]);
+  const logged = consoleText.join("\n");
+  const visited = urls.join("\n");
   for (const f of forms) {
-    expect(consoleText.join("\n")).not.toContain(units(f.replace(/,/g, "")) === f ? f : f);
-    expect(urls.join("\n")).not.toContain(units(SALARIES[0]!));
+    expect(logged, `console contains ${f}`).not.toContain(f);
+    expect(visited, `a URL contains ${f}`).not.toContain(f);
   }
   const publicText = await page.locator("body").innerText();
   for (const s of SALARIES) expect(publicText).not.toContain(Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 }));
