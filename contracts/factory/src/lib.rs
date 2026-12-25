@@ -10,7 +10,7 @@ soroban_sdk::contractmeta!(
     key = "description",
     val = "Creates Private Payday payroll vaults and records which vaults it created."
 );
-soroban_sdk::contractmeta!(key = "binver", val = "0.1.0");
+soroban_sdk::contractmeta!(key = "binver", val = "0.2.0");
 
 use soroban_poseidon::poseidon2_hash;
 use soroban_sdk::{

@@ -16,7 +16,7 @@ soroban_sdk::contractmeta!(
     key = "description",
     val = "One company's payroll: hidden salaries, monthly runs, and payments checked against the signed salary."
 );
-soroban_sdk::contractmeta!(key = "binver", val = "0.1.0");
+soroban_sdk::contractmeta!(key = "binver", val = "0.2.0");
 
 mod curve;
 mod events;
