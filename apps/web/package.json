@@ -14,6 +14,7 @@
     "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true"
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "2.8.0",
     "@fontsource-variable/archivo": "^5.3.1",
     "@payday/core": "workspace:*",
     "@stellar/stellar-sdk": "17.4.0",
