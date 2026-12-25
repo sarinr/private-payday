@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test:e2e": "playwright test",
     "check:host": "node scripts/check-host-limits.mjs",
-    "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true"
+    "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true",
+    "check:csp": "node scripts/check-csp.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "2.8.0",
