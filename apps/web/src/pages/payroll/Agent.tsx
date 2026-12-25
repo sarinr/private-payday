@@ -17,7 +17,7 @@ export function AgentPanel({ vault, period, onBack }: { vault: string; period: n
       <div className="two">
         <div>
           <p className="soft">In a clone of the repository, after <code>pnpm install</code>, add it to your agent:</p>
-          <pre className="cmd" data-testid="mcp-command">{MCP_COMMAND}</pre>
+          <pre className="cmd" data-testid="mcp-command" tabIndex={0} role="region" aria-label="Command to add the agent">{MCP_COMMAND}</pre>
           <p className="soft">Then ask it:</p>
           <p className="quote">"Run payday for vault {short(vault)}, {monthName(period)}."</p>
           <p className="soft small">Full vault address: <code>{vault}</code></p>

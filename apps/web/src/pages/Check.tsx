@@ -108,7 +108,7 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
             <div>
               <p><Out href={contractLink(target.vault)}>Open the contract on Stellar Expert</Out></p>
               <p className="soft">Or run the check on your computer, from a fresh clone:</p>
-              <pre className="cmd" data-testid="verify-command">{`git clone https://github.com/sarinr/private-payday && cd private-payday\npnpm install\npnpm verify ${target.vault} ${target.period}`}</pre>
+              <pre className="cmd" data-testid="verify-command" tabIndex={0} role="region" aria-label="Command to check this payroll yourself">{`git clone https://github.com/sarinr/private-payday && cd private-payday\npnpm install\npnpm verify ${target.vault} ${target.period}`}</pre>
             </div>
           </section>
         </>

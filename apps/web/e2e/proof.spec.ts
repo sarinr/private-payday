@@ -21,7 +21,7 @@ test("broken and oversized files get a clear message; the file is never sent any
   const bodies: string[] = [];
   page.on("request", (r) => bodies.push(`${r.url()} ${r.postData() ?? ""}`));
   await page.goto("/proof");
-  await expect(page.getByRole("link", { name: "Check a salary proof" })).toBeVisible(); // the footer link
+  await expect(page.getByRole("heading", { name: "Check a salary proof" })).toBeVisible();
   await page.getByTestId("proof-file").setInputFiles(file("{not json"));
   await expect(page.getByTestId("proof-result")).toHaveAttribute("data-result", "INVALID_FILE");
   await expect(page.getByTestId("proof-result")).toContainText("not a valid salary proof");

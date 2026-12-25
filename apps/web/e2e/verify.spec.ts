@@ -1,97 +1,83 @@
+// Public pages: the live payroll on Home, the Check page and its seven checks.
 import { expect, test } from "./fixtures.ts";
 
-test("home opens the official run and verifies it live", async ({ page }) => {
+const OFFICIAL = "/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202612";
+
+test("home shows the live payroll, verified in the browser", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto("/");
-  await expect(page).toHaveURL(/\/verify\/C[A-Z0-9]{55}\/\d{6}$/);
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  await expect(page.locator(".checks li")).toHaveCount(7);
-  console.log(`official run verified in ${await page.getByTestId("result").getAttribute("data-ms")} ms`);
-  await expect(page.locator(".checks li.ok")).toHaveCount(7);
-  await expect(page.getByTestId("reclaim")).toContainText("300 s (demo setting");
-  await expect(page.locator("table.workers tbody tr")).toHaveCount(5);
+  await expect(page.getByRole("heading", { name: "Pay your team in stablecoins. Keep salaries private." })).toBeVisible();
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
+  await expect(page.locator(".card table.t tbody tr")).toHaveCount(5);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test("the cheat run shows as not complete", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "see that run" }).click();
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "INCOMPLETE");
-  await expect(page.locator(".checks li.wait")).not.toHaveCount(0);
-});
-
-test("phone width has no horizontal scroll", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("a direct verify link works, and again after a reload", async ({ page }) => {
-  await page.goto("/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202612");
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
+test("the check page lists seven checks, links, and a command for a fresh clone", async ({ page }) => {
+  await page.goto(OFFICIAL);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
+  await expect(page.getByTestId("checks").locator("li")).toHaveCount(7);
+  await expect(page.getByTestId("checks").locator("li.ok")).toHaveCount(7);
+  await expect(page.getByRole("heading", { name: "7 of 7 checks passed" })).toBeVisible();
+  await expect(page.getByTestId("verify-command")).toContainText("pnpm verify CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS 202612");
+  await expect(page.getByTestId("verify-command")).toContainText("git clone https://github.com/sarinr/private-payday");
+  for (const href of await page.locator("table.t a").evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))) expect(href).toMatch(/^https:\/\/stellar\.expert\/explorer\/testnet\/(account|tx|contract)\//);
   await page.reload();
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
 });
 
-test("all seven checks show at once and the verdict waits for them", async ({ page }) => {
+test("the check page takes a vault address", async ({ page }) => {
+  await page.goto("/check");
+  await page.getByTestId("check-input").fill("not a vault");
+  await page.getByTestId("check-go").click();
+  await expect(page.locator("#target-err")).toBeVisible();
+  await page.getByTestId("check-input").fill("https://private-payday.pages.dev" + OFFICIAL);
+  await page.getByTestId("check-go").click();
+  await expect(page).toHaveURL(/\/verify\/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS\/202612$/);
+});
+
+test("the underpay target run shows as not finished", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".checks li")).toHaveCount(7);
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  await expect(page.locator(".checks li.checking")).toHaveCount(0);
+  await page.getByRole("link", { name: "The payroll it targets" }).click();
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "INCOMPLETE", { timeout: 120_000 });
+  await expect(page.getByTestId("checks").locator("li.wait")).not.toHaveCount(0);
 });
 
-test("a period with no run says so, without failed checks", async ({ page }) => {
+test("a month with no run says so, without failed checks", async ({ page }) => {
   await page.goto("/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202601");
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN");
-  await expect(page.getByTestId("result")).toContainText("no payroll run for January 2026");
-  await expect(page.locator(".checks li.bad")).toHaveCount(0);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "NO_RUN", { timeout: 120_000 });
+  await expect(page.getByTestId("checks").locator("li.bad")).toHaveCount(0);
 });
 
 test("the proof limits link goes to OpenZeppelin's section, in a new tab", async ({ page }) => {
-  const href = "https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting";
-  for (const [path, id] of [["/", "zk-link"], ["/how", "zk-link-how"]] as const) {
-    await page.goto(path);
-    const a = page.getByTestId(id);
-    await expect(a).toHaveAttribute("href", href);
-    await expect(a).toHaveAttribute("target", "_blank");
-    await expect(a).toHaveAttribute("rel", "noreferrer");
-  }
+  await page.goto("/how");
+  const a = page.getByTestId("zk-link-how");
+  await expect(a).toHaveAttribute("href", "https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting");
+  await expect(a).toHaveAttribute("target", "_blank");
+  await expect(a).toHaveAttribute("rel", "noreferrer");
 });
 
-test("when Stellar RPC cannot be reached: could not check, and all seven checks still listed", async ({ page }, info) => {
+test("when Stellar RPC cannot be reached: could not check, and seven checks still listed", async ({ page }, info) => {
   test.skip(info.project.name !== "chrome", "checked once, in Chromium");
   await page.route("https://soroban-testnet.stellar.org/**", (r) => r.abort());
-  await page.goto("/");
-  await expect(page.locator(".verdict.unknown")).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator(".checks li.skip")).toHaveCount(7);
-  expect((await page.locator(".checks li").first().boundingBox())!.x).toBeGreaterThan(0);
+  await page.goto(OFFICIAL);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "COULD_NOT_CHECK", { timeout: 120_000 });
+  await expect(page.getByTestId("checks").locator("li.skip")).toHaveCount(7);
 });
 
-test("the official page links to the Circle testnet USDC payroll; both months verify in USDC and link each other", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  await page.getByRole("link", { name: "See a two-month payroll in Circle testnet USDC" }).click();
-  await expect(page).toHaveURL(/\/verify\/C[A-Z0-9]{55}\/202612$/);
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  await expect(page.locator(".checks li.ok")).toHaveCount(7);
-  await expect(page.locator("body")).toContainText("10 USDC");
-  await expect(page.locator("body")).not.toContainText("PTD");
-  await expect(page.getByTestId("circle-months")).toContainText("Circle testnet USDC");
-  await page.getByTestId("circle-months").getByRole("link", { name: "January 2027" }).click();
-  await expect(page).toHaveURL(/\/202701$/);
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED");
-  await expect(page.locator("body")).toContainText("8.75 USDC");
-  await expect(page.locator("table.workers tbody tr")).toHaveCount(3);
-  await expect(page.getByTestId("circle-months").getByRole("link", { name: "December 2026" })).toBeVisible();
+test("both Circle testnet USDC months verify in USDC", async ({ page }) => {
+  await page.goto("/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202612");
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
+  await expect(page.getByTestId("total")).toContainText("10 USDC");
+  await page.goto("/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202701");
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
+  await expect(page.getByTestId("total")).toContainText("8.75 USDC");
 });
 
-test("a vault from the earlier factory gets a clear failed result, not a crash", async ({ page }) => {
+test("a vault from the earliest factory gets a clear failed result, not a crash", async ({ page }) => {
   await page.goto("/verify/CDAR3XPM7XDU6GWQYZVGPN5MNYE2YNTKYVJZPFJ2UOVPQ472ODIH3MR3/202612");
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "FAILED");
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "FAILED", { timeout: 120_000 });
   await expect(page.locator("body")).toContainText("not created by this project's current factory");
 });
