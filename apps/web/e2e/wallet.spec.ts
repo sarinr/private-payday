@@ -104,6 +104,7 @@ test.describe("wallet", () => {
     const wp = await wk.newPage();
     await wp.goto(link.replace(/^https?:\/\/[^/]+/, BASE!));
     await expect(wp.getByText("Invite Co invited you to its payroll")).toBeVisible({ timeout: 60_000 });
+    if (process.env.SHOTS_DIR) await wp.screenshot({ path: `${process.env.SHOTS_DIR}/join-${test.info().project.name}.png`, fullPage: true });
     await wp.getByTestId("join-wallet").click();
     await wp.getByTestId("wallet-test").click();
     await expect(wp.getByTestId("join-waiting").or(wp.getByTestId("error"))).toBeVisible({ timeout: 300_000 });
@@ -116,6 +117,7 @@ test.describe("wallet", () => {
 
     await expect(wp.getByTestId("offer")).toBeVisible({ timeout: 180_000 });
     await expect(wp.getByTestId("salary")).toHaveText("2,500.00");
+    if (process.env.SHOTS_DIR) await wp.screenshot({ path: `${process.env.SHOTS_DIR}/offer-wallet-${test.info().project.name}.png`, fullPage: true });
     await wp.getByTestId("sign-offer").click();
     await expect(wp.getByTestId("my-pay")).toBeVisible({ timeout: 180_000 });
     await expect(ep.getByTestId("money")).toBeVisible({ timeout: 120_000 });

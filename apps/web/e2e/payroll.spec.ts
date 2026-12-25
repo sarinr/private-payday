@@ -92,6 +92,10 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByText("You can go offline.")).toBeVisible();
   await axe(page, "payday");
   await shot(page, "payday", info.project.name);
+  await page.getByTestId("agent-link").click();
+  await expect(page.getByTestId("mcp-command")).toHaveText("claude mcp add private-payday -- pnpm --silent mcp");
+  await shot(page, "agent", info.project.name);
+  await page.getByRole("button", { name: "Back to payday" }).click();
   await page.getByTestId("go-offline").click();
   await expect(page.getByTestId("offline")).toBeVisible();
   await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
