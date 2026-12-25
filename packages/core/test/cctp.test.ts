@@ -1,6 +1,6 @@
 // Funding routes: one table, the same checks for every row.
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import { CCTP, EVM_CHAINS, assertBurnPlan, contractBytes32, forwarderHookData, grossForNet, maxFeeFor, parseForwarderHook, planBurn, stroopsToUsdc6 } from "../src/index.ts";
+import { CCTP, EVM_CHAINS, FUNDING_CHAINS, assertBurnPlan, contractBytes32, forwarderHookData, grossForNet, maxFeeFor, parseForwarderHook, planBurn, stroopsToUsdc6 } from "../src/index.ts";
 import { check, throws } from "./harness.ts";
 
 const vault = StrKey.encodeContract(Keypair.random().rawPublicKey());
@@ -37,7 +37,7 @@ for (const c of EVM_CHAINS) {
   if (!c.fast) check(`${c.name}: fast refused where unsupported`, throws(() => planBurn(c, vault, 1n, 1.3, true)));
   if (c.fastOnly) check(`${c.name}: standard refused (fast only)`, throws(() => planBurn(c, vault, 1n, 1.3, false)));
 }
-check("25 chains, 25 distinct domains, no Stellar", EVM_CHAINS.length === 25 && domains.size === 25 && !domains.has(27));
+check("distinct domains, no Stellar; 23 routes offered (EDGE and Injective left out)", domains.size === EVM_CHAINS.length && !domains.has(27) && FUNDING_CHAINS.length === 23 && !FUNDING_CHAINS.some((c) => c.domain === 28 || c.domain === 29));
 check("a tampered recipient fails the last check", (() => {
   const p = planBurn(EVM_CHAINS[4]!, vault, 1n, 1.3, true);
   return throws(() => assertBurnPlan({ ...p, mintRecipient: `0x${"11".repeat(32)}` }, vault)) && throws(() => assertBurnPlan({ ...p, destinationCaller: `0x${"00".repeat(32)}` }, vault));

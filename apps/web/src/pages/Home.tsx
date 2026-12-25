@@ -1,4 +1,5 @@
 // Home: headline, the live payroll, the underpay test, four short points.
+import { FUNDING_CHAINS } from "@payday/core";
 import { OFFICIAL } from "../config.ts";
 import { Go, useTitle } from "../components/ui.tsx";
 import { RunCard, useVerification } from "../components/RunCard.tsx";
@@ -6,7 +7,7 @@ import { Underpay } from "../components/Underpay.tsx";
 
 const POINTS = [
   ["Set payday once", "Prepare the payments, then go offline."],
-  ["Pay from your chain", "Bring USDC from 23 EVM testnets."],
+  ["Pay from your chain", `Bring USDC from ${FUNDING_CHAINS.length} EVM networks.`],
   ["Let an agent run it", "It can start payday, never change it."],
   ["Spend privately", "Workers send pay on without showing the amount."],
 ] as const;
