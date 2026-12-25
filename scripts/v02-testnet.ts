@@ -98,9 +98,11 @@ try {
   log(`vault ${vault}; checks set by the factory: verifier ${checks.verifier === dep.contracts.verifier ? "= token's" : "DIFFERENT"}`);
 
   // Workers join with one approval each: own auditor key + token account + join request.
-  const invite = new Uint8Array(randomBytes(32));
+  // An invite keeps at most 5 join requests: a new invite id for every five workers.
+  let invite = new Uint8Array(randomBytes(32));
   const workers: { a: ReturnType<typeof actor>; keys: ReturnType<typeof newAccountKeys>; auditorSecret: bigint; auditorId: number }[] = [];
   for (let i = 0; i < N; i++) {
+    if (i > 0 && i % 5 === 0) invite = new Uint8Array(randomBytes(32));
     const a = actor();
     await fund(a.kp);
     const keys = newAccountKeys(T);
