@@ -1,7 +1,11 @@
-use soroban_sdk::{contracterror, contracttype, Address, BytesN, String};
+use soroban_sdk::{contracterror, contracttype, Address, Bytes, BytesN, String, Vec};
 
 // Agreements per company, counting open offers and active agreements.
 pub const MAX_ACTIVE: u32 = 25;
+// Join requests kept per invite id.
+pub const MAX_JOINS: u32 = 5;
+// How far ahead `pay_by` may be when a plan is signed.
+pub const MAX_PLAN_AHEAD_SECS: u64 = 90 * 86_400;
 
 /// Errors returned by the payroll vault. The numbers are stable.
 #[contracterror]
@@ -52,6 +56,40 @@ pub enum Error {
     ReclaimNotAllowed = 21,
     /// `transfer_data` does not decode as the token's transfer data, or its `C_transfer` is neither a canonical curve point nor the identity.
     MalformedTransferData = 22,
+    /// A payday plan exists: funding, `settle`, `reclaim_item`, a second plan, and releasing an item of the planned run are refused until it is paid or discarded.
+    PlanActive = 23,
+    /// No payday plan exists.
+    NoPlan = 24,
+    /// The plan is armed: nobody can change or discard it.
+    PlanArmed = 25,
+    /// The plan is not armed yet, so it cannot be paid.
+    PlanNotArmed = 26,
+    /// The plan does not list every roster item of the run exactly once, or the run already has a paid, released or reclaimed item.
+    PlanNotComplete = 27,
+    /// The uploaded payment does not match the hash the employer signed for its position.
+    PlanHashMismatch = 28,
+    /// The next payment to check has not been uploaded.
+    PlanNotUploaded = 29,
+    /// The payment's proof does not verify against the chain state it must continue from.
+    PlanBadProof = 30,
+    /// `pay_by` has not been reached.
+    BeforePayday = 31,
+    /// `pay_by` is more than 90 days ahead, longer than plan storage can be kept alive safely.
+    PayByTooFar = 32,
+    /// The run has no funding commitment.
+    NoCommitment = 33,
+    /// The vault's plain token balance does not cover the committed total, or a sweep asks for more than the surplus.
+    InsufficientBalance = 34,
+    /// The proof checker is already set.
+    ChecksAlreadySet = 35,
+    /// The proof checker is not set (a vault created by an older factory).
+    ChecksNotSet = 36,
+    /// This invite already has the maximum number of join requests.
+    JoinFull = 37,
+    /// An offer list is empty or longer than the agreement limit.
+    InvalidOfferList = 38,
+    /// The amount is not positive.
+    InvalidAmount = 39,
 }
 
 #[contracttype]
@@ -228,4 +266,102 @@ pub enum DataKey {
     Run(u32),
     Item(u32, u32),
     Roster(u32),
+    // Proof checker set by the factory: verifier, auditor registry, addr_f.
+    Checks,
+    // The single payday plan (at most one at a time, vault-wide).
+    Plan,
+    // Uploaded plan payment, by position.
+    PlanPayment(u32),
+    // Funding commitment for an Open run.
+    Commitment(u32),
+    // Sum of committed totals not yet funded.
+    Reserved,
+    // Join requests for one invite id (temporary storage).
+    Joins(BytesN<32>),
+}
+
+/// Contracts and values the vault needs to check payday plans, set once by the factory.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Checks {
+    /// The verifier the token uses for proofs.
+    pub verifier: Address,
+    /// The auditor registry the token uses.
+    pub auditors: Address,
+    /// The token's address as a field element, as the token computes it.
+    pub addr_f: BytesN<32>,
+}
+
+/// The payday plan: the ordered, prepared payments for one funded run.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    /// The planned run.
+    pub period: u32,
+    /// Agreement id of each payment, in payment order.
+    pub ids: Vec<u32>,
+    /// `sha256(transfer_data || delta)` of each payment, in payment order, signed by the employer.
+    pub hashes: Vec<BytesN<32>>,
+    /// Bit `i` is set once payment `i` is uploaded.
+    pub uploaded: u32,
+    /// Payments checked so far, from the start.
+    pub checked: u32,
+    /// Payments paid so far, from the start.
+    pub paid: u32,
+    /// The vault's spendable commitment when the plan was signed; the first payment starts from it.
+    pub start: BytesN<64>,
+    /// The spendable commitment the next payment to check must start from.
+    pub next_spend: BytesN<64>,
+    /// The run's `pay_by`: the plan can be paid from then on.
+    pub pay_by: u64,
+    /// Ledger time the employer signed the plan.
+    pub signed_at: u64,
+    /// Ledger time every payment passed its check, or 0.
+    pub armed_at: u64,
+}
+
+/// One prepared payment, uploaded by anyone.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanPayment {
+    /// The token's transfer data, with its proof.
+    pub transfer_data: Bytes,
+    /// `delta` for the match check.
+    pub delta: BytesN<32>,
+}
+
+/// An upload: a prepared payment and its position in the plan.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanUpload {
+    /// Position in the plan, from 0.
+    pub index: u32,
+    /// The token's transfer data, with its proof.
+    pub transfer_data: Bytes,
+    /// `delta` for the match check.
+    pub delta: BytesN<32>,
+}
+
+/// A run's funding commitment: what `fund_from_balance` deposits.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Commitment {
+    /// The exact total, in base units of the underlying asset.
+    pub total: i128,
+    /// The sum of the roster's blinding values, modulo `q`.
+    pub r_sum: BytesN<32>,
+}
+
+/// One offer for `offer_agreements`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Offer {
+    /// The worker's account. It must have a confidential account on the token.
+    pub worker: Address,
+    /// The commitment to the salary.
+    pub c_agreed: BytesN<64>,
+    /// The salary and blinding value encrypted to the worker's viewing key.
+    pub sealed: SealedTerms,
+    /// The first paid period, `YYYYMM`.
+    pub start_period: u32,
 }

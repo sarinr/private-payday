@@ -128,3 +128,96 @@ pub struct RunClosed {
     /// Number of items returned to the employer.
     pub reclaimed: u32,
 }
+
+/// Emitted by `sign_plan`: the employer signed the ordered payment hashes for a funded run.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanSigned {
+    /// The planned month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// Number of payments.
+    pub count: u32,
+    /// The run's `pay_by`.
+    pub pay_by: u64,
+}
+
+/// Emitted by `upload_plan` for each newly stored payment.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanUploaded {
+    /// The planned month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// Position of the payment in the plan.
+    pub index: u32,
+}
+
+/// Emitted by `check_plan` when every payment has passed: from now on nobody can change or discard the plan.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanArmed {
+    /// The planned month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// Number of payments.
+    pub count: u32,
+    /// The run's `pay_by`: anyone may pay the plan from then on.
+    pub pay_by: u64,
+}
+
+/// Emitted by `pay_plan` when the last payment of the plan is made.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanPaid {
+    /// The planned month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// Number of payments.
+    pub count: u32,
+}
+
+/// Emitted by `discard_plan`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanDiscarded {
+    /// The planned month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// The account that discarded it.
+    pub by: Address,
+}
+
+/// Emitted by `commit_funding`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundingCommitted {
+    /// The month, `YYYYMM`.
+    #[topic]
+    pub period: u32,
+    /// The committed total, in base units of the underlying asset.
+    pub total: i128,
+}
+
+/// Emitted by `sweep_surplus`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SurplusSwept {
+    /// The employer, who receives it.
+    #[topic]
+    pub to: Address,
+    /// Amount moved, in base units of the underlying asset.
+    pub amount: i128,
+}
+
+/// Emitted by `request_join`. It gives no rights: the employer must still send an offer.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct JoinRequested {
+    /// The random invite id from the employer's invite link.
+    #[topic]
+    pub invite_id: BytesN<32>,
+    /// The account asking to join.
+    #[topic]
+    pub worker: Address,
+}

@@ -22,6 +22,7 @@ mod curve;
 mod events;
 mod period;
 mod types;
+mod v2;
 
 pub use curve::Q;
 pub use types::*;
@@ -151,6 +152,196 @@ fn check_payment(
         return Err(Error::PaymentDoesNotMatchAgreement);
     }
     Ok(c_transfer)
+}
+
+// One offer: the checks and writes of `offer_agreement`. The caller has
+// checked the employer's authorization and saves `ids` afterwards.
+fn offer_one(e: &Env, c: &Company, ids: &mut Vec<u32>, o: Offer) -> Result<u32, Error> {
+    let Offer {
+        worker,
+        c_agreed,
+        sealed,
+        start_period,
+    } = o;
+    if worker == c.employer || worker == e.current_contract_address() {
+        return Err(Error::NotWorker);
+    }
+    if !curve::is_valid_commitment(e, &c_agreed) {
+        return Err(Error::InvalidCommitment);
+    }
+    if !period::is_valid(start_period) {
+        return Err(Error::InvalidPeriod);
+    }
+    if start_period <= last_opened(e) {
+        return Err(Error::PeriodOutOfOrder);
+    }
+    if ids.len() >= MAX_ACTIVE {
+        return Err(Error::TooManyAgreements);
+    }
+    match TokenClient::new(e, &c.token).try_confidential_balance(&worker) {
+        Ok(Ok(_)) => {}
+        _ => return Err(Error::WorkerNotRegistered),
+    }
+    let id: u32 = e
+        .storage()
+        .instance()
+        .get(&DataKey::NextAgreementId)
+        .unwrap();
+    e.storage()
+        .instance()
+        .set(&DataKey::NextAgreementId, &id.checked_add(1).unwrap());
+    let a = Agreement {
+        id,
+        worker: worker.clone(),
+        c_agreed: c_agreed.clone(),
+        status: AgreementStatus::Offered,
+        start_period,
+        last_period: 0,
+        accepted_at: 0,
+    };
+    put(e, &DataKey::Agreement(id), &a);
+    put(e, &DataKey::Sealed(id), &sealed);
+    ids.push_back(id);
+    AgreementOffered {
+        agreement_id: id,
+        worker,
+        c_agreed,
+        sealed,
+        start_period,
+    }
+    .publish(e);
+    Ok(id)
+}
+
+// True while a payday plan exists. It locks every change to the vault's
+// spendable balance, for every run.
+fn plan_exists(e: &Env) -> bool {
+    e.storage().persistent().has(&DataKey::Plan)
+}
+
+fn no_plan(e: &Env) -> Result<(), Error> {
+    if plan_exists(e) {
+        Err(Error::PlanActive)
+    } else {
+        Ok(())
+    }
+}
+
+fn load_plan(e: &Env) -> Result<Plan, Error> {
+    e.storage()
+        .persistent()
+        .get(&DataKey::Plan)
+        .ok_or(Error::NoPlan)
+}
+
+// Marks the run Funded and moves `total` from the vault's plain balance into
+// its confidential account. `fund_run` first pulls the total from the
+// employer; `fund_from_balance` uses money already in the vault.
+fn fund_from_vault(
+    e: &Env,
+    c: &Company,
+    period: u32,
+    mut run: Run,
+    total: i128,
+    r_sum: BytesN<32>,
+    from_employer: bool,
+) -> Result<(), Error> {
+    run.status = RunStatus::Funded;
+    run.total = total;
+    run.r_sum = r_sum.clone();
+    run.funded_at = e.ledger().timestamp();
+    put(e, &DataKey::Run(period), &run);
+    RunFunded {
+        period,
+        total,
+        r_sum,
+    }
+    .publish(e);
+    let me = e.current_contract_address();
+    if from_employer {
+        token::Client::new(e, &c.usdc).transfer(&c.employer, &me, &total);
+    }
+    // The token's deposit pulls `total` from the vault; authorize that call.
+    e.authorize_as_current_contract(vec![
+        e,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: c.usdc.clone(),
+                fn_name: Symbol::new(e, "transfer"),
+                args: (me.clone(), c.token.clone(), total).into_val(e),
+            },
+            sub_invocations: vec![e],
+        }),
+    ]);
+    let t = TokenClient::new(e, &c.token);
+    t.deposit(&me, &me, &total);
+    t.merge(&me);
+    Ok(())
+}
+
+// Checks `total` and `r_sum` against the run's `c_sum`, as `fund_run` does.
+fn check_funding(e: &Env, run: &Run, total: i128, r_sum: &BytesN<32>) -> Result<(), Error> {
+    if total <= 0 {
+        return Err(Error::FundingMismatch);
+    }
+    let r = curve::Scalar::mod_q(r_sum).ok_or(Error::InvalidScalar)?;
+    if curve::commit(e, total as u128, &r) != run.c_sum {
+        return Err(Error::FundingMismatch);
+    }
+    Ok(())
+}
+
+fn reserved(e: &Env) -> i128 {
+    e.storage().instance().get(&DataKey::Reserved).unwrap_or(0)
+}
+
+fn drop_commitment(e: &Env, period: u32) {
+    let key = DataKey::Commitment(period);
+    if let Some(cm) = e.storage().persistent().get::<_, Commitment>(&key) {
+        e.storage().persistent().remove(&key);
+        e.storage()
+            .instance()
+            .set(&DataKey::Reserved, &(reserved(e) - cm.total));
+    }
+}
+
+// Pays one Pending item with checked transfer data: the shared end of
+// `settle` and `pay_plan`.
+fn pay_item(
+    e: &Env,
+    c: &Company,
+    run: &mut Run,
+    period: u32,
+    agreement_id: u32,
+    transfer_data: &Bytes,
+    delta: &BytesN<32>,
+) -> Result<(), Error> {
+    let mut item = load_item(e, period, agreement_id)?;
+    if item.status != ItemStatus::Pending {
+        return Err(Error::ItemNotPending);
+    }
+    let c_transfer = check_payment(e, &item, transfer_data, delta)?;
+    item.status = ItemStatus::Settled;
+    item.c_transfer = Some(c_transfer.clone());
+    item.delta = Some(delta.clone());
+    item.settled_at = e.ledger().timestamp();
+    put(e, &DataKey::Item(period, agreement_id), &item);
+    run.settled = run.settled.checked_add(1).unwrap();
+    ItemSettled {
+        period,
+        agreement_id,
+        worker: item.worker.clone(),
+        c_transfer,
+        delta: delta.clone(),
+    }
+    .publish(e);
+    close_if_done(e, run);
+    TokenClient::new(e, &c.token).confidential_transfer(
+        &e.current_contract_address(),
+        &item.worker,
+        transfer_data,
+    );
+    Ok(())
 }
 
 fn earliest_active_start(e: &Env) -> Result<Option<u32>, Error> {
@@ -289,57 +480,20 @@ impl PayrollVault {
     ) -> Result<u32, Error> {
         let c = company(&e);
         c.employer.require_auth();
-        if worker == c.employer || worker == e.current_contract_address() {
-            return Err(Error::NotWorker);
-        }
-        if !curve::is_valid_commitment(&e, &c_agreed) {
-            return Err(Error::InvalidCommitment);
-        }
-        if !period::is_valid(start_period) {
-            return Err(Error::InvalidPeriod);
-        }
-        if start_period <= last_opened(&e) {
-            return Err(Error::PeriodOutOfOrder);
-        }
         let mut ids = live(&e);
-        if ids.len() >= MAX_ACTIVE {
-            return Err(Error::TooManyAgreements);
-        }
-        match TokenClient::new(&e, &c.token).try_confidential_balance(&worker) {
-            Ok(Ok(_)) => {}
-            _ => return Err(Error::WorkerNotRegistered),
-        }
-
-        let id: u32 = e
-            .storage()
-            .instance()
-            .get(&DataKey::NextAgreementId)
-            .unwrap();
-        e.storage()
-            .instance()
-            .set(&DataKey::NextAgreementId, &id.checked_add(1).unwrap());
-        let a = Agreement {
-            id,
-            worker: worker.clone(),
-            c_agreed: c_agreed.clone(),
-            status: AgreementStatus::Offered,
-            start_period,
-            last_period: 0,
-            accepted_at: 0,
-        };
-        put(&e, &DataKey::Agreement(id), &a);
-        put(&e, &DataKey::Sealed(id), &sealed);
-        ids.push_back(id);
+        let id = offer_one(
+            &e,
+            &c,
+            &mut ids,
+            Offer {
+                worker,
+                c_agreed,
+                sealed,
+                start_period,
+            },
+        )?;
         set_live(&e, &ids);
         bump_instance(&e);
-        AgreementOffered {
-            agreement_id: id,
-            worker,
-            c_agreed,
-            sealed,
-            start_period,
-        }
-        .publish(&e);
         Ok(id)
     }
 
@@ -673,6 +827,7 @@ impl PayrollVault {
             e.storage().persistent().remove(&DataKey::Item(period, id));
         }
         e.storage().persistent().remove(&DataKey::Roster(period));
+        drop_commitment(&e, period);
         run.status = RunStatus::Cancelled;
         run.closed_at = e.ledger().timestamp();
         put(&e, &DataKey::Run(period), &run);
@@ -723,47 +878,14 @@ impl PayrollVault {
     pub fn fund_run(e: Env, period: u32, total: i128, r_sum: BytesN<32>) -> Result<(), Error> {
         let c = company(&e);
         c.employer.require_auth();
-        let mut run = load_run(&e, period)?;
+        no_plan(&e)?;
+        let run = load_run(&e, period)?;
         if run.status != RunStatus::Open {
             return Err(Error::InvalidRunStatus);
         }
-        if total <= 0 {
-            return Err(Error::FundingMismatch);
-        }
-        let r = curve::Scalar::mod_q(&r_sum).ok_or(Error::InvalidScalar)?;
-        if curve::commit(&e, total as u128, &r) != run.c_sum {
-            return Err(Error::FundingMismatch);
-        }
-        run.status = RunStatus::Funded;
-        run.total = total;
-        run.r_sum = r_sum.clone();
-        run.funded_at = e.ledger().timestamp();
-        put(&e, &DataKey::Run(period), &run);
-        RunFunded {
-            period,
-            total,
-            r_sum,
-        }
-        .publish(&e);
-
-        let me = e.current_contract_address();
-        token::Client::new(&e, &c.usdc).transfer(&c.employer, &me, &total);
-        // The token's deposit pulls `total` from the vault; authorize that call.
-        e.authorize_as_current_contract(vec![
-            &e,
-            InvokerContractAuthEntry::Contract(SubContractInvocation {
-                context: ContractContext {
-                    contract: c.usdc.clone(),
-                    fn_name: Symbol::new(&e, "transfer"),
-                    args: (me.clone(), c.token.clone(), total).into_val(&e),
-                },
-                sub_invocations: vec![&e],
-            }),
-        ]);
-        let t = TokenClient::new(&e, &c.token);
-        t.deposit(&me, &me, &total);
-        t.merge(&me);
-        Ok(())
+        check_funding(&e, &run, total, &r_sum)?;
+        drop_commitment(&e, period);
+        fund_from_vault(&e, &c, period, run, total, r_sum, true)
     }
 
     /// Pays one roster item with a confidential transfer from the vault to the worker.
@@ -808,38 +930,21 @@ impl PayrollVault {
         delta: BytesN<32>,
     ) -> Result<(), Error> {
         let c = company(&e);
+        no_plan(&e)?;
         let mut run = load_run(&e, period)?;
         if run.status != RunStatus::Funded {
             return Err(Error::InvalidRunStatus);
         }
-        let mut item = load_item(&e, period, agreement_id)?;
-        if item.status != ItemStatus::Pending {
-            return Err(Error::ItemNotPending);
-        }
-        let c_transfer = check_payment(&e, &item, &transfer_data, &delta)?;
-
-        item.status = ItemStatus::Settled;
-        item.c_transfer = Some(c_transfer.clone());
-        item.delta = Some(delta.clone());
-        item.settled_at = e.ledger().timestamp();
-        put(&e, &DataKey::Item(period, agreement_id), &item);
-        run.settled = run.settled.checked_add(1).unwrap();
-        ItemSettled {
+        pay_item(
+            &e,
+            &c,
+            &mut run,
             period,
             agreement_id,
-            worker: item.worker.clone(),
-            c_transfer,
-            delta,
-        }
-        .publish(&e);
-        close_if_done(&e, &mut run);
-        put(&e, &DataKey::Run(period), &run);
-
-        TokenClient::new(&e, &c.token).confidential_transfer(
-            &e.current_contract_address(),
-            &item.worker,
             &transfer_data,
-        );
+            &delta,
+        )?;
+        put(&e, &DataKey::Run(period), &run);
         Ok(())
     }
 
@@ -871,6 +976,11 @@ impl PayrollVault {
         }
         let mut item = load_item(&e, period, agreement_id)?;
         item.worker.require_auth();
+        if let Ok(plan) = load_plan(&e) {
+            if plan.period == period {
+                return Err(Error::PlanActive);
+            }
+        }
         if item.status != ItemStatus::Pending {
             return Err(Error::ItemNotPending);
         }
@@ -926,6 +1036,7 @@ impl PayrollVault {
     ) -> Result<(), Error> {
         let c = company(&e);
         c.employer.require_auth();
+        no_plan(&e)?;
         let mut run = load_run(&e, period)?;
         if run.status != RunStatus::Funded {
             return Err(Error::InvalidRunStatus);
