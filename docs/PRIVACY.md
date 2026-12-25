@@ -17,10 +17,24 @@
 | The worker | Their own salary (from the sealed terms) and every payment they receive | Their viewing key |
 | The employer | Every salary and payment of the company | The agreements it created, and the vault's key |
 | The company's auditor | Every payment the vault makes, and the vault's balance after each | The company auditor key, registered when the company is created |
-| The default worker auditor (id 0) | Every payment received by workers registered under it, including all workers the demo and the web app create | The id 0 auditor key, held by the operator of this deployment |
+| A worker's own auditor key (0.2) | What that worker receives and what they send privately | A key only the worker holds: registered with `register_auditor` or `join`, one per account, never replaceable |
+| The company's auditor, on a worker's private send | Nothing: a private send is encrypted to the sender's own auditor and the recipient's auditor | Tested on testnet (`scripts/v02-testnet.ts --extras`) |
+| The default worker auditor (id 0) | Payments received by workers registered under it. In 0.2 only accounts registered the 0.1 way use it; new workers join with their own key | The id 0 auditor key, held by the operator of this deployment |
 | Anyone | The public column above, and whether every worker with an accepted agreement was paid exactly what they agreed | Stellar RPC and `payday verify` |
 
 Auditor keys can read but cannot move money.
+
+## Prepared payday (0.2)
+
+- The employer's browser prepares every payment of a funded month. It signs only their hashes. Anyone can then upload them, so they are public before payday. They carry the same hidden data as a normal payment, not the amounts.
+- The plan reveals the order of payments and their count, which is the roster size and already public.
+
+## Keys from a wallet (0.2)
+
+- A wallet signs one fixed message, which names the app, network, token contract, purpose and version. HKDF-SHA256 turns the signature into separate keys by label: the account, the auditor, the company salt, the vault, the company auditor, and each salary's `r_a`.
+- The signature and the keys stay in the page's memory. They are never stored, logged or sent. The first time, the message is signed twice and compared; after that the page remembers only that this wallet passed.
+- Salaries are not stored by the page. In a new browser the employer types them again, and the page checks each one against the commitment on chain using the `r_a` it derives.
+- The page creates and uses these keys, so you trust the page for that. Signing the key message on another site would give that site the keys: the page says to sign it only on private-payday.pages.dev.
 
 ## Salary proofs
 
@@ -34,7 +48,8 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 ## Limits
 
 - The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. The token's verifier accepts only non-zero-knowledge UltraHonk proofs, and OpenZeppelin states that it has not established whether parts of such proofs leak private values ([OpenZeppelin's explanation](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting)). This project makes no stronger claim.
-- The demo's default worker auditor can read payments that workers receive.
+- Workers registered the 0.1 way (auditor id 0) can have their received payments read by the operator's id 0 key. 0.2 workers use their own key.
+- Join requests are public: anyone can see which accounts asked to join which company.
 - If a salary stays the same, observers can see that the same agreement is paid each month, but not the amount.
 - In a small team, the public total can reveal salaries: with two workers, either one's salary gives away the other's.
 - A withdrawal from the token is public. A worker who withdraws a whole salary reveals it; the web app warns before every withdrawal.

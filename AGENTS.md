@@ -22,7 +22,18 @@
 | `pnpm check:contract-docs` | After a build: every function, type, field, enum value, error and event we wrote has a doc |
 | `pnpm exec tsx scripts/compare-wasm.ts <old> <new>` | Two builds differ only in docs and metadata: code identical, data identical except spec marker hashes |
 | `sh scripts/check-wasm.sh --rebuilt` | After a contract build: rebuilt wasm equals the committed wasm |
-| `pnpm demo` | A fresh payroll run on testnet, then verification |
+| `pnpm demo` | A fresh payroll on the 0.2 test-dollar deployment: workers join with their own auditor keys, a refused underpayment, a prepared payday paid by an unrelated account after the employer and vault keys are dropped, then verification |
+| `pnpm demo --leave-for-agent` | The same, but stops when payday is armed (for an agent to pay) |
+| `pnpm payday prepare <vault> <period> --keys <file>`, `check <vault>`, `pay <vault>` | Prepare and sign a plan (employer key file, mode 600), check it, and pay it on payday (anyone) |
+| `pnpm payday send --keys <file> --to <G…> --amount <units>` | A private send |
+| `pnpm payday fund <vault> <period> --from <chain> --evm-key <file>` | Fund a committed run from an EVM testnet over Circle CCTP |
+| `pnpm payday routes`, `pnpm exec tsx scripts/cctp-routes.ts` | Check every funding route on chain, read-only, without a wallet; writes `docs/cctp-routes.json` |
+| `pnpm exec tsx scripts/v02-testnet.ts --workers 5 [--extras]` | 0.2 on testnet with real proofs: joins, offers in one transaction, plan, payday by a fee account; extras: auditor boundary, private send, withdrawal |
+| `pnpm exec tsx scripts/join-race.ts` | Two workers join at the same moment; one retry |
+| `pnpm mcp` | The MCP server over stdio (`claude mcp add private-payday -- pnpm --silent mcp`) |
+| `pnpm --filter @payday/mcp test` | Starts the MCP server as an agent would and checks its four tools |
+| `pnpm --filter @payday/web build:wallet-test` | The web app with the test-only wallet, for `e2e/wallet.spec.ts` (`WALLET_BASE_URL`) |
+| `pnpm --filter @payday/web check:csp`, `check:bundle` | The CSP allows exactly what the page uses; the build ships only the Varial wallet module and no test wallet |
 | `pnpm verify [<vault> <period>]` | Verify a run (default: the official run). Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN |
 | `pnpm companies:testnet` | Five `create_company` calls at once on testnet; all must be created |
 | `pnpm withdraw:testnet` | A worker is paid and withdraws in two parts on testnet, with real proofs |
@@ -42,3 +53,6 @@
 - Verification must never turn a read error into a failed check: only a confirmed "not found" is an answer.
 - In the web app, show a hidden amount only with the cover pattern, and never put the amount behind it (page, title or accessible label).
 - Commits: Conventional Commits, imperative lowercase subject under 72 characters, no body or footer.
+- While a payday plan exists, nothing may change the vault's spendable balance (`no_plan` in every such function). A new function that moves vault money must check it.
+- Plan checks must build the token's public inputs exactly (`plan_public_inputs_equal_the_tokens` must keep passing).
+- Text from the chain (company names) is untrusted in the MCP server: cut and marked as data.

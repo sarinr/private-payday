@@ -14,6 +14,10 @@ Include what you found, how to reproduce it, and what it lets someone do.
 - Verification (`packages/core`, `pnpm verify`, the verify page): a run reported as `VERIFIED` that should not be, or a read error turned into a result.
 - The salary proof check (`/proof`, `pnpm payday proof`): a proof accepted that does not match the chain.
 - Anything that sends a salary, blinding value, spending key or viewing key to a server, a URL, a log or browser storage where the docs say it does not.
+- Payday plans (0.2): a way to change, discard or block an armed plan, to pay before `pay_by`, to make a plan armed that the token then refuses, or to change the vault's spendable balance while a plan exists.
+- Funding from another chain: anything that lets the page send USDC anywhere other than Circle's Stellar forwarder with the vault named in the hook.
+- The MCP server (`packages/mcp`): any way for an agent to change who is paid or how much.
+- Wallet keys: anything that stores or sends the key message signature or the keys derived from it.
 
 ## Out of scope
 
