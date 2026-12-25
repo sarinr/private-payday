@@ -8,7 +8,10 @@ mod errors;
 mod expiry;
 mod fixtures;
 mod flows;
+mod funding;
 mod invariants;
+mod joins;
+mod plan;
 mod property;
 
 use crate::curve::{self, Scalar};
@@ -37,8 +40,34 @@ impl StubVerifier {
     pub fn set_ok(e: Env, ok: bool) {
         e.storage().instance().set(&0u32, &ok);
     }
-    pub fn verify_proof(e: Env, _c: Val, _p: Bytes, _pr: Bytes) -> bool {
-        e.storage().instance().get(&0u32).unwrap_or(true)
+    /// In bind mode a transfer "proof" is valid only for the sender balance
+    /// and recipient viewing key it was made for: `C_spend || PVK_B` from
+    /// the public inputs. Every transfer's public inputs are recorded.
+    pub fn set_bind(e: Env, on: bool) {
+        e.storage().instance().set(&2u32, &on);
+    }
+    pub fn transfer_pis(e: Env) -> soroban_sdk::Vec<Bytes> {
+        e.storage()
+            .instance()
+            .get(&1u32)
+            .unwrap_or_else(|| soroban_sdk::Vec::new(&e))
+    }
+    pub fn verify_proof(e: Env, c: Val, p: Bytes, pr: Bytes) -> bool {
+        let ok: bool = e.storage().instance().get(&0u32).unwrap_or(true);
+        let circuit: u32 = soroban_sdk::TryFromVal::try_from_val(&e, &c).unwrap_or(99);
+        if circuit != 2 {
+            return ok;
+        }
+        let mut pis = Self::transfer_pis(e.clone());
+        pis.push_back(p.clone());
+        e.storage().instance().set(&1u32, &pis);
+        let bind: bool = e.storage().instance().get(&2u32).unwrap_or(false);
+        if bind {
+            let mut want = p.slice(0..64);
+            want.append(&p.slice(128..192));
+            return ok && pr == want;
+        }
+        ok
     }
 }
 
@@ -123,6 +152,7 @@ pub struct Terms {
 }
 
 pub struct H {
+    pub auditor: Address,
     pub e: Env,
     pub employer: Address,
     pub usdc: Address,
@@ -160,7 +190,10 @@ impl H {
                 (id, k, admin.clone()).into_val(&e),
             );
         }
-        let token = e.register(ConfidentialUsdc, (usdc.clone(), verifier.clone(), auditor));
+        let token = e.register(
+            ConfidentialUsdc,
+            (usdc.clone(), verifier.clone(), auditor.clone()),
+        );
         let vault = e.register(
             PayrollVault,
             (
@@ -173,7 +206,12 @@ impl H {
             ),
         );
         let v = PayrollVaultClient::new(&e, &vault);
+        let addr_f = e.as_contract(&token, || {
+            stellar_confidential::storage::get_address_as_field_element(&e)
+        });
+        v.init_checks(&verifier, &auditor, &addr_f);
         let mut h = H {
+            auditor,
             e,
             employer,
             usdc,
@@ -341,4 +379,110 @@ impl H {
     pub fn set_time(&self, t: u64) {
         self.e.ledger().set_timestamp(t);
     }
+
+    /// A chain of prepared payments for `roster` from the vault's current
+    /// spendable commitment. `amount` gives each payment's amount.
+    pub fn chain(&mut self, roster: &[Terms], amount: impl Fn(&Terms) -> u128) -> StdVec<Prepared> {
+        let mut prev = self.ct_account(&self.vault).0;
+        let mut out = StdVec::new();
+        for t in roster {
+            let pvk = TokenClient::new(&self.e, &self.token)
+                .confidential_balance(&t.worker)
+                .viewing_public_key;
+            let r_t = self.rng.scalar();
+            let delta = b32(&self.e, &sub_q(&r_t, &t.r_a));
+            let c_new = point(&self.e, &self.rng.scalar());
+            let mut proof = Bytes::from(prev.clone());
+            proof.append(&Bytes::from(pvk));
+            let data =
+                self.transfer_data_with(commit(&self.e, amount(t), &r_t), c_new.clone(), proof);
+            let mut hb = data.clone();
+            hb.extend_from_array(&delta.to_array());
+            let hash: BytesN<32> = self.e.crypto().sha256(&hb).into();
+            out.push(Prepared {
+                id: t.id,
+                data,
+                delta,
+                hash,
+            });
+            prev = c_new;
+        }
+        out
+    }
+
+    pub fn transfer_data_with(
+        &mut self,
+        c_transfer: BytesN<64>,
+        c_spend_new: BytesN<64>,
+        proof: Bytes,
+    ) -> Bytes {
+        let e = &self.e;
+        let f = |rng: &mut Rng| b32(e, &rng.scalar());
+        let payload = TransferPayload {
+            c_spend_new,
+            c_transfer,
+            r_e_point: point(e, &self.rng.scalar()),
+            v_tilde: f(&mut self.rng),
+            b_tilde: f(&mut self.rng),
+            sigma: f(&mut self.rng),
+            v_tilde_aud_r: f(&mut self.rng),
+            r_tilde_aud_r: f(&mut self.rng),
+            v_tilde_aud_s: f(&mut self.rng),
+            b_tilde_aud_s: f(&mut self.rng),
+            r_tilde_aud_s: f(&mut self.rng),
+        };
+        TransferData { payload, proof }.to_xdr(e)
+    }
+
+    pub fn sign(&self, period: u32, plan: &[Prepared]) {
+        let (ids, hashes) = ids_hashes(&self.e, plan);
+        self.v.sign_plan(&period, &ids, &hashes);
+    }
+
+    pub fn uploads(&self, plan: &[Prepared], which: &[usize]) -> soroban_sdk::Vec<PlanUpload> {
+        let mut v = soroban_sdk::Vec::new(&self.e);
+        for &i in which {
+            v.push_back(PlanUpload {
+                index: i as u32,
+                transfer_data: plan[i].data.clone(),
+                delta: plan[i].delta.clone(),
+            });
+        }
+        v
+    }
+
+    /// Sign, upload everything, check everything: an armed plan.
+    pub fn arm(&self, period: u32, plan: &[Prepared]) {
+        self.sign(period, plan);
+        let all: StdVec<usize> = (0..plan.len()).collect();
+        self.v.upload_plan(&self.uploads(plan, &all));
+        while self.v.get_plan().armed_at == 0 {
+            self.v.check_plan(&3);
+        }
+    }
+
+    pub fn stub(&self) -> StubVerifierClient<'static> {
+        StubVerifierClient::new(&self.e, &self.verifier)
+    }
+}
+
+#[derive(Clone)]
+pub struct Prepared {
+    pub id: u32,
+    pub data: Bytes,
+    pub delta: BytesN<32>,
+    pub hash: BytesN<32>,
+}
+
+pub fn ids_hashes(
+    e: &Env,
+    plan: &[Prepared],
+) -> (soroban_sdk::Vec<u32>, soroban_sdk::Vec<BytesN<32>>) {
+    let mut ids = soroban_sdk::Vec::new(e);
+    let mut hashes = soroban_sdk::Vec::new(e);
+    for p in plan {
+        ids.push_back(p.id);
+        hashes.push_back(p.hash.clone());
+    }
+    (ids, hashes)
 }
