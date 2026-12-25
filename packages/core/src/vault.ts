@@ -136,7 +136,8 @@ export class VaultClient {
     try {
       return await this.rpc.view<import("./plan.ts").Plan>(this.id, "get_plan");
     } catch (e) {
-      if (/Error\(Contract, #24\)/.test(String((e as Error).message))) return null;
+      // #24: no plan. MissingValue: a 0.1 vault, which has no plans at all.
+      if (/Error\(Contract, #24\)|MissingValue/.test(String((e as Error).message))) return null;
       throw e;
     }
   };
@@ -144,7 +145,7 @@ export class VaultClient {
     try {
       return await this.rpc.view<import("./plan.ts").Commitment>(this.id, "get_commitment", [sc.u32(period)]);
     } catch (e) {
-      if (/Error\(Contract, #33\)/.test(String((e as Error).message))) return null;
+      if (/Error\(Contract, #33\)|MissingValue/.test(String((e as Error).message))) return null;
       throw e;
     }
   };

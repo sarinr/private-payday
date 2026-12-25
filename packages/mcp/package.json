@@ -1,0 +1,23 @@
+{
+  "name": "@payday/mcp",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server over stdio: an agent can check a prepared payroll and start payday, nothing else",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "test": "tsx test/run.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@payday/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@stellar/stellar-sdk": "17.4.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}
