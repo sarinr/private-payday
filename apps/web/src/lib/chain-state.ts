@@ -1,0 +1,69 @@
+// What the chain says about the payroll this tab works on, polled.
+import { useEffect, useState } from "react";
+import { VaultClient, type Agreement, type Commitment, type Item, type Plan, type Run } from "@payday/core";
+import { getRpc } from "./rpc.ts";
+import { useBook } from "./book.ts";
+
+export interface ChainState {
+  agreements: Record<number, Agreement>;
+  run: Run | null;
+  items: Item[];
+  plan: Plan | null;
+  commitment: Commitment | null;
+  joins: Record<string, string[]>;
+  surplus: bigint;
+  at: number;
+}
+
+const hexToBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
+
+export async function readChain(vault: string, period: number | undefined, agreementIds: number[], invites: string[]): Promise<ChainState> {
+  const vc = new VaultClient(await getRpc(), vault);
+  const ids = new Set<number>([...agreementIds, ...(await vc.liveAgreements())]);
+  const agreements: Record<number, Agreement> = {};
+  await Promise.all([...ids].map(async (id) => {
+    const a = await vc.agreement(id).catch(() => null);
+    if (a) agreements[id] = a;
+  }));
+  const run = period ? await vc.run(period).catch(() => null) : null;
+  const items = run ? await vc.items(period!) : [];
+  const [plan, commitment, surplus] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus().catch(() => 0n)]);
+  const joins: Record<string, string[]> = {};
+  await Promise.all(invites.map(async (i) => {
+    joins[i] = await vc.joins(hexToBytes(i)).catch(() => []);
+  }));
+  return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), at: Date.now() };
+}
+
+/** Polls every 5 s (and at once when `nudge` changes). */
+export function useChain(nudge = 0): { chain: ChainState | null; error: string | null; refresh: () => void } {
+  const book = useBook();
+  const [chain, setChain] = useState<ChainState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const vault = book?.company?.vault;
+  const period = book?.period;
+  const ids = (book?.team ?? []).map((m) => m.agreementId).filter((x): x is number => !!x).join(",");
+  const invites = (book?.team ?? []).map((m) => m.invite).filter((x): x is string => !!x).join(",");
+  useEffect(() => {
+    if (!vault) return;
+    let live = true;
+    const load = () =>
+      readChain(vault, period, ids ? ids.split(",").map(Number) : [], invites ? invites.split(",") : []).then(
+        (c) => {
+          if (live) {
+            setChain(c);
+            setError(null);
+          }
+        },
+        (e) => live && setError(String((e as Error).message)),
+      );
+    void load();
+    const t = setInterval(load, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [vault, period, ids, invites, nudge, tick]);
+  return { chain, error, refresh: () => setTick((n) => n + 1) };
+}
