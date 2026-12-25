@@ -662,7 +662,113 @@ fn discarded_plan_data_cannot_be_settled_early_by_a_stranger() {
     let (h, _ts, plan) = discarded(2);
     // The uploaded payments are public. Without the employer, before pay_by: refused.
     h.e.set_auths(&[]);
-    assert!(h.v.try_settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta).is_err());
+    assert!(h
+        .v
+        .try_settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta)
+        .is_err());
     h.e.mock_all_auths();
     assert_eq!(h.v.get_run(&P).settled, 0);
+}
+
+#[test]
+fn discarded_plan_data_the_employer_may_settle_before_pay_by() {
+    let (h, _ts, plan) = discarded(2);
+    let emp = h.employer.clone();
+    h.v.mock_auths(&[soroban_sdk::testutils::MockAuth {
+        address: &emp,
+        invoke: &soroban_sdk::testutils::MockAuthInvoke {
+            contract: &h.vault,
+            fn_name: "settle",
+            args: (P, plan[0].id, plan[0].data.clone(), plan[0].delta.clone()).into_val(&h.e),
+            sub_invokes: &[],
+        },
+    }]);
+    h.v.settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta);
+    assert_eq!(h.v.get_run(&P).settled, 1);
+    assert!(h.v.plan_discarded(&P));
+}
+
+#[test]
+fn discarded_plan_data_anyone_may_settle_from_pay_by() {
+    let (h, ts, plan) = discarded(2);
+    h.set_time(h.v.get_run(&P).pay_by);
+    h.e.set_auths(&[]);
+    h.v.settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta);
+    h.v.settle(&P, &plan[1].id, &plan[1].data, &plan[1].delta);
+    h.e.mock_all_auths();
+    assert_eq!(h.status(P), RunStatus::Settled);
+    let _ = ts;
+}
+
+#[test]
+fn new_plan_after_discard_while_a_stranger_tries_the_old_data() {
+    let (mut h, ts, old) = discarded(3);
+    let fresh = h.chain(&ts, |t| t.v);
+    h.sign(P, &fresh);
+    h.e.set_auths(&[]);
+    // While the new plan exists every settle is refused (vault-wide lock) ...
+    assert!(h
+        .v
+        .try_settle(&P, &old[0].id, &old[0].data, &old[0].delta)
+        .is_err());
+    h.e.mock_all_auths();
+    let all: StdVec<usize> = (0..3).collect();
+    h.v.upload_plan(&h.uploads(&fresh, &all));
+    while h.v.get_plan().armed_at == 0 {
+        h.v.check_plan(&3);
+    }
+    // ... and old payments are not plan payments.
+    assert_eq!(
+        h.v.try_upload_plan(&h.uploads(&old, &[0])),
+        Err(Ok(Error::PlanArmed))
+    );
+    payday(&h);
+    h.e.set_auths(&[]);
+    assert!(h
+        .v
+        .try_settle(&P, &old[0].id, &old[0].data, &old[0].delta)
+        .is_err());
+    pay_all(&h);
+    h.e.mock_all_auths();
+    assert_eq!(h.status(P), RunStatus::Settled);
+}
+
+#[test]
+fn discard_on_one_run_leaves_other_runs_open_to_anyone() {
+    let mut h = H::new();
+    h.stub().set_bind(&false);
+    let ts = team(&mut h, 2, P);
+    h.open(P);
+    h.fund(P, &ts);
+    let plan = h.chain(&ts, |t| t.v);
+    h.sign(P, &plan);
+    let emp = h.employer.clone();
+    h.v.discard_plan(&emp);
+    assert!(h.v.plan_discarded(&P));
+    assert!(!h.v.plan_discarded(&P2));
+    // Same run, stranger, before pay_by: refused. A run without a discarded plan: as today.
+    h.v.open_run(&P2, &(h.e.ledger().timestamp() + 30 * DAY));
+    h.fund(P2, &ts);
+    let (d, delta) = h.payment(&ts[0], ts[0].v);
+    h.e.set_auths(&[]);
+    assert!(h.v.try_settle(&P, &ts[0].id, &d, &delta).is_err());
+    h.v.settle(&P2, &ts[0].id, &d, &delta);
+    h.e.mock_all_auths();
+    assert_eq!(h.item(P2, ts[0].id).status, ItemStatus::Settled);
+}
+
+#[test]
+fn discard_by_a_stranger_after_pay_by_then_anyone_settles() {
+    let (mut h, ts) = funded(2);
+    let plan = h.chain(&ts, |t| t.v);
+    h.sign(P, &plan);
+    let all: StdVec<usize> = (0..2).collect();
+    h.v.upload_plan(&h.uploads(&plan, &all));
+    h.set_time(h.v.get_run(&P).pay_by + 1);
+    let stranger = Address::generate(&h.e);
+    h.v.discard_plan(&stranger);
+    h.e.set_auths(&[]);
+    h.v.settle(&P, &plan[0].id, &plan[0].data, &plan[0].delta);
+    h.e.mock_all_auths();
+    assert_eq!(h.v.get_run(&P).settled, 1);
 }

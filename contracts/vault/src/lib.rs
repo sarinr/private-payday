@@ -905,7 +905,8 @@ impl PayrollVault {
     /// # Authorization
     ///
     /// Anyone may call. Only the holder of the vault's spending key can make transfer data
-    /// that the token accepts.
+    /// that the token accepts. If a payday plan for this run was discarded (its payments are
+    /// public), only the employer may call until the run's `pay_by`.
     ///
     /// # Errors
     ///
@@ -916,6 +917,7 @@ impl PayrollVault {
     /// * `InvalidScalar` - `delta` is not below `q`.
     /// * `MalformedTransferData` - `transfer_data` does not decode, or its commitment is not
     ///   a valid point.
+    /// * `PlanActive` - A payday plan exists.
     /// * `PaymentDoesNotMatchAgreement` - The hidden payment does not equal the signed salary.
     ///
     /// # Events
@@ -934,6 +936,14 @@ impl PayrollVault {
         let mut run = load_run(&e, period)?;
         if run.status != RunStatus::Funded {
             return Err(Error::InvalidRunStatus);
+        }
+        // A discarded plan's payments were uploaded and are public: until
+        // pay_by only the employer may settle this run, so nobody can pay early
+        // against the employer's decision or block a new plan.
+        if e.storage().persistent().has(&DataKey::Discarded(period))
+            && e.ledger().timestamp() < run.pay_by
+        {
+            c.employer.require_auth();
         }
         pay_item(
             &e,

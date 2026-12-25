@@ -756,12 +756,29 @@ impl PayrollVault {
             return Err(Error::NotEmployer);
         }
         e.storage().persistent().remove(&DataKey::Plan);
+        let mark = DataKey::Discarded(plan.period);
+        e.storage().persistent().set(&mark, &true);
+        keep_alive(&e, &mark, plan.pay_by);
         PlanDiscarded {
             period: plan.period,
             by: caller,
         }
         .publish(&e);
         Ok(())
+    }
+
+    /// Returns true if a plan for `period` was discarded. Its payments were uploaded and are
+    /// public, so until the run's `pay_by` only the employer may `settle` that run.
+    ///
+    /// # Arguments
+    ///
+    /// * `period` - The month, `YYYYMM`.
+    ///
+    /// # Authorization
+    ///
+    /// Anyone may call.
+    pub fn plan_discarded(e: Env, period: u32) -> bool {
+        e.storage().persistent().has(&DataKey::Discarded(period))
     }
 
     /// Returns the payday plan.

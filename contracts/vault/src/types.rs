@@ -278,6 +278,9 @@ pub enum DataKey {
     Reserved,
     // Join requests for one invite id (temporary storage).
     Joins(BytesN<32>),
+    // Set when a plan for this run was discarded: its payments are public, so
+    // `settle` for the run needs the employer until `pay_by`.
+    Discarded(u32),
 }
 
 /// Contracts and values the vault needs to check payday plans, set once by the factory.
