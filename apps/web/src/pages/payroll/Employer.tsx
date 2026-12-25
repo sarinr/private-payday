@@ -47,6 +47,13 @@ function Team({ chain }: { chain: ChainState | null }) {
   const [name, setName] = useState(book.mode === "temp" ? "Acme Studio" : "");
   const emp = actors.employer();
 
+  // Temporary workers that have not joined yet (a failed or interrupted setup, or a reload): continue.
+  const pendingJoins = book.mode === "temp" && book.company && book.workers.some((w) => !w.joined);
+  useEffect(() => {
+    if (pendingJoins && !job.busy && !job.problem) void job.run("Workers join…", async (step) => joinTempWorkers(await getRpc(), step));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingJoins]);
+
   if (!book.company) {
     return (
       <Panel
@@ -395,7 +402,8 @@ export function EmployerView() {
   useEffect(() => {
     if (book.company && !book.period) updateBook((b) => (b.period = PERIOD_NOW));
   }, [book.company, book.period]);
-  const loading = book.company && !chain;
+  // Step 0 (Team) works without chain data, so it stays mounted while the first read arrives.
+  const loading = book.company && !chain && step > 0;
   return (
     <div className="wrap">
       <PayrollHead
