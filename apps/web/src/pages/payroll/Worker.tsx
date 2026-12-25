@@ -45,7 +45,7 @@ export function OfferCard({ company, offer, onSign, onDecline, busy }: { company
   return (
     <section className="offer" data-testid="offer">
       <p className="lead">{company} offers you</p>
-      <p className="big" data-testid="salary">{money(offer.v!)}</p>
+      <p className="big2" data-testid="salary">{money(offer.v!)}</p>
       <p className="soft">{unit()} a month, from {monthName(offer.start)}</p>
       <hr />
       <p className="soft">Only you, {company} and its auditor can see this amount. If a payment is even one unit short, the contract refuses it.</p>
@@ -82,8 +82,8 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
       <section className="panel" data-testid="my-pay">
         <div className="panel-body">
           <div className="bal">
-            {pay === null ? <Wait text="Reading your private balance…" /> : hide ? <span className="big"><span className="tint big-cover" role="img" aria-label="Hidden balance" /></span> : (
-              <span className="big" data-testid="balance">{pay.balance === null ? "Unknown" : `${money(pay.balance)} ${unit()}`}</span>
+            {pay === null ? <Wait text="Reading your private balance…" /> : hide ? <span className="big2"><span className="tint big-cover" role="img" aria-label="Hidden balance" /></span> : (
+              <span className="big2" data-testid="balance">{pay.balance === null ? "Unknown" : `${money(pay.balance)} ${unit()}`}</span>
             )}
             {pay && <Btn kind="link" onClick={() => setHide(!hide)}>{hide ? "Show" : "Hide"}</Btn>}
           </div>

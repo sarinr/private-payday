@@ -65,7 +65,7 @@ function KeysGate({ c, token, onKeys }: { c: Connection; token: string; onKeys: 
       })} disabled={!!job.busy} testid="create-keys">Create my keys</Btn>}
     >
       <p className="soft">Your wallet signs one fixed message, twice the first time, so the page can check that it always makes the same keys. The keys hide amounts and open your salary. They stay in this page's memory and are never stored or sent.</p>
-      <p className="soft small" data-testid="approvals">2 approvals in your wallet: the same message, twice.</p>
+      <p className="soft small" data-testid="approvals">{localStorage.getItem(`payday.keycheck.${c.address}.${token}`) === "same" ? "1 approval in your wallet: the key message." : "2 approvals in your wallet the first time: the same message, twice."}</p>
       {refused && <p className="err" role="alert" data-testid="keys-refused">{refused}</p>}
       {job.busy && <Wait text={job.busy} />}
       {job.problem && <ProblemBox p={job.problem} />}

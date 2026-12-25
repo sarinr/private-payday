@@ -33,6 +33,11 @@ async function viewAs(page: Page, key: string) {
 
 test.describe.configure({ mode: "serial" });
 
+// On failure, print what the page said (errors and progress lines), for the log.
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus) console.log(`PAGE TEXT AT FAILURE:\n${(await page.locator("main").innerText().catch(() => "")).slice(0, 2000)}`);
+});
+
 test("temporary-account payroll from start to paid, with no leaks", async ({ page }, info) => {
   test.skip(!["chrome", ...(process.env.PAYROLL_BROWSERS ?? "").split(",")].includes(info.project.name), "the full payroll runs in Chrome (PAYROLL_BROWSERS adds more)");
   test.setTimeout(2_700_000);
@@ -129,12 +134,14 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByText("The amount is hidden. The two addresses and the time are public.")).toBeVisible();
   await page.getByRole("button", { name: "Worker 2" }).click();
   await page.getByTestId("send-amount").fill("100");
+  mark("sending privately");
   await page.getByTestId("send-confirm").click();
   await expect(page.getByTestId("send-form")).toHaveCount(0, { timeout: 300_000 });
   await viewAs(page, "worker2");
   await expect(page.getByTestId("balance")).toContainText("4,209.90", { timeout: 120_000 });
   await page.getByTestId("withdraw-open").click();
   await page.getByTestId("withdraw-amount").fill("50");
+  mark("withdrawing");
   await page.getByTestId("withdraw-confirm").click();
   await expect(page.getByTestId("balance")).toContainText("4,159.90", { timeout: 300_000 });
   // Salary proof file.

@@ -59,7 +59,7 @@ export function Btn({ children, onClick, kind = "main", disabled, testid, type =
 export const STEPS = ["Team", "Money", "Payday", "Paid"] as const;
 export function Steps({ at }: { at: number }) {
   return (
-    <ol className="steps" aria-label="Payroll steps">
+    <ol className="steps2" aria-label="Payroll steps">
       {STEPS.map((s, i) => (
         <li key={s} className={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>
           <span aria-hidden="true">{i < at ? <Mark kind="ok" /> : i + 1}</span>

@@ -230,7 +230,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
     >
       <div className="two">
         <div>
-          <p className="big" data-testid="total">{money(total)}</p>
+          <p className="big2" data-testid="total">{money(total)}</p>
           <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
           {!temp && (
             <fieldset className="radios">
@@ -331,10 +331,11 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       foot={open ? "Payday is open. Anyone can press it." : `Opens on ${dayMonth(payBy)}${book.mode === "temp" ? ` (in ${mmss(left ?? 0)})` : ""}. Anyone can press it.`}
       action={<Btn onClick={() => job.run("Paying the team…", async (step) => {
         const rpc = await getRpc();
-        await payTeam(rpc, actors.employer() ?? (await actors.fee(rpc)), step);
+        // Paying needs nobody's permission: the page's fee account submits it.
+        await payTeam(rpc, await actors.fee(rpc), step);
       })} disabled={!open || !!job.busy} testid="pay-team">Pay the team</Btn>}
     >
-      <p className="big" data-testid="payday-date">{dayMonth(payBy)}</p>
+      <p className="big2" data-testid="payday-date">{dayMonth(payBy)}</p>
       <p className="soft">All {plan.ids.length} payments are ready and can't be changed. You can go offline.</p>
       {plan.paid > 0 && <p className="soft">Paid {plan.paid} of {plan.ids.length}; pressing again continues from the next one.</p>}
       <p><Btn kind="link" onClick={onAgent} testid="agent-link">Let an AI agent run it</Btn></p>

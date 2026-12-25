@@ -21,9 +21,16 @@ export async function createKeys(c: Connection, token: string): Promise<WalletKe
   const have = heldKeys(c.address, token);
   if (have) return have;
   const msg = keyMessage(token);
+  // The first time, two signatures are compared: a wallet that signs the same
+  // message differently cannot make the same keys again. Once a wallet passed,
+  // the page remembers that fact (never the signature) and asks once.
+  const checkedKey = `payday.keycheck.${c.address}.${token}`;
   const a = signatureBytes(await signMessageWith(c, msg));
-  const b = signatureBytes(await signMessageWith(c, msg));
-  if (!sameBytes(a, b)) throw new KeysRefused("Your wallet gave two different signatures for the same message, so it cannot make the same keys again. Use another wallet or a temporary account.");
+  if (localStorage.getItem(checkedKey) !== "same") {
+    const b = signatureBytes(await signMessageWith(c, msg));
+    if (!sameBytes(a, b)) throw new KeysRefused("Your wallet gave two different signatures for the same message, so it cannot make the same keys again. Use another wallet or a temporary account.");
+    localStorage.setItem(checkedKey, "same");
+  }
   const keys = await WalletKeys.from(a, token);
   held = { address: c.address, token, keys };
   return keys;
