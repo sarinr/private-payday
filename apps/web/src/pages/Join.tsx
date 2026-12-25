@@ -9,7 +9,7 @@ import { DEPLOYMENTS, NEW, NEW_CIRCLE } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { useJob } from "../lib/job.ts";
 import { fundWithFriendbot } from "../lib/cheat.ts";
-import { useConnection, walletSigner } from "../lib/wallet.ts";
+import { getConnection, useConnection, walletSigner } from "../lib/wallet.ts";
 import { SIGN_WARNING } from "../lib/keys.ts";
 import { KeysRefused, checkExistingAccount, createKeys } from "../lib/wallet-keys.ts";
 import { declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
@@ -81,6 +81,8 @@ export function JoinPage() {
 
   async function joinWithWallet() {
     setRefused(null);
+    const conn = getConnection();
+    if (!conn) return;
     await job.run("Waiting for your wallet…", async (step) => {
       const rpc = await getRpc();
       step("Approve the key message in your wallet (twice)…");

@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 
-const root = join(process.cwd(), "dist");
+const root = join(process.cwd(), process.env.DIST ?? "dist");
 const port = Number(process.env.PORT ?? 4173);
 // Rules as in Cloudflare's _headers: a path line ("/*" or an exact path), then
 // indented "Name: value" lines that apply to matching requests.

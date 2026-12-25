@@ -9,3 +9,4 @@ vendor/ct-sdk/*
 !vendor/ct-sdk/LICENSE
 *.log
 .DS_Store
+dist-wallet-test/
