@@ -182,3 +182,21 @@ check("reclaim delay 300 s is labelled a demo setting", good.company?.reclaimDel
   const r = evaluate(s, dep);
   check("run Settled but an item unpaid → FAILED", r.result === "FAILED");
 }
+
+// 0.2: the vault's plan checks must use the token's own verifier, registry and address field.
+{
+  const F = new Uint8Array(32).fill(7);
+  const with02 = (pc: { verifier: string; auditors: string; addr_f: Uint8Array } | "none") => {
+    const s = snapshot();
+    s.token = { ...s.token, addrF: F, planChecks: pc };
+    return evaluate(s, dep);
+  };
+  check("plan checks equal to the token's: VERIFIED", with02({ verifier: "VER", auditors: "AUD", addr_f: F }).label === "VERIFIED");
+  check("a 0.1 vault without plan checks is still VERIFIED", with02("none").label === "VERIFIED");
+  const wrongV = with02({ verifier: "OTHER", auditors: "AUD", addr_f: F });
+  check("plan checks with another verifier fail check 2", status(wrongV, 2) === "failed" && /another verifier/.test(wrongV.checks.find((c) => c.id === 2)!.detail));
+  const wrongA = with02({ verifier: "VER", auditors: "OTHER", addr_f: F });
+  check("plan checks with another auditor registry fail check 2", status(wrongA, 2) === "failed" && /another auditor registry/.test(wrongA.checks.find((c) => c.id === 2)!.detail));
+  const wrongF = with02({ verifier: "VER", auditors: "AUD", addr_f: new Uint8Array(32).fill(8) });
+  check("plan checks with another addr_f fail check 2", status(wrongF, 2) === "failed" && /address field/.test(wrongF.checks.find((c) => c.id === 2)!.detail));
+}

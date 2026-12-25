@@ -13,3 +13,4 @@ export * from "./salary-proof.ts";
 export * from "./plan.ts";
 export * from "./send.ts";
 export * from "./cctp.ts";
+export * from "./wiring.ts";

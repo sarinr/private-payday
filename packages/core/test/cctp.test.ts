@@ -10,7 +10,7 @@ check("forwarder bytes32 is 32 bytes", fwd.length === 66);
 const hook = forwarderHookData(vault);
 check("hook: 24 zero bytes, version 0, length 56, then the strkey", hook.length === 88 && hook.slice(0, 28).every((b) => b === 0) && hook[31] === 56 && new TextDecoder().decode(hook.slice(32)) === vault);
 check("hook round-trips", parseForwarderHook(hook) === vault);
-check("hook refuses a G… account and a typo", throws(() => forwarderHookData(Keypair.random().publicKey())) && throws(() => forwarderHookData(vault.slice(0, -1) + "A")));
+check("hook refuses a G… account and a typo", throws(() => forwarderHookData(Keypair.random().publicKey())) && throws(() => forwarderHookData(vault.slice(0, -1) + (vault.endsWith("A") ? "B" : "A"))));
 check("hook parse refuses a bad layout", parseForwarderHook(new Uint8Array(10)) === null && parseForwarderHook(Uint8Array.from([1, ...hook.slice(1)])) === null);
 
 // Amounts: measured on Base Sepolia, 2,500,000 net at 1.3 bps -> 2,500,326 sent, fee 325.

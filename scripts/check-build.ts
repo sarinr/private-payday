@@ -15,9 +15,11 @@
 // GitHub's attestation API needs a token: any GitHub token works.
 // Usage: GITHUB_TOKEN=$(gh auth token) pnpm check:build
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Asset, xdr } from "@stellar/stellar-sdk";
-import { Rpc } from "@payday/core";
-import { NETWORK, loadDeployment } from "./lib/net.ts";
+import { Rpc, checkFactoryWiring } from "@payday/core";
+import { NETWORK, ROOT, loadDeployment } from "./lib/net.ts";
 
 function leb(buf: Buffer, pos: number): [number, number] {
   let result = 0, shift = 0, b: number;
@@ -71,6 +73,14 @@ const targets: [string, string, string, typeof dep][] = [
   ["confidential_usdc", "Circle USDC confidential token", circle.contracts.token, circle],
   ["payday_vault", "Circle USDC run vault", (circle as unknown as { runs: { vault: string } }).runs.vault, circle],
 ];
+// 0.2 deployments, once they exist.
+const v02 = ["testnet-demo-v02", "testnet-circle-v02"].filter((n) => existsSync(join(ROOT, `deployments/${n}.json`))).map((n) => loadDeployment(n));
+for (const d of v02) {
+  const run = (d as unknown as { official_run?: { vault: string }; runs?: { vault: string } }).official_run?.vault ?? (d as unknown as { runs?: { vault: string } }).runs?.vault;
+  targets.push(["payday_factory", `${d.profile} factory`, d.contracts.factory, d], ["confidential_usdc", `${d.profile} confidential token`, d.contracts.token, d]);
+  if (run) targets.push(["payday_vault", `${d.profile} run vault`, run, d]);
+  if (!d.underlying_asset) targets.push(["demo_faucet", `${d.profile} test dollar (PTD)`, d.contracts.underlying, d]);
+}
 const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "payday-check-build" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
@@ -119,6 +129,19 @@ for (const [file, label, id, d] of targets) {
   const wasm = await r.contractWasmHash(circle.contracts.underlying);
   if (derived === circle.contracts.underlying && wasm === null) console.log(`PASS Circle testnet USDC ${derived}\n     Stellar Asset Contract of ${a.code}:${a.issuer} (address derived from code + issuer; no wasm to attest)`);
   else { console.log(`FAIL Circle testnet USDC: ${circle.contracts.underlying} vs derived ${derived}, wasm ${wasm}`); bad++; }
+}
+// 0.2: each factory gives vaults the token's own verifier, registry and address field.
+for (const d of v02) {
+  try {
+    const problems = await checkFactoryWiring(r, d.contracts.factory, d.contracts.token);
+    if (problems.length) {
+      console.log(`FAIL ${d.profile} plan checks: ${problems.join("; ")}`);
+      bad++;
+    } else console.log(`PASS ${d.profile} plan checks: the factory's verifier, auditor registry and address field are the token's stored ones`);
+  } catch (e) {
+    console.log(`COULD NOT CHECK ${d.profile} plan checks: ${(e as Error).message}`);
+    bad++;
+  }
 }
 console.log(bad ? `${bad} contract(s) failed build verification` : `all ${targets.length} contracts: wasm from testnet matches a GitHub attestation from the source_repo`);
 process.exit(bad ? 1 : 0);

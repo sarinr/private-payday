@@ -96,7 +96,16 @@ export interface Snapshot {
   isCompany: boolean;
   /** Null when there is no payroll vault at the address. */
   company: Company | null;
-  token: { wasmHash: string | null; verifier: unknown; auditor: unknown; underlying: unknown };
+  token: {
+    wasmHash: string | null;
+    verifier: unknown;
+    auditor: unknown;
+    underlying: unknown;
+    /** The token's stored address field (0.2 checks compare it with the vault's). */
+    addrF?: unknown;
+    /** The vault's plan checks (`get_checks`); "none" for a vault without them (0.1). */
+    planChecks?: { verifier: string; auditors: string; addr_f: Uint8Array } | "none";
+  };
   verifier: { wasmHash: string | null; admin: unknown; managerCount: number; vkSha256: Record<string, string | null> };
   run: Run | null;
   items: Item[];
@@ -162,6 +171,13 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     if (s.verifier.managerCount !== 0) problems.push("verifier still has a manager who could swap keys");
     for (const [name, want] of Object.entries(dep.verification_keys_sha256)) {
       if (s.verifier.vkSha256[name] !== want) problems.push(`verification key ${name} differs`);
+    }
+    // 0.2: the vault checks payday plans with the token's own verifier, registry and address field.
+    const pc = s.token.planChecks;
+    if (pc && pc !== "none") {
+      if (pc.verifier !== s.token.verifier) problems.push("vault checks plans with another verifier than the token's");
+      if (pc.auditors !== s.token.auditor) problems.push("vault checks plans with another auditor registry than the token's");
+      if (!eqBytes(pc.addr_f, s.token.addrF as Uint8Array)) problems.push("vault checks plans with another token address field than the token's");
     }
     push(2, "Token, verifier and verification keys match the deployment", problems.length ? "failed" : "passed",
       problems.length ? problems.join("; ") : "token, verifier, six verification keys; no one can change them");
@@ -585,7 +601,7 @@ export async function collectSnapshot(
   // the vault; if the vault points elsewhere they are read again from there.
   const readToken = async (id: string) => {
     const [store, wasmHash] = await Promise.all([must("the token", () => r.instanceStorage(id)), read("the token's code", () => r.contractWasmHash(id))]);
-    return { id, wasmHash, verifier: store.get('["Verifier"]'), auditor: store.get('["Auditor"]'), underlying: store.get('["UnderlyingAsset"]') };
+    return { id, wasmHash, verifier: store.get('["Verifier"]'), auditor: store.get('["Auditor"]'), underlying: store.get('["UnderlyingAsset"]'), addrF: store.get('["AddressAsField"]') };
   };
   const readVerifier = async (id: string) => {
     const names = Object.keys(dep.verification_keys_sha256);
@@ -606,10 +622,22 @@ export async function collectSnapshot(
   // Settled promises that are never awaited must not be reported as unhandled.
   early.token.catch(() => {});
   early.verifier.catch(() => {});
+  // A 0.1 vault has no plan checks (error 36); any other failure is a read error.
+  // A 0.1 vault has no get_checks (a missing function reads as not found);
+  // a 0.2 vault without them answers error 36. Any other failure is a read error.
+  const pPlanChecks = read("the vault's plan checks", async () => {
+    try {
+      return await v.checks();
+    } catch (e) {
+      if (/#36\b|ChecksNotSet/.test(String((e as Error)?.message ?? e))) return "none" as const;
+      throw e;
+    }
+  }).then((x) => x ?? ("none" as const));
+  pPlanChecks.catch(() => {});
   const pToken = pCompany.then(async (company) => {
     if (!company) return null;
     const { id: _, ...token } = company.token === dep.contracts.token ? await early.token : await readToken(company.token);
-    return token;
+    return { ...token, planChecks: await pPlanChecks };
   });
   const pVerifier = pToken.then(async (token) => {
     const id = String(token?.verifier ?? dep.contracts.verifier);

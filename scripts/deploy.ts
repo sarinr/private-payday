@@ -17,7 +17,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Address, Asset, Contract, Keypair, Operation, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { CIRCUIT_TYPE, H, pointToBytes, randomScalar, scalarMul, toHex32 } from "stellar-confidential-token-sdk";
-import { Rpc, keypairSigner, sc, type Signer } from "@payday/core";
+import { Rpc, checkFactoryWiring, keypairSigner, sc, type Signer } from "@payday/core";
 import { NETWORK, ROOT, VK_SHA256, committedWasm, friendbotFund, link, sha256 } from "./lib/net.ts";
 
 const arg = (name: string, d: string) => {
@@ -121,6 +121,13 @@ export async function deploy(profile = "testnet-demo-v02", reclaimDelay?: bigint
     [sc.addr(token), sc.addr(faucet), sc.addr(auditors), sc.bytes(vaultHash), sc.u64(delay), sc.addr(verifier)],
     "factory",
   );
+
+  // 8b. The factory gives every vault a verifier, registry and token address
+  // field for checking plans; they must be the token's own. Checked before the
+  // factory gets the registry role, so no company can exist with a mismatch.
+  const wiring = await checkFactoryWiring(r, factory, token);
+  if (wiring.length) throw new Error(`STOP: the factory does not match the token, no company can be created:\n  ${wiring.join("\n  ")}`);
+  console.log("factory checks match the token's stored verifier, auditor registry and address field");
 
   // 9. Hand the auditor registry to the factory, then step away.
   note("auditors: grant manager to factory", (await call(auditors, "grant_role", [sc.addr(factory), manager, sc.addr(D)])).hash);
