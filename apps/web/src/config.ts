@@ -9,8 +9,17 @@ export const DEPLOYMENT = deployment as unknown as Deployment & { official_run: 
 export const OFFICIAL = DEPLOYMENT.official_run;
 /** The Circle testnet USDC deployment and its two-month run. */
 export const CIRCLE = circle as unknown as Deployment & { runs: { vault: string; periods: number[] } };
+// 0.2: new payrolls use the 0.2 factory. Until the release deployment
+// (testnet-demo-v02.json) exists, branch builds use the 0.2 test deployment.
+const v02 = import.meta.glob("../../../deployments/testnet-{demo-v02,circle-v02,v02-test}.json", { eager: true, import: "default" }) as Record<string, Deployment>;
+const pick = (name: string) => Object.entries(v02).find(([k]) => k.endsWith(`/${name}.json`))?.[1];
+/** The deployment new payrolls are created in (test dollars). */
+export const NEW: Deployment & { official_run?: { vault: string; period: number } } = (pick("testnet-demo-v02") ?? pick("testnet-v02-test")) as Deployment;
+/** The 0.2 Circle testnet USDC deployment, once it exists. */
+export const NEW_CIRCLE = pick("testnet-circle-v02");
+
 /** Known deployments, the default first. Verification picks one by asking each factory. */
-export const DEPLOYMENTS: Deployment[] = [DEPLOYMENT, CIRCLE];
+export const DEPLOYMENTS: Deployment[] = [DEPLOYMENT, CIRCLE, ...[NEW, NEW_CIRCLE].filter((d): d is Deployment => !!d && d !== DEPLOYMENT)];
 export const CHEAT = cheat as unknown as {
   vault: string;
   period: number;

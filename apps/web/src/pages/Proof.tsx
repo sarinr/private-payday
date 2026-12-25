@@ -9,6 +9,19 @@ type Shown = SalaryProofResult | { result: "TOO_BIG" } | null;
 /** Checks a worker's salary proof file. The file is read in this browser and never uploaded. */
 export function ProofPage() {
   useTitle("Check a salary proof");
+  return (
+    <div className="wrap hero">
+      <div>
+        <h1>Check a salary proof</h1>
+        <p className="say">A worker can give you a file that proves their own salary in one payroll. This page reads it in your browser and checks it against Stellar testnet. The file is never uploaded.</p>
+      </div>
+      <ProofChecker />
+    </div>
+  );
+}
+
+/** The proof file picker and result. */
+export function ProofChecker() {
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<Shown>(null);
   const [text, setText] = useState<string | null>(null);
@@ -26,12 +39,8 @@ export function ProofPage() {
   }
 
   return (
-    <div className="wrap hero">
-      <div>
-        <h1>Check a salary proof</h1>
-        <p className="say">A worker can give you a file that proves their own salary in one payroll. This page reads it in your browser and checks it against Stellar testnet. The file is never uploaded.</p>
-        <div className="key"><span>It proves that this payroll paid this worker account this salary for that month. It does not prove that the person who gave you the file controls the worker account, or who the employer is in real life.</span></div>
-      </div>
+    <div>
+      <p className="soft">It proves that this payroll paid this worker account this salary for that month. It does not prove that the person who gave you the file controls the worker account, or who the employer is in real life.</p>
       <section className="sheet" aria-label="Salary proof check">
         <div className="title"><h2>Proof file</h2><span>Read in this browser only</span></div>
         <div className="act">
