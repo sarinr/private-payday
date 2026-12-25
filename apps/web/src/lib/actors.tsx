@@ -53,6 +53,8 @@ const Ctx = createContext<Actors | null>(null);
 export function ActorsProvider({ actors, children }: { actors: Actors; children: ReactNode }) {
   return <Ctx.Provider value={actors}>{children}</Ctx.Provider>;
 }
+// One shared object: a new one per render would re-run every effect that depends on it.
+const TEMP = tempActors();
 export function useActors(): Actors {
-  return useContext(Ctx) ?? tempActors();
+  return useContext(Ctx) ?? TEMP;
 }
