@@ -69,3 +69,23 @@ Payment data is not deleted after paying: deleting costs a write and Soroban ref
 ## Funding commitments
 
 `cancel_run` deletes the run's commitment and releases its reservation. A reopened run can have a different roster and `c_sum`, so it needs a new `commit_funding`. `fund_run` also deletes a commitment for its run: money that arrived for it becomes surplus.
+
+## Discarded plans
+
+`discard_plan` records that the run had a plan (`plan_discarded(period)`). Its payments were uploaded, so they are public and still valid against the vault's balance. Until the run's `pay_by`, `settle` for that run needs the employer's signature, so nobody can pay early against the employer's decision or block a new plan. From `pay_by` on, `settle` is open to anyone, as for every run. Runs that never had a discarded plan behave as in 0.1.
+
+Tests: `discarded_plan_data_*`, `new_plan_after_discard_while_a_stranger_tries_the_old_data`, `discard_on_one_run_leaves_other_runs_open_to_anyone`, `discard_by_a_stranger_after_pay_by_then_anyone_settles`.
+
+## Plan checks use the token's own contracts
+
+The token stores its verifier, auditor registry and address field and has no getter for them. `check_plan` uses the ones the factory gave the vault. If they differed, a plan could be armed and never be payable. So:
+- the deploy script reads the token's ledger entry and stops before the factory gets the registry role (before any company can exist) if `checks()` or `config()` differ;
+- `pnpm check:build` repeats that comparison for the 0.2 deployments;
+- verification compares the vault's `get_checks()` with the token's stored values; a mismatch fails check 2; a read error is "could not check".
+
+## Limits
+
+- One plan per vault at a time. The next month can't be funded until this month's prepared payday is paid.
+- A month can use a prepared payday only if nobody in it has been paid, reclaimed or has given up their item. Otherwise the employer pays that month the ordinary way, one signed payment at a time; the app explains this and offers it.
+- Uploaded payments are public before payday. They carry the same hidden data as a normal payment, not the amounts.
+- A plan's storage rent is paid by whoever uploads: about 0.022 testnet XLM per payment per day until `pay_by` plus 7 days.
