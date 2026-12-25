@@ -174,3 +174,24 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
     expect(urls.join("\n")).not.toContain(k);
   }
 });
+
+test("get paid with a temporary account: a demo company hires you, pays you, you withdraw", async ({ page }, info) => {
+  test.skip(!["chrome", ...(process.env.PAYROLL_BROWSERS ?? "").split(",")].includes(info.project.name), "runs in Chrome (PAYROLL_BROWSERS adds more)");
+  test.setTimeout(1_800_000);
+  await page.goto("/payroll");
+  await page.getByTestId("task-paid").click();
+  await page.getByTestId("acct-temp").click();
+  await page.getByTestId("start-go").click();
+  await page.getByTestId("get-paid-go").click();
+  await expect(page.getByTestId("offer")).toBeVisible({ timeout: 600_000 });
+  await expect(page.getByTestId("salary")).toHaveText("3,150.00");
+  await shot(page, "get-paid-offer", info.project.name);
+  await page.getByTestId("sign-offer").click();
+  await expect(page.getByTestId("my-pay")).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByTestId("balance")).toContainText("3,150.00", { timeout: 900_000 });
+  await shot(page, "get-paid-pay", info.project.name);
+  await page.getByTestId("withdraw-open").click();
+  await page.getByTestId("withdraw-amount").fill("150");
+  await page.getByTestId("withdraw-confirm").click();
+  await expect(page.getByTestId("balance")).toContainText("3,000.00", { timeout: 300_000 });
+});
