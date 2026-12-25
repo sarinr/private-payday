@@ -7,7 +7,7 @@ import { useActors } from "../../lib/actors.tsx";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
-import { PERIOD_NOW, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, planBlocked, prepareAndSign, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, planBlocked, prepareAndSign, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Panel, PayrollHead, Steps, Tx, Wait, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
 import { Go, ProblemBox, useTitle } from "../../components/ui.tsx";
 import { Activity } from "../../components/Activity.tsx";
@@ -225,7 +225,8 @@ function MoneyLock({ chain }: { chain: ChainState }) {
       const rpc = await getRpc();
       const payBy = when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : defaultPayBy(false);
       await openRun(rpc, emp!, period, payBy);
-      if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, true, step);
+      // Test dollars come from the demo faucet; Circle testnet USDC must already be in the wallet.
+      if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, !dep().underlying_asset, step);
     });
   }
   return (
@@ -249,7 +250,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
         </div>
         <FundingSource total={total} value={source} onChange={setSource} temp={temp} period={period} payBy={() => (when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : defaultPayBy(false))} />
       </div>
-      {source.kind === "stellar" && <Approvals n={3} what="open the month, get test dollars, lock the money" />}
+      {source.kind === "stellar" && (dep().underlying_asset ? <Approvals n={2} what="open the month, lock the money (the USDC must be in your wallet)" /> : <Approvals n={3} what="open the month, get test dollars, lock the money" />)}
       {job.busy && <Wait text={job.busy} />}
       {job.problem && <ProblemBox p={job.problem} />}
     </Panel>
