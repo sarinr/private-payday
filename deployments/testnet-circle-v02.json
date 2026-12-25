@@ -1,0 +1,70 @@
+{
+  "profile": "testnet-circle-v02",
+  "network": {
+    "name": "testnet",
+    "rpc": "https://soroban-testnet.stellar.org",
+    "passphrase": "Test SDF Network ; September 2015",
+    "protocol": 30
+  },
+  "deployed_at": "2026-12-25T12:43:38.638Z",
+  "deployer": "GBLWFEAHINOTV75K6632M3V2REQIQRXQAR7RVDHTEBFOJEXGGHX2Q5PJ",
+  "reclaim_delay_secs": 300,
+  "contracts": {
+    "underlying": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "underlying_kind": "Circle testnet USDC (USDC issued by GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5), through its Stellar Asset Contract",
+    "verifier": "CB5CWWMJV2G3G2Q2XM7JDRCYNEJZPSXDE72TNYVXTGUOQQVEF2H6KU2D",
+    "auditors": "CDDESCPVH2WSWCQXCGAZXQ6QQSUUNA3VS7LHUGAODQ3H2SOZ2XXI2XTS",
+    "token": "CDYGYUKH2TAQWQZIZBQV34VHLLOS4FKUPNVWA62BFW74NTJF422RTW2G",
+    "factory": "CBPEAZSP3BKDOWY5OJSMTDYY3XWAG3YU3NNVS523H4O3QZWI4YDCRM57"
+  },
+  "wasm_hashes": {
+    "payday_vault": "84a372e7d3a03af5112b12cbdca11665a98cb917fd4510785ddbd53e1bcc166d",
+    "payday_factory": "31f23cfa261b86c43a8131096781026f1a2ca7033bea112163349ad5a93e9736",
+    "confidential_usdc": "cecc69dc438907b68901a231a31e9672eced74575ed2157895783fb286ca8861",
+    "confidential_verifier_example": "78a749ca2586661fa6a97108db617bc7e9b3a960c328c925cd7c9639be371cfb",
+    "confidential_auditor_example": "bf167124eea10028b74396f50ce0d32e453ff900f1e414a74ea9599a63c9d2e8"
+  },
+  "verification_keys_sha256": {
+    "register": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51",
+    "withdraw": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74",
+    "transfer": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963",
+    "set_spender": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656",
+    "spender_transfer": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc",
+    "clawback": "665eb9cf680c89228084647b0d601183f44678c259ed400bd08226024310560b"
+  },
+  "verification_keys_source": "OpenZeppelin/stellar-contracts v0.8.0 ddc327eb92d63709436da3a8455f641c2d5476c5",
+  "auditor0_public_key": "088a8b6ca02090aedb81553fe5e9c80c324c5d760bea01501c429d6eced0158917f02d26d24fcf3fd23526b3413f71e6d164d7fb85e9d2017df6ebb6383e868b",
+  "underlying_asset": {
+    "code": "USDC",
+    "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "symbol": "USDC",
+    "decimals": 7
+  },
+  "roles": {
+    "verifier_admin": null,
+    "verifier_deployer_manager": null,
+    "verifier_manager_count": 0,
+    "auditors_admin": null,
+    "auditors_deployer_manager": null,
+    "auditors_factory_manager": true,
+    "auditors_manager_count": 1
+  },
+  "transactions": {
+    "create verifier": "https://stellar.expert/explorer/testnet/tx/8fc457e409e3d93a6c1b94a75b28a9486c9440df95fd816097aa2ece25e0e05c",
+    "register vk register": "https://stellar.expert/explorer/testnet/tx/9bf69d6561392c4ed79916b3c90ddd5d7358fffb09b8773f81fd7b7ffb662ebe",
+    "register vk withdraw": "https://stellar.expert/explorer/testnet/tx/075f590e33d17837593e77c3ed412b4f687c6929cc15bdb86e41ee2c315707a1",
+    "register vk transfer": "https://stellar.expert/explorer/testnet/tx/37f5cf0fcf96794a2c23a87812442d35c3a7e9283e345b5e17a6eda652244323",
+    "register vk set_spender": "https://stellar.expert/explorer/testnet/tx/bd5cc43c4ea3093f88960c8e78a82ed057bfd49f2c9f09af9eeb3665c9517605",
+    "register vk spender_transfer": "https://stellar.expert/explorer/testnet/tx/9a9e8ac9d3d5af039999fe5963389978c68fb8e79ff51e7bf9d1bd1161330357",
+    "register vk clawback": "https://stellar.expert/explorer/testnet/tx/b5e257c26e82ee2265cebbf5542e99437df91cdfd21425da1feaae98a29e1fd2",
+    "verifier: revoke deployer manager": "https://stellar.expert/explorer/testnet/tx/4462ca4327a57d8896ee7daa7e77ec1263c80ab8c0f9b033c3cc9408301dc88d",
+    "verifier: renounce admin": "https://stellar.expert/explorer/testnet/tx/56ebfb8f746c31fb7f796a6b60f51bb823db64da5409f011ea9278e22ef0014c",
+    "create auditor registry": "https://stellar.expert/explorer/testnet/tx/35562b2d40c1a50dfc1e9b813a2d113f825aeec9a3846baad778f48a83c6271d",
+    "register auditor id 0": "https://stellar.expert/explorer/testnet/tx/17bb83be153926fe94422331e47620d107847f6bccacbc5ff02ff7d055f5a5d8",
+    "create confidential token": "https://stellar.expert/explorer/testnet/tx/a2c3eae543c362b80983249ebb2fc7ed472a7d0dcf2a7b243dff2bbf35387b01",
+    "create factory": "https://stellar.expert/explorer/testnet/tx/f8ed1c6eb0de63e9df3f711fa8b4f750cc8fafd031f3bfb8426e9a4eb9e12eca",
+    "auditors: grant manager to factory": "https://stellar.expert/explorer/testnet/tx/f2cd5d2e16374a615c05928abb051ec6034979acd1e8783871dd9e177d16356a",
+    "auditors: revoke deployer manager": "https://stellar.expert/explorer/testnet/tx/d850eb28c21012beed3a33458cd04415b38294d2f9e4642f531098de811fced2",
+    "auditors: renounce admin": "https://stellar.expert/explorer/testnet/tx/022fe68542519e519e6da7ad0811cc7a6aac072b856de38e13d20ab01c178215"
+  }
+}
