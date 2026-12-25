@@ -101,17 +101,27 @@ try {
   // An invite keeps at most 5 join requests: a new invite id for every five workers.
   let invite = new Uint8Array(randomBytes(32));
   const workers: { a: ReturnType<typeof actor>; keys: ReturnType<typeof newAccountKeys>; auditorSecret: bigint; auditorId: number }[] = [];
-  for (let i = 0; i < N; i++) {
-    if (i > 0 && i % 5 === 0) invite = new Uint8Array(randomBytes(32));
+  const joinOne = async (i: number) => {
     const a = actor();
     await fund(a.kp);
     const keys = newAccountKeys(T);
     const auditorSecret = randomScalar();
     const reg = await buildRegistration(provers, keys, a.address);
-    const s = await rpc.send(a.signer, factory.joinOp(a.address, vault, invite, scalarMul(auditorSecret, H), reg), "join");
+    const s = await factory.join(a.signer, { worker: a.address, vault, inviteId: invite, auditorPoint: scalarMul(auditorSecret, H), registerData: reg }, { onRetry: (n) => log(`  join ${i + 1}: another join took the id first; attempt ${n}`) });
     const auditorId = Number(scValToNative(s.returnValue!));
-    if (i < 2 || i === N - 1) await measure(`join (worker ${i + 1})`, s, { auditor_id: auditorId });
-    workers.push({ a, keys, auditorSecret, auditorId });
+    return { a, keys, auditorSecret, auditorId, s };
+  };
+  // The first two workers join at the same moment (they compete for the next auditor id).
+  const pair = await Promise.all([joinOne(0), ...(N > 1 ? [joinOne(1)] : [])]);
+  for (const [i, w] of pair.entries()) {
+    await measure(`join (worker ${i + 1}, at the same time as the other${w.s.attempts > 1 ? `, attempt ${w.s.attempts}` : ""})`, w.s, { auditor_id: w.auditorId });
+    workers.push(w);
+  }
+  for (let i = pair.length; i < N; i++) {
+    if (i % 5 === 0) invite = new Uint8Array(randomBytes(32));
+    const w = await joinOne(i);
+    if (i === N - 1) await measure(`join (worker ${i + 1})`, w.s, { auditor_id: w.auditorId });
+    workers.push(w);
     if (i >= 5 && (i + 1) % 5 === 0) log(`  ${i + 1} joined`);
   }
   const joins = await vc.joins(invite);
