@@ -1,26 +1,30 @@
 // The employer's four steps: Team, Money, Payday, Paid. The step comes from
-// the chain, so a reload continues where the payroll is.
-import { useEffect, useState } from "react";
+// the chain, so a reload continues where the payroll is. With temporary
+// accounts, locking the money also prepares payday at once, and payday is set
+// just after the measured signing time.
+import { useEffect, useState, type ReactNode } from "react";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, updateBook, useBook, type Member } from "../../lib/book.ts";
 import { useActors } from "../../lib/actors.tsx";
+import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
-import { useJob } from "../../lib/job.ts";
+import { useJob, type Job } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
-import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, planBlocked, prepareAndSign, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
-import { Addr, Btn, Panel, PayrollHead, Steps, Tx, Wait, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
-import { Go, ProblemBox, useTitle } from "../../components/ui.tsx";
-import { Activity } from "../../components/Activity.tsx";
-import { FundingSource, type Source } from "../../components/Funding.tsx";
+import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { Addr, Btn, Panel, PayrollHead, Skel, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
+import { Cover, Go, useTitle } from "../../components/ui.tsx";
+import { ActivityDrawer } from "../../components/Activity.tsx";
+import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
 import { AgentPanel } from "./Agent.tsx";
-
 
 /** Which step the payroll is at, from chain. */
 export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): number {
   if (!b?.company || !c) return 0;
   const offered = b.team.filter((m) => m.agreementId);
   const signed = offered.filter((m) => c.agreements[m.agreementId!]?.status === 1);
-  if (!offered.length || signed.length < offered.length || offered.length < b.team.filter((m) => m.worker).length) return 0;
+  // A declined offer is settled: the month goes on with those who signed.
+  const waiting = offered.filter((m) => c.agreements[m.agreementId!]?.status === 0);
+  if (!signed.length || waiting.length || offered.length < b.team.filter((m) => m.worker).length) return 0;
   if (!c.run || c.run.status === 0 || c.run.status === 1) return 1;
   if (c.run.status === 2) return 2;
   return 3;
@@ -32,6 +36,19 @@ function Approvals({ n, what }: { n: number; what: string }) {
   return <p className="soft small" data-testid="approvals">{n === 1 ? "1 approval" : `${n} approvals`} in your wallet: {what}.</p>;
 }
 
+/** The main button, or "Unlock my payroll" while the wallet's keys are not in memory. */
+function MainAction({ children }: { children: ReactNode }) {
+  const a = useActors();
+  if (a.locked && a.unlock) return <Btn onClick={a.unlock} loading={!!a.unlockJob?.busy} wallet testid="unlock">Unlock my payroll</Btn>;
+  return <>{children}</>;
+}
+
+/** A panel's job, or the unlock job while it runs or failed (its error shows in the same panel). */
+function useStepJob(job: Job): Job {
+  const a = useActors();
+  return a.locked && a.unlockJob && (a.unlockJob.busy || a.unlockJob.problem) ? a.unlockJob : job;
+}
+
 // ---- Team ----------------------------------------------------------------
 
 /** The invite link holds only the vault and a random invite id, in the fragment (never sent to a server). */
@@ -40,36 +57,46 @@ export const inviteLink = (vault: string, invite: string) => `${location.origin}
 function Team({ chain }: { chain: ChainState | null }) {
   const book = useBook()!;
   const actors = useActors();
-  const job = useJob();
+  const job = useJob("team");
+  const shown = useStepJob(job);
   const [salaries, setSalaries] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [name, setName] = useState(book.mode === "temp" ? "Acme Studio" : "");
   const emp = actors.employer();
 
-  // Temporary workers that have not joined yet (a failed or interrupted setup, or a reload): continue.
-  const pendingJoins = book.mode === "temp" && book.company && book.workers.some((w) => !w.joined);
+  // A company whose creation or joins were cut short (a failure or a reload): continue.
+  const pending = book.mode === "temp" && ((!book.company && !!book.pendingCompany) || (!!book.company && book.workers.some((w) => !w.joined)));
   useEffect(() => {
-    if (pendingJoins && !job.busy && !job.problem) void job.run("Workers join…", async (step) => joinTempWorkers(await getRpc(), step));
+    if (pending && !job.busy && !job.problem) {
+      void job.run("Continuing…", async (step) => {
+        const rpc = await getRpc();
+        if (!getBook()!.company && !(await resumeCompany(rpc))) {
+          step("Creating the company…");
+          await createCompany(rpc, emp!, getBook()!.pendingCompany!.name, await actors.companyKeys());
+        }
+        await joinTempWorkers(rpc, step);
+      }, { long: true });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingJoins]);
+  }, [pending]);
 
   if (!book.company) {
     return (
       <Panel
+        key="name"
         title="Name your company"
+        job={shown}
         foot="The name is public. Salaries are not."
-        action={<Btn onClick={() => job.run("Creating the company…", async (step) => {
+        action={<MainAction><Btn onClick={() => void job.run("Creating the company…", async (step) => {
           const rpc = await getRpc();
           await createCompany(rpc, emp!, name.trim() || "Acme Studio", await actors.companyKeys());
           if (getBook()!.mode === "temp") await joinTempWorkers(rpc, step);
-        })} disabled={!!job.busy || !emp || !name.trim()} testid="create-company">Create company</Btn>}
+        }, { long: true })} loading={!!job.busy} disabled={!emp || !name.trim()} wallet testid="create-company">Create company</Btn></MainAction>}
       >
         <label className="lbl" htmlFor="co-name">Company name</label>
-        <input id="co-name" className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} data-testid="company-name" />
+        <input id="co-name" className="inp" value={name} onChange={(e) => { setName(e.target.value); job.clear(); }} maxLength={40} disabled={!!job.busy} data-testid="company-name" />
         <Approvals n={1} what="create the company" />
-        {job.busy && <Wait text={job.busy} />}
-        {job.problem && <ProblemBox p={job.problem} />}
       </Panel>
     );
   }
@@ -80,6 +107,7 @@ function Team({ chain }: { chain: ChainState | null }) {
     if (a?.status === 2) return <span className="bad-t">Declined</span>;
     if (a?.status === 0) return <span className="wait-t">Offered, waiting for a signature</span>;
     if (m.worker) return <span>Joined, <Addr id={m.worker} /></span>;
+    if (book.mode === "temp") return <span className="wait-t">Joining…</span>;
     const asked = m.invite ? chain?.joins[m.invite] ?? [] : [];
     if (asked.length) {
       // Anyone with the link can join: show who did, and confirm before an offer.
@@ -106,29 +134,41 @@ function Team({ chain }: { chain: ChainState | null }) {
   const valid = parsed.length > 0 && parsed.every((p) => p.v !== null && p.v > 0n);
   const offeredUnsigned = book.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain?.agreements[m.agreementId]?.status === 0);
   const temp = book.mode === "temp";
+  const note = temp && offeredUnsigned.length > 0 ? (
+    <span data-testid="switch-hint">
+      Each worker signs their own salary.{" "}
+      {offeredUnsigned.map(({ i }) => (
+        <Btn key={i} kind="link" onClick={() => setView(`worker:${i}`)} testid={`view-worker-${i}`}>View as Worker {i + 1}</Btn>
+      ))}
+    </span>
+  ) : "Only you, the worker and your auditor see each salary.";
 
   return (
     <Panel
+      key="team"
       title="Agree salaries"
       testid="team"
-      foot="Only you, the worker and your auditor see each salary."
-      action={ready.length > 0 ? (
-        <Btn onClick={() => job.run("Sealing the salaries to each worker…", async () => {
-          const vault = getBook()!.company!.vault;
-          await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW, actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
-        })} disabled={!valid || !!job.busy || !emp} testid="send-offers">Send {ready.length} {ready.length === 1 ? "offer" : "offers"}</Btn>
+      job={shown}
+      foot={note}
+      action={ready.length > 0 || job.busy ? (
+        <MainAction>
+          <Btn onClick={() => void job.run("Sealing the salaries to each worker…", async () => {
+            const vault = getBook()!.company!.vault;
+            await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW, actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
+          })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
+        </MainAction>
       ) : undefined}
     >
       <div className="table-wrap" role="region" aria-label="Team" tabIndex={0}>
-        <table className="t">
+        <table className="t team-t">
           <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Agreement</th></tr></thead>
           <tbody>
             {book.team.map((m, i) => (
               <tr key={i}>
                 <th scope="row">{m.name}</th>
-                <td>
-                  {m.agreementId ? (m.v ? money(BigInt(m.v)) : "Hidden") : m.worker ? (
-                    <input className="inp num" inputMode="decimal" aria-label={`Salary for ${m.name}`} placeholder="0.00" value={salaries[i] ?? ""} onChange={(e) => setSalaries({ ...salaries, [i]: e.target.value })} data-testid={`salary-${i}`} />
+                <td className="sal-cell">
+                  {m.agreementId ? (m.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />) : m.worker ? (
+                    <input className="inp num" inputMode="decimal" aria-label={`Salary for ${m.name}`} placeholder="0.00" value={salaries[i] ?? ""} onChange={(e) => { setSalaries({ ...salaries, [i]: e.target.value }); job.clear(); }} disabled={!!job.busy} data-testid={`salary-${i}`} />
                   ) : "—"}
                 </td>
                 <td>{status(m)}</td>
@@ -145,26 +185,14 @@ function Team({ chain }: { chain: ChainState | null }) {
         </form>
       )}
       <Approvals n={ready.length ? 1 : 0} what="send every offer at once" />
-      {temp && offeredUnsigned.length > 0 && (
-        <p className="soft" data-testid="switch-hint">
-          Each worker signs their own salary.{" "}
-          {offeredUnsigned.map(({ i }) => (
-            <Btn key={i} kind="link" onClick={() => setView(`worker:${i}`)} testid={`view-worker-${i}`}>View as Worker {i + 1}</Btn>
-          ))}
-        </p>
-      )}
-      {job.busy && <Wait text={job.busy} />}
-      {job.problem && <ProblemBox p={job.problem} />}
     </Panel>
   );
 }
 
 // ---- Money ---------------------------------------------------------------
 
-/** Testnet demo payday: a few minutes from now, or the end of the month. */
-function defaultPayBy(temp: boolean): number {
-  const now = Math.floor(Date.now() / 1000);
-  if (temp) return now + 4 * 60;
+/** A wallet employer's default payday: the end of this month. */
+function monthEnd(): number {
   const d = new Date();
   return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 17) / 1000);
 }
@@ -190,69 +218,91 @@ function RecoverSalaries({ chain, missing }: { chain: ChainState; missing: { m: 
     if (!wrong.length) updateBook((b) => { for (const [i, f] of Object.entries(found)) Object.assign(b.team[Number(i)]!, f); });
   }
   return (
-    <Panel title="Enter the salaries again" testid="recover-salaries" foot="This browser does not keep salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={save} testid="recover-save">Check and continue</Btn>}>
+    <Panel title="Enter the salaries again" testid="recover-salaries" foot="This browser has no copy of these salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={save} testid="recover-save">Check and continue</Btn>}>
       {missing.map(({ m, i }) => (
         <p key={i}>
           <label className="lbl" htmlFor={`rec-${i}`}>{m.name}</label>
-          <input id={`rec-${i}`} className="inp num" inputMode="decimal" value={vals[i] ?? ""} onChange={(e) => setVals({ ...vals, [i]: e.target.value })} aria-invalid={bad.includes(i)} />
-          {bad.includes(i) && <span className="err"> Not the signed salary.</span>}
+          <input id={`rec-${i}`} className="inp num" inputMode="decimal" value={vals[i] ?? ""} onChange={(e) => setVals({ ...vals, [i]: e.target.value })} aria-invalid={bad.includes(i)} aria-describedby={`rec-${i}-err`} />
+          <span id={`rec-${i}-err`} className="err">{bad.includes(i) ? " Not the signed salary." : ""}</span>
         </p>
       ))}
     </Panel>
   );
 }
 
+/** Signed salaries this browser does not know (a wallet employer in a new browser, or before Unlock). */
+function useMissing(chain: ChainState) {
+  return useBook()!.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain.agreements[m.agreementId]?.status === 1 && !m.v);
+}
+
 function Money({ chain }: { chain: ChainState }) {
-  const missing = useBook()!.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain.agreements[m.agreementId]?.status === 1 && !m.v);
+  const missing = useMissing(chain);
   const actors = useActors();
-  if (missing.length && actors.blindFor) return <RecoverSalaries chain={chain} missing={missing} />;
+  if (missing.length && actors.blindFor && !actors.locked) return <RecoverSalaries chain={chain} missing={missing} />;
   return <MoneyLock chain={chain} />;
 }
 
 function MoneyLock({ chain }: { chain: ChainState }) {
   const book = useBook()!;
   const actors = useActors();
-  const job = useJob();
+  const job = useJob("money");
   const temp = book.mode === "temp";
   const [source, setSource] = useState<Source>({ kind: "stellar" });
-  const [when, setWhen] = useState<"soon" | "month">(temp ? "soon" : "month");
+  const [when, setWhen] = useState<"soon" | "month">("month");
   const signed = book.team.filter((m) => m.agreementId && chain.agreements[m.agreementId]?.status === 1);
+  const known = signed.every((m) => m.v);
   const total = signed.reduce((a, m) => a + BigInt(m.v ?? "0"), 0n);
   const emp = actors.employer();
   const period = book.period ?? PERIOD_NOW;
+  // Temporary accounts: payday right after the plan is signed. Wallets: about 4 minutes (people approve each step), or month end.
+  const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : monthEnd());
+  const evm = useEvmFunding({ total, value: source, period, payBy, job });
+  const shown = useStepJob(job);
+  const fromEvm = source.kind === "evm" || evm.started;
   async function lock() {
     await job.run("Opening the month…", async (step) => {
       const rpc = await getRpc();
-      const payBy = when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : defaultPayBy(false);
-      await openRun(rpc, emp!, period, payBy);
+      await openRun(rpc, emp!, period, payBy());
       // Test dollars come from the demo faucet; Circle testnet USDC must already be in the wallet.
       if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, !dep().underlying_asset, step);
-    });
+      if (temp) updateBook((b) => (b.autoPrepare = period));
+    }, { long: true });
   }
   return (
     <Panel
       title="Lock the money"
       testid="money"
-      foot="Locked money is set aside for this payroll."
-      action={source.kind === "stellar" ? <Btn onClick={lock} disabled={!!job.busy || !emp} testid="lock">Lock {money(total)} {unit()}</Btn> : undefined}
+      job={shown}
+      foot={temp ? <b className="warn-t">Locking also prepares payday at once. After that, nobody can change or cancel this month's payments.</b> : "Locked money is set aside for this payroll."}
+      action={
+        <MainAction>
+          {!fromEvm ? (
+            <Btn onClick={lock} loading={!!job.busy} disabled={!emp || !known} wallet testid="lock">{known ? `Lock ${money(total)} ${unit()}` : `Lock ${unit()}`}</Btn>
+          ) : evm.started && !job.busy ? (
+            <Btn onClick={() => void evm.cont()} testid="continue-transfer">Continue the transfer</Btn>
+          ) : (
+            <Btn onClick={() => void evm.pay()} loading={!!job.busy} disabled={!evm.q || !known} wallet testid="pay-evm">{evm.chain ? `Lock ${money(total)} from ${evm.chain.name}` : "Lock"}</Btn>
+          )}
+        </MainAction>
+      }
     >
       <div className="two">
         <div>
-          <p className="big2" data-testid="total">{money(total)}</p>
+          <p className="big2" data-testid="total">{known ? money(total) : <Cover label="Total hidden until you unlock" />}</p>
           <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
-          {!temp && (
+          {temp ? (
+            <p className="soft" data-testid="payday-when">Payday: right after the plan is signed, measured in this browser.</p>
+          ) : (
             <fieldset className="radios">
               <legend>Payday</legend>
-              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(defaultPayBy(false))}</label>
+              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(monthEnd())}</label>
               <label><input type="radio" checked={when === "soon"} onChange={() => setWhen("soon")} /> In about 4 minutes (testnet demo)</label>
             </fieldset>
           )}
         </div>
-        <FundingSource total={total} value={source} onChange={setSource} temp={temp} period={period} payBy={() => (when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : defaultPayBy(false))} />
+        <FundingSource value={source} onChange={(s) => { job.clear(); setSource(s); }} temp={temp} evm={evm} busy={!!job.busy} />
       </div>
-      {source.kind === "stellar" && (dep().underlying_asset ? <Approvals n={2} what="open the month, lock the money (the USDC must be in your wallet)" /> : <Approvals n={3} what="open the month, get test dollars, lock the money" />)}
-      {job.busy && <Wait text={job.busy} />}
-      {job.problem && <ProblemBox p={job.problem} />}
+      {!fromEvm && (dep().underlying_asset ? <Approvals n={2} what="open the month, lock the money (the USDC must be in your wallet)" /> : <Approvals n={3} what="open the month, get test dollars, lock the money" />)}
     </Panel>
   );
 }
@@ -260,16 +310,17 @@ function MoneyLock({ chain }: { chain: ChainState }) {
 // ---- Payday --------------------------------------------------------------
 
 function Payday({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
-  const missing = useBook()!.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain.agreements[m.agreementId]?.status === 1 && !m.v);
-  const actors0 = useActors();
-  if (missing.length && actors0.blindFor && !chain.plan) return <RecoverSalaries chain={chain} missing={missing} />;
+  const missing = useMissing(chain);
+  const actors = useActors();
+  if (missing.length && actors.blindFor && !actors.locked && !chain.plan) return <RecoverSalaries chain={chain} missing={missing} />;
   return <PaydayInner chain={chain} onAgent={onAgent} />;
 }
 
 function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
   const book = useBook()!;
   const actors = useActors();
-  const job = useJob();
+  const job = useJob("payday");
+  const shown = useStepJob(job);
   const [confirm, setConfirm] = useState(false);
   const plan = chain.plan;
   const payBy = Number(chain.run!.pay_by);
@@ -277,56 +328,63 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
   const emp = actors.employer();
   const keys = actors.employerKeys();
   const n = chain.items.length;
+  const armed = !!plan && plan.armed_at > 0n;
+  const blocked = !plan ? planBlocked(chain.run!, chain.items) : null;
+  // A plan must be signed before payday; after it, the month is paid the ordinary way.
+  const late = !plan && !job.busy && (left ?? 1) === 0;
 
-  // Resume: a signed plan whose uploads or checks did not finish.
+  const prepare = () =>
+    job.run("Preparing the payments in your browser…", async (step) => {
+      const rpc = await getRpc();
+      const { VaultClient } = await import("@payday/core");
+      if (!(await new VaultClient(rpc, book.company!.vault).plan())) await prepareAndSign(rpc, emp!, keys!, book.period!, step);
+      await uploadAndCheck(rpc, await actors.fee(rpc), step);
+    }, { long: true });
+
+  // Continue: a plan to prepare right after locking (temporary accounts), or a signed plan whose uploads or checks did not finish.
   useEffect(() => {
-    if (plan && plan.armed_at === 0n && book.plan && !job.busy && !job.problem) {
-      void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step));
-    }
+    if (job.busy || job.problem || blocked) return;
+    if (!plan && book.autoPrepare === book.period && emp && keys && !late) void prepare();
+    else if (plan && plan.armed_at === 0n && book.plan) void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step), { long: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.armed_at, !!plan]);
 
-  const blocked = !plan ? planBlocked(chain.run!, chain.items) : null;
-  if (blocked) {
-    const left = chain.items.filter((i) => i.status === 0).length;
+  if (blocked || late) {
+    const unpaid = chain.items.filter((i) => i.status === 0).length;
     return (
       <Panel
         title="Pay this month the ordinary way"
         testid="pay-ordinary"
-        foot={`${blocked} A prepared payday must cover every worker, so this month is paid now, one payment at a time.`}
-        action={<Btn onClick={() => job.run("Paying…", async (step) => payOrdinary(await getRpc(), emp!, keys!, book.period!, step))} disabled={!!job.busy || !emp || !keys || left === 0} testid="pay-now">Pay {left} now</Btn>}
+        job={shown}
+        foot={blocked ? `${blocked} A prepared payday must cover every worker, so this month is paid now, one payment at a time.` : "Payday came before a plan was signed, so this month is paid now, one payment at a time."}
+        action={<MainAction><Btn onClick={() => void job.run("Paying…", async (step) => payOrdinary(await getRpc(), emp!, keys!, book.period!, step), { long: true })} loading={!!job.busy} disabled={!emp || !keys || unpaid === 0} wallet testid="pay-now">{`Pay ${unpaid} now`}</Btn></MainAction>}
       >
         <p className="soft">You make and sign each payment. Each one is still checked against the signed salary.</p>
-        <Approvals n={left} what="one per payment" />
-        {job.busy && <Wait text={job.busy} />}
-        {job.problem && <ProblemBox p={job.problem} />}
+        <Approvals n={unpaid} what="one per payment" />
       </Panel>
     );
   }
 
-  if (!plan || plan.armed_at === 0n) {
+  if (!armed) {
+    const working = !!plan || !!job.busy;
     return (
       <Panel
-        title="Set payday"
+        title={working ? "Setting payday" : "Set payday"}
         testid="payday"
-        foot={confirm ? <b className="warn-t">After this, you can't change or cancel this month's payments.</b> : `Payday is ${dayMonth(payBy)}. The page prepares all ${n} payments now.`}
+        job={shown}
+        foot={confirm ? <b className="warn-t">After this, you can't change or cancel this month's payments.</b> : working ? "The page prepares and checks every payment against the chain." : `Payday is ${dayMonth(payBy)}. The page prepares all ${n} payments now.`}
         action={
-          confirm ? (
-            <Btn onClick={() => job.run("Preparing the payments in your browser…", async (step) => {
-              const rpc = await getRpc();
-              if (!getBook()!.plan || !(await import("@payday/core").then(async (m) => new m.VaultClient(rpc, book.company!.vault).plan()))) await prepareAndSign(rpc, emp!, keys!, book.period!, step);
-              await uploadAndCheck(rpc, await actors.fee(rpc), step);
-            })} disabled={!!job.busy || !emp || !keys} testid="prepare-confirm">Prepare payday</Btn>
-          ) : (
-            <Btn onClick={() => setConfirm(true)} disabled={!!job.busy || !emp || !keys} testid="prepare">Prepare payday</Btn>
-          )
+          <MainAction>
+            {confirm || working ? (
+              <Btn onClick={() => void prepare()} loading={!!job.busy} disabled={!emp || !keys} wallet testid="prepare-confirm">Prepare payday</Btn>
+            ) : (
+              <Btn onClick={() => setConfirm(true)} disabled={!emp || !keys} testid="prepare">Prepare payday</Btn>
+            )}
+          </MainAction>
         }
       >
         <p className="soft">Every payment is made and checked now, against the chain. On payday anyone can submit them, in order. Nobody, including you, can change who is paid or how much.</p>
         <Approvals n={1} what="sign the plan once; uploading and checking use the page's fee account" />
-        {plan && plan.armed_at === 0n && <p className="soft">Checked {plan.checked} of {plan.ids.length}.</p>}
-        {job.busy && <Wait text={job.busy} />}
-        {job.problem && <ProblemBox p={job.problem} />}
       </Panel>
     );
   }
@@ -336,23 +394,22 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
     <Panel
       title="Payday is set"
       testid="payday-set"
-      foot={open ? "Payday is open. Anyone can press it." : `Opens on ${dayMonth(payBy)}${book.mode === "temp" ? ` (in ${mmss(left ?? 0)})` : ""}. Anyone can press it.`}
-      action={<Btn onClick={() => job.run("Paying the team…", async (step) => {
+      job={shown}
+      foot={open ? "Payday is open. Anyone can press it." : <>Opens on {dayMonth(payBy)}{book.mode === "temp" ? <> (in <span className="num-fixed">{mmss(left ?? 0)}</span>)</> : null}. Anyone can press it.</>}
+      action={<Btn onClick={() => void job.run("Paying the team…", async (step) => {
         const rpc = await getRpc();
         // Paying needs nobody's permission: the page's fee account submits it.
         await payTeam(rpc, await actors.fee(rpc), step);
-      })} disabled={!open || !!job.busy} testid="pay-team">Pay the team</Btn>}
+      }, { long: true })} loading={!!job.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
     >
       <p className="big2" data-testid="payday-date">{dayMonth(payBy)}</p>
-      <p className="soft">All {plan.ids.length} payments are ready and can't be changed. You can go offline.</p>
-      {plan.paid > 0 && <p className="soft">Paid {plan.paid} of {plan.ids.length}; pressing again continues from the next one.</p>}
-      <p><Btn kind="link" onClick={onAgent} testid="agent-link">Let an AI agent run it</Btn></p>
-      {book.mode === "temp" && !book.offline && (
-        <p><Btn kind="link" onClick={goOffline} testid="go-offline">Go offline: forget the employer and vault keys in this page</Btn></p>
-      )}
-      {book.offline && <p className="soft" data-testid="offline">The employer and vault keys are gone from this page. Payday still works.</p>}
-      {job.busy && <Wait text={job.busy} />}
-      {job.problem && <ProblemBox p={job.problem} />}
+      <p className="soft">All {plan!.ids.length} payments are ready and can't be changed. You can go offline.</p>
+      <p className="soft small">{plan!.paid > 0 ? `Paid ${plan!.paid} of ${plan!.ids.length}; pressing again continues from the next one.` : "\u00a0"}</p>
+      <div className="row">
+        <Btn kind="link" onClick={onAgent} testid="agent-link">Let an AI agent run it</Btn>
+        {book.mode === "temp" && !book.offline && <Btn kind="link" onClick={goOffline} testid="go-offline">Go offline: forget the employer and vault keys in this page</Btn>}
+        {book.offline && <span className="soft" data-testid="offline">The employer and vault keys are gone from this page. Payday still works.</span>}
+      </div>
     </Panel>
   );
 }
@@ -362,13 +419,15 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
 function Paid({ chain }: { chain: ChainState }) {
   const book = useBook()!;
   const [copied, setCopied] = useState(false);
+  const rows = useActivity(book.company?.vault);
   const link = `${location.origin}/verify/${book.company!.vault}/${book.period}`;
+  const tx = rows.find((a) => a.what.startsWith("Payments") && a.what.includes("paid"))?.hash;
   return (
     <Panel
       title="Everyone is paid"
       testid="paid"
       foot="Anyone with the link can check this payroll. Salaries stay covered."
-      action={<Btn onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>}
+      action={<Btn onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>}
     >
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
         <table className="t">
@@ -376,11 +435,10 @@ function Paid({ chain }: { chain: ChainState }) {
           <tbody>
             {chain.items.map((it) => {
               const m = book.team.find((x) => x.agreementId === it.agreement_id);
-              const tx = book.activity.find((a) => a.what.startsWith("Payments") && a.what.includes("paid"))?.hash;
               return (
                 <tr key={it.agreement_id}>
                   <th scope="row">{m?.name ?? <Addr id={it.worker} />}</th>
-                  <td>{m?.v ? money(BigInt(m.v)) : "Hidden"}</td>
+                  <td>{m?.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />}</td>
                   <td className={it.status === 1 ? "ok-t" : "wait-t"}>{it.status === 1 ? "Paid" : "Not yet"}</td>
                   <td>{tx ? <Tx hash={tx} /> : <Go to={`/verify/${book.company!.vault}/${book.period}`}>Check</Go>}</td>
                 </tr>
@@ -393,6 +451,13 @@ function Paid({ chain }: { chain: ChainState }) {
   );
 }
 
+/** The skeleton of the step being loaded (the same size as its panel). */
+function StepSkeleton({ step }: { step: number }) {
+  if (step === 1) return <SkelPanel rows={3} big />;
+  if (step === 2) return <SkelPanel rows={2} big />;
+  return <SkelPanel rows={3} table />;
+}
+
 export function EmployerView() {
   const book = useBook()!;
   const { chain, error } = useChain();
@@ -403,25 +468,27 @@ export function EmployerView() {
   useEffect(() => {
     if (book.company && !book.period) updateBook((b) => (b.period = PERIOD_NOW));
   }, [book.company, book.period]);
-  // Step 0 (Team) works without chain data, so it stays mounted while the first read arrives.
-  const loading = book.company && !chain && step > 0;
+  // Before the first chain read: the Team step if no offer was sent yet (it needs no chain data), else a skeleton.
+  const guess = book.team.some((m) => m.agreementId) ? (book.autoPrepare || book.plan ? 2 : 1) : 0;
+  const loading = !!book.company && !chain && guess > 0;
   return (
     <div className="wrap">
       <PayrollHead
         title={monthName(book.period ?? PERIOD_NOW)}
         sub={book.company ? <>{book.company.name} · <Addr id={book.company.vault} /></> : "New payroll"}
-        right={book.company && <button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} data-testid="activity-toggle">{activity ? "Hide activity" : "Activity"}</button>}
+        right={<button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} disabled={!book.company} data-testid="activity-toggle">{activity ? "Hide activity" : "Activity"}</button>}
       />
-      <Steps at={step} />
-      {error && <p className="err" role="alert">Stellar testnet is busy or did not answer ({error.slice(0, 80)}). Retrying…</p>}
-      <div className={activity ? "with-aside" : ""}>
+      <Steps at={chain || !book.company ? step : guess} />
+      <div>
         <div>
-          {loading ? <Wait text="Reading the payroll from Stellar testnet…" /> : agent ? (
+          {loading ? (
+            error ? <Panel title="Stellar testnet did not answer" foot="The page keeps trying."><p className="soft"><Skel w="60%" /></p></Panel> : <StepSkeleton step={guess} />
+          ) : agent ? (
             <AgentPanel vault={book.company!.vault} period={book.period!} onBack={() => setAgent(false)} />
           ) : step === 0 ? <Team chain={chain} /> : step === 1 ? <Money chain={chain!} /> : step === 2 ? <Payday chain={chain!} onAgent={() => setAgent(true)} /> : <Paid chain={chain!} />}
         </div>
-        {activity && <Activity />}
       </div>
+      <ActivityDrawer open={activity} onClose={() => setActivity(false)} />
     </div>
   );
 }

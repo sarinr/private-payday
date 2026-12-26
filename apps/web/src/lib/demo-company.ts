@@ -1,13 +1,15 @@
 // "Get paid": a demo company run by this page with temporary accounts hires
-// the visitor's wallet and two temporary workers, sets payday a few minutes
-// ahead, prepares it, and pays everyone on payday.
+// the visitor (wallet or temporary account) and two temporary workers, sets
+// payday right after its plan is signed, prepares it, and pays everyone.
+// Every stage checks the chain first, so after a reload it continues where
+// it was and never repeats a transaction.
 import { Keypair } from "@stellar/stellar-sdk";
-import { VaultClient, hex, newAccountKeys, toBytes32, type Rpc } from "@payday/core";
+import { VaultClient, confidentialAccount, hex, newAccountKeys, toBytes32, type Rpc } from "@payday/core";
 import { randomScalar } from "stellar-confidential-token-sdk";
 import { NEW } from "../config.ts";
 import { fundWithFriendbot } from "./cheat.ts";
 import { getBook, setBook, updateBook } from "./book.ts";
-import { PERIOD_NOW, createCompany, joinVault, lockFromStellar, openRun, payTeam, prepareAndSign, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
+import { PERIOD_NOW, createCompany, joinVault, lockFromStellar, openRun, payTeam, paydayAfterSigning, prepareAndSign, resumeCompany, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
 
 export interface DemoProgress {
   stage: "setup" | "hiring" | "waiting-signature" | "funding" | "preparing" | "waiting-payday" | "paying" | "done";
@@ -16,7 +18,15 @@ export interface DemoProgress {
 
 const hex32 = (x: bigint) => hex(toBytes32(x));
 const big = (h: string) => BigInt("0x" + h);
+const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 const SALARIES = [3_150_0000000n, 4_200_0000000n, 2_800_0000000n];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Whether this tab holds a "Get paid" demo company that has not finished. */
+export function demoUnfinished(): boolean {
+  const b = getBook();
+  return !!b && b.task === "paid" && !!b.employer.secret && !b.demo?.done;
+}
 
 export async function runDemoCompany(
   rpc: Rpc,
@@ -26,57 +36,92 @@ export async function runDemoCompany(
     p.onProgress({ stage, text });
     p.step(text);
   };
-  say("setup", "The demo company gets its temporary accounts…");
-  const emp = Keypair.random();
-  const fee = Keypair.random();
-  const ws = [Keypair.random(), Keypair.random()];
-  await Promise.all([emp, fee, ...ws].map((k) => fundWithFriendbot(rpc, k.publicKey())));
-  setBook({
-    version: 2,
-    mode: "wallet",
-    task: "paid",
-    factory: NEW.contracts.factory,
-    employer: { address: emp.publicKey(), secret: emp.secret() },
-    fee: { address: fee.publicKey(), secret: fee.secret() },
-    workers: ws.map((k) => ({ address: k.publicKey(), secret: k.secret(), root: hex32(randomScalar()), auditor: hex32(randomScalar()), joined: false })),
-    team: [{ name: "You", worker: p.visitor.address }, { name: "Worker 2" }, { name: "Worker 3" }],
-    activity: [],
-    ...(p.tempVisitor ? { visitor: "temp" as const } : {}),
-  });
-  const employer = tempWho(emp.secret(), "the demo company");
-  const vault = await createCompany(rpc, employer, "Demo Studio", { salt: crypto.getRandomValues(new Uint8Array(32)) });
-  const invite = crypto.getRandomValues(new Uint8Array(32));
-  say("hiring", "Approve joining the company in your wallet…");
-  await p.joinVisitor(vault, invite);
-  for (const [i, w] of getBook()!.workers.entries()) {
-    say("hiring", `Worker ${i + 2} joins…`);
-    await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 2}`), newAccountKeys(NEW.contracts.token, big(w.root)), big(w.auditor), vault, invite);
-    updateBook((b) => {
-      b.workers[i]!.joined = true;
-      b.team[i + 1]!.worker = w.address;
+  if (!demoUnfinished()) {
+    say("setup", "The demo company gets its temporary accounts…");
+    const emp = Keypair.random();
+    const fee = Keypair.random();
+    const ws = [Keypair.random(), Keypair.random()];
+    await Promise.all([emp, fee, ...ws].map((k) => fundWithFriendbot(rpc, k.publicKey())));
+    setBook({
+      version: 2,
+      mode: "wallet",
+      task: "paid",
+      factory: NEW.contracts.factory,
+      employer: { address: emp.publicKey(), secret: emp.secret() },
+      fee: { address: fee.publicKey(), secret: fee.secret() },
+      workers: ws.map((k) => ({ address: k.publicKey(), secret: k.secret(), root: hex32(randomScalar()), auditor: hex32(randomScalar()), joined: false })),
+      team: [{ name: "You", worker: p.visitor.address }, { name: "Worker 2" }, { name: "Worker 3" }],
+      invite: hex(crypto.getRandomValues(new Uint8Array(32))),
+      demo: {},
+      ...(p.tempVisitor ? { visitor: "temp" as const } : {}),
     });
   }
-  say("hiring", "The company sends three salary offers…");
-  const ids = await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })), PERIOD_NOW);
-  for (const [i, w] of getBook()!.workers.entries()) {
-    await signOffer(rpc, tempWho(w.secret!, `Worker ${i + 2}`), vault, newAccountKeys(NEW.contracts.token, big(w.root)), ids[i + 1]!);
+  const employer = tempWho(getBook()!.employer.secret!, "the demo company");
+  const feeWho = tempWho(getBook()!.fee!.secret!, "this page's fee account");
+
+  if (!getBook()!.company && !(await resumeCompany(rpc))) {
+    say("setup", "The demo company is created…");
+    await createCompany(rpc, employer, "Demo Studio", { salt: crypto.getRandomValues(new Uint8Array(32)) });
   }
-  say("waiting-signature", "Your offer is below: open it and sign it in your wallet.");
+  const vault = getBook()!.company!.vault;
   const vc = new VaultClient(rpc, vault);
-  while ((await vc.agreement(ids[0]!)).status !== 1) await new Promise((r) => setTimeout(r, 4000));
-  say("funding", "The company locks the money…");
-  await openRun(rpc, employer, PERIOD_NOW, Math.floor(Date.now() / 1000) + 4 * 60);
-  await lockFromStellar(rpc, employer, PERIOD_NOW, true, (s) => say("funding", s));
-  say("preparing", "The company prepares payday…");
-  await prepareAndSign(rpc, employer, tempEmployerKeys(getBook()!), PERIOD_NOW, (s) => say("preparing", s));
-  const feeWho = tempWho(fee.secret(), "this page's fee account");
-  await uploadAndCheck(rpc, feeWho, (s) => say("preparing", s));
-  const payBy = getBook()!.payBy!;
+  const invite = unhex(getBook()!.invite!);
+
+  // Hiring: the visitor and both workers join (in parallel); one offer transaction; the workers sign.
+  const asked = await vc.joins(invite).catch(() => [] as string[]);
+  const joinedVisitor = asked.includes(p.visitor.address) || getBook()!.team[0]!.agreementId !== undefined;
+  say("hiring", joinedVisitor ? "Workers 2 and 3 join…" : "Approve joining the company in your wallet…");
+  await Promise.all([
+    joinedVisitor ? Promise.resolve() : p.joinVisitor(vault, invite),
+    ...getBook()!.workers.map(async (w, i) => {
+      if (w.joined) return;
+      const registered = await confidentialAccount(rpc, NEW.contracts.token, w.address).then(() => true, () => false);
+      if (!registered) await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 2}`), newAccountKeys(NEW.contracts.token, big(w.root)), big(w.auditor), vault, invite);
+      updateBook((b) => {
+        b.workers[i]!.joined = true;
+        b.team[i + 1]!.worker = w.address;
+      });
+    }),
+  ]);
+  if (getBook()!.team.some((m) => m.agreementId === undefined)) {
+    say("hiring", "The company sends three salary offers…");
+    await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })), PERIOD_NOW);
+  }
+  const ids = getBook()!.team.map((m) => m.agreementId!);
+  await Promise.all(getBook()!.workers.map((w, i) => signOffer(rpc, tempWho(w.secret!, `Worker ${i + 2}`), vault, newAccountKeys(NEW.contracts.token, big(w.root)), ids[i + 1]!)));
+
+  if ((await vc.agreement(ids[0]!)).status !== 1) {
+    say("waiting-signature", "Your offer is below: open it and sign it in your wallet.");
+    while ((await vc.agreement(ids[0]!)).status !== 1) await sleep(3000);
+  }
+
+  // Funding, with payday right after the plan is signed.
+  let run = await vc.run(PERIOD_NOW).catch(() => null);
+  if (!run || run.status === 1) {
+    say("funding", "The company opens the month and locks the money…");
+    await openRun(rpc, employer, PERIOD_NOW, paydayAfterSigning(3));
+    run = await vc.run(PERIOD_NOW);
+  }
+  if (run.status === 0) await lockFromStellar(rpc, employer, PERIOD_NOW, true, (s) => say("funding", s));
+  const payBy = Number((await vc.run(PERIOD_NOW)).pay_by);
+  updateBook((b) => {
+    b.period = PERIOD_NOW;
+    b.payBy = payBy;
+  });
+
+  let plan = await vc.plan();
+  if (!plan && (await vc.run(PERIOD_NOW)).settled === 0) {
+    say("preparing", "The company prepares payday…");
+    await prepareAndSign(rpc, employer, tempEmployerKeys(getBook()!), PERIOD_NOW, (s) => say("preparing", s));
+    plan = await vc.plan();
+  }
+  if (plan && plan.armed_at === 0n) await uploadAndCheck(rpc, feeWho, (s) => say("preparing", s));
   while (Math.floor(Date.now() / 1000) < payBy) {
     say("waiting-payday", `Payday is set. It opens in ${Math.max(0, payBy - Math.floor(Date.now() / 1000))} s; then this page pays everyone.`);
-    await new Promise((r) => setTimeout(r, 1000));
+    await sleep(1000);
   }
   say("paying", "Paying the team…");
   await payTeam(rpc, feeWho, (s) => say("paying", s));
+  updateBook((b) => (b.demo = { done: true }));
   say("done", "Everyone is paid.");
 }

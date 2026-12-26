@@ -34,8 +34,9 @@ import {
 import { H, randomScalar, scalarMul, type KeyPair } from "stellar-confidential-token-sdk";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { fundWithFriendbot } from "./cheat.ts";
-import { workerProvers } from "../prover/client.ts";
-import { getBook, logActivity, setBook, updateBook, type Book, type Member, type TempWorker } from "./book.ts";
+import { timings, workerProvers } from "../prover/client.ts";
+import { getBook, setBook, updateBook, type Book, type Member, type TempWorker } from "./book.ts";
+import { logActivity } from "./activity.ts";
 import type { WalletKeys } from "./keys.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
@@ -50,11 +51,31 @@ const big = (h: string) => BigInt("0x" + h);
 const hex32 = (x: bigint) => hex(toBytes32(x));
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 
 export const PERIOD_NOW = (() => {
   const d = new Date();
   return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
 })();
+
+/** Seconds one payment proof takes in this browser, from the proofs it already made. */
+export function proofSecs(): number {
+  const t = timings.filter((x) => x.circuit === "transfer").slice(-3);
+  if (t.length) return t.reduce((a, x) => a + x.ms, 0) / t.length / 1000;
+  const r = timings.slice(-3);
+  // A transfer proof takes about twice a registration proof.
+  return r.length ? (2 * r.reduce((a, x) => a + x.ms, 0)) / r.length / 1000 : 15;
+}
+
+/**
+ * The earliest safe payday for a month prepared right away: payday only has
+ * to come after the employer signs the plan. Opening and locking, making `n`
+ * proofs and signing, measured in this browser, plus a margin. Uploading and
+ * checking may finish after payday.
+ */
+export function paydayAfterSigning(n: number): number {
+  return Math.floor(Date.now() / 1000) + Math.ceil(30 + n * proofSecs() * 1.5 + 15 + 30);
+}
 
 /** Who signs a step: a temporary keypair, or the connected wallet. */
 export interface Who {
@@ -81,6 +102,10 @@ export const tempEmployerKeys = (b: Book): EmployerKeys => ({
 });
 
 export const walletEmployerKeys = (k: WalletKeys): EmployerKeys => ({ vault: (v) => k.vault(v), companyAuditor: (v) => k.companyAuditor(v) });
+
+const vaultNow = () => getBook()?.company?.vault;
+/** Records a confirmed transaction in Activity. Never throws. */
+const note = (who: Who, what: string, hash: string, vault = vaultNow()) => logActivity(vault, who.address, what, who.label, hash);
 
 // ---- setup ---------------------------------------------------------------
 
@@ -117,21 +142,47 @@ export async function ensureFeeAccount(rpc: Rpc): Promise<Who> {
   return tempWho(getBook()!.fee!.secret!, "this page's fee account");
 }
 
-/** Creates the company. Wallet employers use a salt from their keys, so the vault can be found again. */
+/**
+ * Creates the company. Wallet employers use a salt from their keys, so the
+ * vault can be found again. Temporary payrolls write the salt and keys into
+ * the book before sending, so a reload during creation finds the company.
+ */
 export async function createCompany(rpc: Rpc, who: Who, name: string, keys: { salt: Uint8Array; vaultKeys?: (v: string) => Promise<KeyPair>; auditor?: (v: string) => Promise<bigint> }): Promise<string> {
   const factory = new FactoryClient(rpc, C().factory);
   const vault = await factory.vaultAddress(who.address, keys.salt);
   const vaultRoot = keys.vaultKeys ? undefined : randomScalar();
   const auditorSecret = keys.auditor ? await keys.auditor(vault) : randomScalar();
+  if (vaultRoot) {
+    updateBook((b) => {
+      b.pendingCompany = { name, salt: hex(keys.salt), vaultRoot: hex32(vaultRoot), auditorSecret: hex32(auditorSecret) };
+    });
+  }
   const vk = keys.vaultKeys ? await keys.vaultKeys(vault) : newAccountKeys(C().token, vaultRoot!);
   const registration = await buildRegistration(workerProvers, vk, vault);
   const sent = await factory.createCompany(who.signer, { employer: who.address, salt: keys.salt, name, auditorPoint: scalarMul(auditorSecret, H), registerData: registration });
   const company = await new VaultClient(rpc, vault).company();
   updateBook((b) => {
     b.company = { name, vault, auditorId: company.auditor_id, createdTx: sent.hash, ...(vaultRoot ? { vaultRoot: hex32(vaultRoot), auditorSecret: hex32(auditorSecret) } : {}) };
+    b.pendingCompany = undefined;
   });
-  logActivity("Company created", who.label, sent.hash);
+  note(who, "Company created", sent.hash, vault);
   return vault;
+}
+
+/** After a reload during creation: the company exists if its vault does. Returns true if it was found. */
+export async function resumeCompany(rpc: Rpc): Promise<boolean> {
+  const b = getBook();
+  const p = b?.pendingCompany;
+  if (!b || b.company || !p) return false;
+  const factory = new FactoryClient(rpc, C().factory);
+  const vault = await factory.vaultAddress(b.employer.address, unhex(p.salt));
+  if (!(await factory.isCompany(vault))) return false;
+  const company = await new VaultClient(rpc, vault).company();
+  updateBook((x) => {
+    x.company = { name: p.name, vault, auditorId: company.auditor_id, vaultRoot: p.vaultRoot, auditorSecret: p.auditorSecret };
+    x.pendingCompany = undefined;
+  });
+  return true;
 }
 
 /** The deterministic salt of a wallet employer's first company. */
@@ -152,24 +203,28 @@ export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret
   return sent.hash;
 }
 
-/** Temporary workers join the temporary company. */
+/** Temporary workers join the temporary company, all at once (a join that loses the shared auditor id retries). */
 export async function joinTempWorkers(rpc: Rpc, onStep: (s: string) => void): Promise<void> {
   const b = getBook()!;
   const vault = b.company!.vault;
-  const invite = crypto.getRandomValues(new Uint8Array(32));
-  for (const [i, w] of b.workers.entries()) {
-    if (w.joined) continue;
-    onStep(`Worker ${i + 1} joins (one approval)…`);
-    const already = await confidentialAccount(rpc, C().token, w.address).then(() => true, () => false);
-    if (!already) {
-      const hash = await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 1}`), newAccountKeys(C().token, big(w.root)), big(w.auditor), vault, invite);
-      logActivity(`Worker ${i + 1} joined`, `Worker ${i + 1}`, hash);
-    }
-    updateBook((x) => {
-      x.workers[i]!.joined = true;
-      x.team[i]!.worker = w.address;
-    });
-  }
+  const invite = b.invite ? unhex(b.invite) : crypto.getRandomValues(new Uint8Array(32));
+  if (!b.invite) updateBook((x) => (x.invite = hex(invite)));
+  const left = b.workers.map((w, i) => ({ w, i })).filter(({ w }) => !w.joined);
+  if (!left.length) return;
+  onStep(left.length === 1 ? `Worker ${left[0]!.i + 1} joins…` : `${left.length} workers join at once (one approval each)…`);
+  await Promise.all(
+    left.map(async ({ w, i }) => {
+      const already = await confidentialAccount(rpc, C().token, w.address).then(() => true, () => false);
+      if (!already) {
+        const hash = await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 1}`), newAccountKeys(C().token, big(w.root)), big(w.auditor), vault, invite);
+        logActivity(vault, w.address, `Worker ${i + 1} joined`, `Worker ${i + 1}`, hash);
+      }
+      updateBook((x) => {
+        x.workers[i]!.joined = true;
+        x.team[i]!.worker = w.address;
+      });
+    }),
+  );
 }
 
 // ---- offers --------------------------------------------------------------
@@ -195,7 +250,7 @@ export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; work
       t.rA = hex32(m.terms.rA);
     });
   });
-  logActivity(rows.length === 1 ? "Offer sent" : `${rows.length} offers sent`, who.label, sent.hash);
+  note(who, rows.length === 1 ? "Offer sent" : `${rows.length} offers sent`, sent.hash);
   return ids;
 }
 
@@ -227,16 +282,20 @@ export async function workerOffers(rpc: Rpc, vault: string, worker: string, keys
 export async function signOffer(rpc: Rpc, who: Who, vault: string, keys: KeyPair, id: number): Promise<string> {
   const vc = new VaultClient(rpc, vault);
   const a = await vc.agreement(id);
+  // Signed already (an earlier attempt went through): nothing to send.
+  if (a.status === 1) return "";
   const review = reviewOffer(pointFrom(a.c_agreed), await vc.sealedTerms(id), keys.vk);
   if (!review.ok) throw new Error(`refusing to sign: ${review.reason}`);
   const sent = await rpc.send(who.signer, vc.acceptOp(id, pointFrom(a.c_agreed)), "accept_agreement");
-  logActivity(`${who.label === "you" ? "You" : who.label} signed`, who.label, sent.hash);
+  note(who, `${who.label === "you" ? "You" : who.label} signed`, sent.hash, vault);
   return sent.hash;
 }
 
 export async function declineOfferAs(rpc: Rpc, who: Who, vault: string, id: number): Promise<string> {
-  const sent = await rpc.send(who.signer, new VaultClient(rpc, vault).declineOp(id), "decline_agreement");
-  logActivity(`${who.label} declined`, who.label, sent.hash);
+  const vc = new VaultClient(rpc, vault);
+  if ((await vc.agreement(id)).status === 2) return "";
+  const sent = await rpc.send(who.signer, vc.declineOp(id), "decline_agreement");
+  note(who, `${who.label === "you" ? "You" : who.label} declined`, sent.hash, vault);
   return sent.hash;
 }
 
@@ -261,7 +320,7 @@ export async function openRun(rpc: Rpc, who: Who, period: number, payBy: number)
   const run = await vc.run(period).catch(() => null);
   if (!run || run.status === 1) {
     const sent = await rpc.send(who.signer, vc.openRunOp(period, BigInt(payBy)), "open_run");
-    logActivity("Payroll month opened", who.label, sent.hash);
+    note(who, "Payroll month opened", sent.hash);
   }
   updateBook((x) => {
     x.period = period;
@@ -286,7 +345,7 @@ export async function lockFromStellar(rpc: Rpc, who: Who, period: number, mintTe
   updateBook((x) => {
     x.funding = { source: "stellar" };
   });
-  logActivity("Money locked", who.label, sent.hash);
+  note(who, "Money locked", sent.hash);
 }
 
 /** Commits the total for funding from the vault's balance (cross-chain). One approval. */
@@ -296,7 +355,7 @@ export async function commitFunding(rpc: Rpc, who: Who, period: number): Promise
   const existing = await vc.commitment(period);
   if (!existing || existing.total !== f.total) {
     const sent = await rpc.send(who.signer, vc.commitFundingOp(period, f.total, f.rSum), "commit_funding");
-    logActivity("Total committed", who.label, sent.hash);
+    note(who, "Total committed", sent.hash);
   }
   return f.total;
 }
@@ -305,7 +364,7 @@ export async function commitFunding(rpc: Rpc, who: Who, period: number): Promise
 export async function fundFromBalance(rpc: Rpc, fee: Who, period: number): Promise<string> {
   const vc = new VaultClient(rpc, getBook()!.company!.vault);
   const sent = await rpc.send(fee.signer, vc.fundFromBalanceOp(period), "fund_from_balance");
-  logActivity("Money locked from the arrived USDC", fee.label, sent.hash);
+  note(fee, "Money locked from the arrived USDC", sent.hash);
   return sent.hash;
 }
 
@@ -347,7 +406,7 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   });
   onStep("Signing the plan…");
   const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan");
-  logActivity("Payday prepared and signed", who.label, sent.hash);
+  note(who, "Payday prepared and signed", sent.hash);
 }
 
 /** Anyone: uploads what is missing and checks the plan until it is armed. Resumes after a reload. */
@@ -362,7 +421,7 @@ export async function uploadAndCheck(rpc: Rpc, fee: Who, onStep: (s: string) => 
     const idx = batch.map((k) => missing[k]!);
     onStep(`Uploading payments ${idx[0]! + 1}–${idx[idx.length - 1]! + 1}…`);
     const sent = await rpc.send(fee.signer, vc.uploadPlanOp(idx.map((i) => planUploadScVal(i, payments[i]!))), "upload_plan");
-    logActivity(`Payments ${idx[0]! + 1}–${idx[idx.length - 1]! + 1} uploaded`, fee.label, sent.hash);
+    note(fee, `Payments ${idx[0]! + 1}–${idx[idx.length - 1]! + 1} uploaded`, sent.hash);
   }
   plan = await vc.plan();
   while (plan && plan.armed_at === 0n) {
@@ -370,7 +429,7 @@ export async function uploadAndCheck(rpc: Rpc, fee: Who, onStep: (s: string) => 
     onStep(`Checking payments ${plan.checked + 1}–${plan.checked + n} against the chain…`);
     const sent = await rpc.send(fee.signer, vc.checkPlanOp(n), "check_plan");
     plan = await vc.plan();
-    logActivity(plan && plan.armed_at > 0n ? "Payday set: every payment checked" : `Payments up to ${plan?.checked} checked`, fee.label, sent.hash);
+    note(fee, plan && plan.armed_at > 0n ? "Payday set: every payment checked" : `Payments up to ${plan?.checked} checked`, sent.hash);
   }
 }
 
@@ -393,7 +452,7 @@ export async function payTeam(rpc: Rpc, who: Who, onStep: (s: string) => void): 
         await new Promise((r) => setTimeout(r, 5000));
       }
     }
-    logActivity(`Payments ${plan.paid + 1}–${plan.paid + n} paid`, who.label, sent.hash);
+    note(who, `Payments ${plan.paid + 1}–${plan.paid + n} paid`, sent.hash);
     plan = await vc.plan();
   }
 }
@@ -433,7 +492,7 @@ export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period
     const p = await buildPayment(workerProvers, { vaultKeys: vk, state, amount: BigInt(m.v), rA: big(m.rA), workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, C().auditors, w.auditorId), auditorSender: kAudS });
     onStep(`Paying ${n + 1} of ${items.length}: sign the payment…`);
     const sent = await rpc.send(who.signer, vc.settleOp(period, it.agreement_id, p.transferData, p.delta), "settle");
-    logActivity(`${m.name} paid`, who.label, sent.hash);
+    note(who, `${m.name} paid`, sent.hash);
     state = p.next;
   }
 }
