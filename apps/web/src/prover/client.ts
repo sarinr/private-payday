@@ -10,8 +10,8 @@ export interface ProverInfo {
 
 export class ProverSetupFailed extends Error {}
 
-/** A proof that takes longer than this means the worker is stuck. */
-const PROOF_TIMEOUT_MS = 180_000;
+/** A proof takes seconds (the first also loads the setup file): a worker silent this long is stuck and is replaced. */
+const PROOF_TIMEOUT_MS = 90_000;
 
 interface Job {
   circuit: ProveRequest["circuit"];
@@ -75,7 +75,7 @@ function send(job: Job) {
   const id = nextId++;
   job.tries++;
   job.timer = setTimeout(() => {
-    if (pending.has(id)) restart("no answer after 180 s");
+    if (pending.has(id)) restart("no answer after 90 s");
   }, PROOF_TIMEOUT_MS);
   pending.set(id, job);
   w.postMessage({ id, circuit: job.circuit, inputs: job.inputs } satisfies ProveRequest);
