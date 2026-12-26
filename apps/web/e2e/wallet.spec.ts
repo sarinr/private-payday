@@ -309,7 +309,8 @@ test.describe("wallet", () => {
     await ep.getByTestId("pay-team").click();
     await expectOrError(ep, "paid", 300_000);
     mark("second month paid");
-    await expect(ben.page.getByTestId("pay-row-received")).toHaveCount(2, { timeout: 180_000 });
+    // Two salaries from the company (Ben also received Cy's private send).
+    await expect(ben.page.getByTestId("pay-row-received").filter({ hasText: "Invite Co" })).toHaveCount(2, { timeout: 180_000 });
     const months = await ep.evaluate(() => (JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; months?: number[] }));
     expect(months.months?.length).toBe(2);
     for (const m of months.months!) {
