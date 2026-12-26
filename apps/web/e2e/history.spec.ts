@@ -2,7 +2,7 @@
 // still be opened: from the state this browser kept, or from a backup file in
 // a clean browser; with neither, the page says so. The "old" RPC is the real
 // one, with every event before a cut-off ledger removed from its answers.
-import { Keypair, rpc as stellarRpc } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
@@ -10,8 +10,12 @@ import { expect, test } from "./fixtures.ts";
 const BASE = process.env.WALLET_BASE_URL;
 const TESTNET = "Test SDF Network ; September 2015";
 
-/** Answers from RPC as if it had already deleted every event before `cutoff`. */
-async function forgetBefore(ctx: BrowserContext, cutoff: number) {
+/**
+ * Answers from RPC as if it had already deleted every event before the
+ * cut-off, once `cut.at` is set. Registered when the context is created:
+ * adding interception later waits on the prover's idle worker threads.
+ */
+async function forgetBefore(ctx: BrowserContext, cut: { at: number }) {
   await ctx.route("https://soroban-testnet.stellar.org/**", async (route) => {
     try {
       const req = route.request();
@@ -21,7 +25,8 @@ async function forgetBefore(ctx: BrowserContext, cutoff: number) {
       } catch {
         body = null;
       }
-      if (body?.method !== "getEvents" && body?.method !== "getHealth") return await route.continue();
+      if (!cut.at || (body?.method !== "getEvents" && body?.method !== "getHealth")) return await route.continue();
+      const cutoff = cut.at;
       const res = await route.fetch();
       const j = (await res.json()) as { result?: { oldestLedger?: number; events?: { ledger: number }[] } };
       if (j.result) {
@@ -30,7 +35,8 @@ async function forgetBefore(ctx: BrowserContext, cutoff: number) {
       }
       await route.fulfill({ response: res, json: j });
     } catch {
-      await route.continue().catch(() => undefined);
+      // The request may already be gone (a reload aborted it): never wait on it.
+      void route.continue().catch(() => undefined);
     }
   });
 }
@@ -51,7 +57,10 @@ test("the balance opens after RPC drops old events: from this browser, from a ba
   const secret = Keypair.random().secret();
   const a = await browser.newContext();
   await wallet(a, secret);
+  const cut = { at: 0 };
+  await forgetBefore(a, cut);
   const pa = await a.newPage();
+  pa.on("console", (m) => m.type() === "error" && console.log(`console: ${m.text().slice(0, 200)}`));
   await pa.goto(`${BASE}/payroll`);
   await pa.getByTestId("task-paid").click();
   await pa.getByTestId("acct-wallet").click();
@@ -67,12 +76,17 @@ test("the balance opens after RPC drops old events: from this browser, from a ba
   mark("paid");
 
   // RPC forgets everything up to now.
-  const cutoff = (await new stellarRpc.Server("https://soroban-testnet.stellar.org").getLatestLedger()).sequence + 1;
+  const latest = (await (await fetch("https://soroban-testnet.stellar.org", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) })).json()) as { result: { sequence: number } };
+  const cutoff = latest.result.sequence + 1;
+  mark(`cut-off ledger ${cutoff}`);
   const book = await pa.evaluate(() => JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; invite: string });
-  await forgetBefore(a, cutoff);
+  mark("read the payroll from the page");
+  cut.at = cutoff;
+  mark("rpc now forgets older events");
 
   // (1) This browser kept the state: after a reload, the balance still opens.
-  await pa.reload();
+  await pa.reload({ timeout: 60_000, waitUntil: "domcontentloaded" });
+  mark("reloaded");
   await pa.getByTestId("unlock").click();
   await expect(await balance(pa)).toContainText("3,150.00", { timeout: 180_000 });
   mark("opened from the kept state");
@@ -83,7 +97,7 @@ test("the balance opens after RPC drops old events: from this browser, from a ba
   // (2) A clean browser, same wallet, no saved state and no backup: the page says it can't open the balance.
   const b = await browser.newContext();
   await wallet(b, secret);
-  await forgetBefore(b, cutoff);
+  await forgetBefore(b, { at: cutoff });
   const pb = await b.newPage();
   await pb.goto(`${BASE}/join#v=${book.company.vault}&i=${book.invite}`);
   await pb.getByTestId("join-wallet").click();
