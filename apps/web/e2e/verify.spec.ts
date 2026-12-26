@@ -51,12 +51,17 @@ test("a month with no run says so, without failed checks", async ({ page }) => {
   await expect(page.getByTestId("checks").locator("li.bad")).toHaveCount(0);
 });
 
-test("the proof limits link goes to OpenZeppelin's section, in a new tab", async ({ page }) => {
-  await page.goto("/how");
-  const a = page.getByTestId("zk-link-how");
-  await expect(a).toHaveAttribute("href", "https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting");
-  await expect(a).toHaveAttribute("target", "_blank");
-  await expect(a).toHaveAttribute("rel", "noreferrer");
+test("the site's text: the short footer, no Limits section, no forbidden words", async ({ page }) => {
+  for (const path of ["/", "/how", "/how#limits", "/payroll", "/check"]) {
+    await page.goto(path);
+    await expect(page.locator("footer p").first()).toHaveText("Test money only. Unaudited code.");
+    await expect(page.locator("footer")).not.toContainText("Limits");
+    const text = (await page.locator("body").innerText()).toLowerCase();
+    for (const w of ["zero-knowledge", "fully private", "anonymous"]) expect(text, `${path} says "${w}"`).not.toContain(w);
+  }
+  await page.goto("/how#limits");
+  await expect(page.getByRole("heading", { name: "How it works" })).toBeVisible();
+  await expect(page.locator("#limits")).toHaveCount(0);
 });
 
 test("when Stellar RPC cannot be reached: could not check, and seven checks still listed", async ({ page }, info) => {

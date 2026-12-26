@@ -20,5 +20,7 @@ export default defineConfig({
     { name: "safari", use: { ...devices["Desktop Safari"] } },
     { name: "phone-chrome", use: { ...devices["Pixel 7"] } },
     { name: "phone-safari", use: { ...devices["iPhone 15"] } },
+    // Firefox has no mobile emulation: a phone-sized window.
+    { name: "phone-firefox", use: { browserName: "firefox", viewport: { width: 412, height: 915 } } },
   ],
 });
