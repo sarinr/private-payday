@@ -74,7 +74,7 @@ export function ConnectButton({ testid = "connect", className = "hbtn outline", 
   }
   return (
     <button type="button" className={`${className} has-spin${busy ? " is-loading" : ""}`} onClick={go} disabled={busy} aria-busy={busy || undefined} data-testid={testid}>
-      <span className={busy ? "b-face off" : "b-face"}>{label}</span>
+      <span className={busy ? "b-face off" : "b-face"}>{label === "Connect wallet" ? <>Connect<span className="lbl-long"> wallet</span></> : label}</span>
       {busy && <span className="b-spin" aria-hidden="true" />}
     </button>
   );
@@ -113,8 +113,7 @@ export function Header({ path }: { path: string }) {
         <Go to="/payroll" {...here(onPayroll || path === "/join")}>Payroll</Go>
         <Go to="/check" {...here(path === "/check" || path === "/proof" || path.startsWith("/verify/"))}>Check</Go>
       </nav>
-      <span className="net">Stellar testnet</span>
-      <div className="hright">{right}</div>
+      <div className="hright"><span className="net">Stellar testnet</span><span className="hslot">{right}</span></div>
       {problem ? <div className="hproblem"><ProblemSlot shown={problem} /></div> : <div className="hproblem"><WalletStatus /></div>}
     </header>
   );
