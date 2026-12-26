@@ -8,6 +8,7 @@
 // cross-origin isolation, which the prover's threads need, cuts popups off).
 import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit/sdk";
 import { KitEventType, Networks } from "@creit.tech/stellar-wallets-kit/types";
+import { closeEvent } from "@creit.tech/stellar-wallets-kit/state";
 import { VarialModule, VARIAL_ID } from "@creit.tech/stellar-wallets-kit/modules/varial";
 import { xBullModule } from "@creit.tech/stellar-wallets-kit/modules/xbull";
 import { HanaModule } from "@creit.tech/stellar-wallets-kit/modules/hana";
@@ -57,7 +58,8 @@ function fail(e: unknown): never {
 export function kitAdapter(): WalletAdapter {
   const modules = [new VarialModule(), new xBullModule(), new HanaModule(), new BitgetModule(), new CactusLinkModule(), new DcentModule(), new FordefiModule(), new KleverModule(), new OneKeyModule(), new ScopulyModule()];
   // Icons from this site, not from a remote host (the CSP allows images from 'self' only).
-  for (const m of modules) Object.defineProperty(m, "productIcon", { value: `/wallet-icons/${m.productId.toLowerCase()}.svg` });
+  // The Kit's own logos, saved in this site (the CSP allows images from 'self' only).
+  for (const m of modules) Object.defineProperty(m, "productIcon", { value: `/wallet-icons/${m.productId.toLowerCase()}.${m.productId === "dcent" ? "svg" : "png"}` });
   // xBull's module falls back to xBull's web wallet in a popup, which this page's
   // cross-origin isolation cuts off: offer xBull only when its extension is there.
   const xbull = modules.find((m) => m.productId === "xbull")!;
@@ -76,12 +78,43 @@ export function kitAdapter(): WalletAdapter {
       }
     },
     async pick() {
+      // While the picker is open: Escape closes it, Tab stays inside it, and focus goes back afterwards.
+      const before = document.activeElement as HTMLElement | null;
+      const focusable = (root: Element) => [...root.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.hasAttribute("disabled"));
+      const onKey = (e: KeyboardEvent) => {
+        const root = document.querySelector(".stellar-wallets-kit");
+        if (!root) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeEvent.next();
+        } else if (e.key === "Tab") {
+          const f = focusable(root);
+          if (!f.length) return;
+          const i = f.indexOf(document.activeElement as HTMLElement);
+          if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1]!.focus(); }
+          else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0]!.focus(); }
+        }
+      };
+      document.addEventListener("keydown", onKey, true);
+      const ready = setInterval(() => {
+        const root = document.querySelector(".stellar-wallets-kit");
+        if (!root) return;
+        clearInterval(ready);
+        root.setAttribute("role", "dialog");
+        root.setAttribute("aria-modal", "true");
+        root.setAttribute("aria-label", "Connect a wallet");
+        focusable(root)[0]?.focus();
+      }, 30);
       try {
         const { address } = await StellarWalletsKit.authModal();
         const m = StellarWalletsKit.selectedModule;
         return { id: m.productId, name: m.productName, address };
       } catch (e) {
         fail(e);
+      } finally {
+        clearInterval(ready);
+        document.removeEventListener("keydown", onKey, true);
+        before?.focus?.();
       }
     },
     async check(w): Promise<WalletCheck> {
