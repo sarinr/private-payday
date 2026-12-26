@@ -220,6 +220,7 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
       <Panel testid="demo-company" job={job} foot={<span data-testid="demo-progress">{status ?? (book.demo?.done ? "Everyone is paid." : "The demo company continues from where it was.")}</span>}>
         <p className="soft">Demo Studio, run by this page with temporary accounts.</p>
       </Panel>
+      <div className="pay-area">
       {!acct ? (
         <MyPay who={me} keys={null} vault={book.company.vault} company={book.company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
       ) : offer?.status === 0 ? (
@@ -229,6 +230,7 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
       ) : (
         <OfferSkeleton />
       )}
+      </div>
     </>
   );
 }

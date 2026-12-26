@@ -333,6 +333,7 @@ export function WorkerView({ index }: { index: number }) {
   return (
     <div className="wrap">
       <PayrollHead title="My pay" sub={`Worker ${index + 1} · ${book.company!.name}`} />
+      <div className="pay-area">
       {!offers || !keys ? <OfferSkeleton /> : pending ? (
         <OfferCard
           company={book.company!.name}
@@ -346,6 +347,7 @@ export function WorkerView({ index }: { index: number }) {
       ) : (
         <MyPay who={who} keys={keys} vault={book.company!.vault} company={book.company!.name} period={book.period} agreementId={active.id} salary={active.v !== undefined && active.rA !== undefined ? { v: active.v, rA: active.rA } : undefined} others={others} />
       )}
+      </div>
     </div>
   );
 }

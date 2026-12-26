@@ -227,7 +227,7 @@ export function JoinPage() {
     );
   }
   return (
-    <div className="wrap narrow">
+    <div className="wrap narrow pay-area">
       {offer === undefined ? (
         <><h1 className="h1">{company.name}</h1><OfferSkeleton /></>
       ) : offer === null ? (

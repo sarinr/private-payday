@@ -545,3 +545,6 @@ main { min-height: 100vh; }
   .pin-text { -webkit-line-clamp: 3; }
   .pin-acts { justify-content: flex-start; gap: 4px 16px; }
 }
+/* The offer and My pay replace each other in the same place: the area keeps one height, so nothing below moves. */
+.pay-area { min-height: 600px; }
+@media (max-width: 640px) { .pay-area { min-height: 760px; } }
