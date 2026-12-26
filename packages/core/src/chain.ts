@@ -226,8 +226,8 @@ export class Rpc {
 
   private async submit(signer: Signer, txXdr: string, label: string, expectFailure = false, opts?: SendOpts): Promise<Sent> {
     const signed = TransactionBuilder.fromXDR(await signer.sign(txXdr, this.passphrase), this.passphrase);
-    const hash = signed.hash().toString("hex");
-    const until = Number(signed.timeBounds?.maxTime ?? 0);
+    const hash = Buffer.from(signed.hash()).toString("hex");
+    const until = Number((signed as { timeBounds?: { maxTime: string } }).timeBounds?.maxTime ?? 0);
     opts?.onSigned?.(hash, until);
     try {
       return await this.submitSigned(signed, signer, label, expectFailure);
