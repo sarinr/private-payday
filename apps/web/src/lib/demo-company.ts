@@ -4,7 +4,7 @@
 // Every stage checks the chain first, so after a reload it continues where
 // it was and never repeats a transaction.
 import { Keypair } from "@stellar/stellar-sdk";
-import { VaultClient, confidentialAccount, hex, newAccountKeys, toBytes32, type Rpc } from "@payday/core";
+import { VaultClient, hex, newAccountKeys, toBytes32, type Rpc } from "@payday/core";
 import { randomScalar } from "stellar-confidential-token-sdk";
 import { NEW } from "../config.ts";
 import { fundWithFriendbot } from "./cheat.ts";
@@ -67,25 +67,28 @@ export async function runDemoCompany(
   const vc = new VaultClient(rpc, vault);
   const invite = unhex(getBook()!.invite!);
 
-  // Hiring: the visitor and both workers join (in parallel); one offer transaction; the workers sign.
+  // Hiring: the two workers join first (every join settles before the next step), then the
+  // visitor alone, so nothing competes with the visitor for the shared auditor id: one join
+  // transaction, and one approval for a wallet.
   const asked = await vc.joins(invite).catch(() => [] as string[]);
   const joinedVisitor = asked.includes(p.visitor.address) || getBook()!.team[0]!.agreementId !== undefined;
-  say("hiring", joinedVisitor ? "Workers 2 and 3 join…" : p.tempVisitor ? "You and workers 2 and 3 join the company…" : "Approve joining the company in your wallet…");
-  // Every join settles before anything else happens, so a retry never overlaps a join still running.
-  const joins = await Promise.allSettled([
-    joinedVisitor ? Promise.resolve() : p.joinVisitor(vault, invite),
-    ...getBook()!.workers.map(async (w, i) => {
+  say("hiring", "Workers 2 and 3 join the company…");
+  const joins = await Promise.allSettled(
+    getBook()!.workers.map(async (w, i) => {
       if (w.joined) return;
-      const registered = await confidentialAccount(rpc, NEW.contracts.token, w.address).then(() => true, () => false);
-      if (!registered) await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 2}`), newAccountKeys(NEW.contracts.token, big(w.root)), big(w.auditor), vault, invite);
+      await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 2}`), newAccountKeys(NEW.contracts.token, big(w.root)), big(w.auditor), vault, invite);
       updateBook((b) => {
         b.workers[i]!.joined = true;
         b.team[i + 1]!.worker = w.address;
       });
     }),
-  ]);
+  );
   const failed = joins.find((j) => j.status === "rejected");
   if (failed) throw (failed as PromiseRejectedResult).reason;
+  if (!joinedVisitor) {
+    say("hiring", p.tempVisitor ? "You join the company…" : "Approve joining the company in your wallet…");
+    await p.joinVisitor(vault, invite);
+  }
   if (getBook()!.team.some((m) => m.agreementId === undefined)) {
     say("hiring", "The company sends three salary offers…");
     await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })), PERIOD_NOW);

@@ -74,10 +74,10 @@ export function testAdapter(): WalletAdapter {
       maybeReject();
       const c = cfg();
       const tx = TransactionBuilder.fromXDR(xdr, c.network);
-      const op = (tx as { operations?: { func?: { invokeContract?: () => { functionName: () => { toString: () => string } } } }[] }).operations?.[0];
       let name = "tx";
       try {
-        name = op?.func?.invokeContract?.().functionName().toString() ?? "tx";
+        const op = (tx as unknown as { operations?: { func?: unknown }[] }).operations?.[0];
+        name = (JSON.parse(JSON.stringify(op?.func ?? {})) as { invoke_contract?: { function_name?: string } }).invoke_contract?.function_name ?? "tx";
       } catch {
         /* not a contract call */
       }
