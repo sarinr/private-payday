@@ -298,7 +298,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
           <p className="big2" data-testid="total">{known ? money(total) : <Cover label="Total hidden until you unlock" />}</p>
           <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
           {temp ? (
-            <p className="soft" data-testid="payday-when">Payday: right after the plan is signed, measured in this browser.</p>
+            <p className="soft" data-testid="payday-when">Payday: in about {Math.max(1, Math.round((paydayAfterSigning(signed.length) - Date.now() / 1000) / 60))} minutes.</p>
           ) : (
             <fieldset className="radios">
               <legend>Payday</legend>

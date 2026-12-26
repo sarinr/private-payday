@@ -4,11 +4,20 @@ import { usePath } from "./lib/router.ts";
 import { HowItWorks } from "./components/HowItWorks.tsx";
 import { ProverCheck } from "./pages/ProverCheck.tsx";
 import { HomePage } from "./pages/Home.tsx";
-import { CheckPage } from "./pages/Check.tsx";
+import { CheckPage, latestPeriod } from "./pages/Check.tsx";
+import { navigate } from "./lib/router.ts";
 import { PayrollPage } from "./pages/Payroll.tsx";
 import { JoinPage } from "./pages/Join.tsx";
 import { Header } from "./components/Header.tsx";
 import { Go, Out, useTitle } from "./components/ui.tsx";
+
+/** /verify/<vault> without a month: opens the vault's latest month. */
+function LatestMonth({ vault }: { vault: string }) {
+  useEffect(() => {
+    void latestPeriod(vault).then((p) => navigate(`/verify/${vault}/${p}`, true));
+  }, [vault]);
+  return <CheckPage vault={vault} period={0} />;
+}
 
 function NotFound() {
   useTitle("Page not found");
@@ -24,6 +33,7 @@ function NotFound() {
 export function App() {
   const path = usePath();
   const verify = /^\/verify\/([A-Z0-9]{56})\/(\d{6})\/?$/.exec(path);
+  const verifyLatest = /^\/verify\/(C[A-Z0-9]{55})\/?$/.exec(path);
   useEffect(() => {
     // Old /how#limits links open How it works at the top.
     scrollTo(0, 0);
@@ -33,6 +43,8 @@ export function App() {
   }, []);
   const page = verify ? (
     <CheckPage key={`${verify[1]}-${verify[2]}`} vault={verify[1]!} period={Number(verify[2])} />
+  ) : verifyLatest ? (
+    <LatestMonth vault={verifyLatest[1]!} />
   ) : path === "/" || path === "" ? (
     <HomePage />
   ) : path === "/check" ? (

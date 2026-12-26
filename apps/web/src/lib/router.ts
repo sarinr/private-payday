@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { clearProblem } from "./problem.ts";
 
-export function navigate(path: string) {
-  if (location.pathname !== path) history.pushState(null, "", path);
+export function navigate(path: string, replace = false) {
+  if (location.pathname !== path) history[replace ? "replaceState" : "pushState"](null, "", path);
   dispatchEvent(new PopStateEvent("popstate"));
 }
 

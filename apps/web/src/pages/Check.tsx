@@ -43,12 +43,23 @@ function usePreparedAt(vault: string, period: number): number | null {
   return at;
 }
 
+/** The vault's last opened month (the official run's month if it can't be read). */
+export async function latestPeriod(vault: string): Promise<number> {
+  try {
+    const { VaultClient } = await import("@payday/core");
+    const next = await new VaultClient(await getRpc(), vault).nextPeriod();
+    return next ? (next % 100 === 1 ? next - 89 : next - 1) : OFFICIAL.period;
+  } catch {
+    return OFFICIAL.period;
+  }
+}
+
 export function CheckPage({ vault, period, proof }: { vault?: string; period?: number; proof?: boolean }) {
   useTitle(proof ? "Check a salary proof" : "Check a payroll");
   const [input, setInput] = useState(vault ?? OFFICIAL.vault);
   const [bad, setBad] = useState(false);
   // With no payroll named, the page checks the demo payroll.
-  const target = vault && period ? { vault, period } : { vault: OFFICIAL.vault, period: OFFICIAL.period };
+  const target = vault && period ? { vault, period } : vault ? null : { vault: OFFICIAL.vault, period: OFFICIAL.period };
   const v = useVerification(target?.vault ?? null, target?.period ?? null);
   const preparedAt = usePreparedAt(target?.vault ?? "", target?.period ?? 0);
 
@@ -56,18 +67,7 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
     const t = parseTarget(input);
     if (!t) return setBad(true);
     setBad(false);
-    let p = t.period;
-    if (!p) {
-      // The latest run: the vault's last opened month.
-      try {
-        const { VaultClient } = await import("@payday/core");
-        const next = await new VaultClient(await getRpc(), t.vault).nextPeriod();
-        p = next ? (next % 100 === 1 ? next - 89 : next - 1) : OFFICIAL.period;
-      } catch {
-        p = OFFICIAL.period;
-      }
-    }
-    navigate(`/verify/${t.vault}/${p}`);
+    navigate(`/verify/${t.vault}/${t.period ?? (await latestPeriod(t.vault))}`);
   }
 
   if (proof) {

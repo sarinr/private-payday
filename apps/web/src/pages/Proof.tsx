@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, type SalaryProofResult } from "@payday/core";
+import { SALARY_PROOF_MAX_BYTES, checkSalaryProof, monthName, type SalaryProofResult } from "@payday/core";
 import { DEPLOYMENTS, accountLink, contractLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { Go, Mark, Out, useTitle } from "../components/ui.tsx";
-import { Loading, Skel, SkelLines } from "../components/kit.tsx";
+import { Loading, Skel, SkelLines, amountWith } from "../components/kit.tsx";
 
 type Shown = SalaryProofResult | { result: "TOO_BIG" } | null;
 
@@ -86,7 +86,7 @@ function ProofResult({ r, retry }: { r: Exclude<Shown, null>; retry?: () => void
             <tr><th scope="row">Company</th><td>{r.company.name} <span className="soft">(the name the employer gave; not checked)</span></td></tr>
             <tr><th scope="row">Employer account</th><td><Out href={accountLink(r.company.employer)}>{r.company.employer}</Out></td></tr>
             <tr><th scope="row">Month</th><td>{monthName(r.period)}</td></tr>
-            <tr><th scope="row">Salary</th><td className="amt" data-testid="proof-amount">{formatAmount(r.amount, r.asset)}</td></tr>
+            <tr><th scope="row">Salary</th><td className="amt" data-testid="proof-amount">{amountWith(r.amount, r.asset)}</td></tr>
           </tbody>
         </table>
         <p className="note">
