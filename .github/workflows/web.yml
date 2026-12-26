@@ -12,7 +12,7 @@ jobs:
   web:
     name: Web app (build, checks, public pages, wallet flows)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,9 +30,11 @@ jobs:
           pnpm --filter @payday/web check:csp
           pnpm --filter @payday/web check:bundle
       - name: Browsers
-        run: pnpm --filter @payday/web exec playwright install --with-deps chromium
-      - name: Public pages, old links, accessibility, prover (reads only)
-        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts --project chrome --project phone-chrome
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium firefox webkit
+      - name: Public pages, old links, accessibility, prover, layout shift (Chromium, desktop and phone)
+        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts e2e/layout.spec.ts --project chrome --project phone-chrome
+      - name: Public pages in Firefox and WebKit, desktop and phone
+        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts --project firefox --project phone-firefox --project safari --project phone-safari
       - name: Wallet flows with the test-only wallet build
         run: |
           (cd apps/web && DIST=dist-wallet-test PORT=4182 node scripts/serve-dist.mjs &) && sleep 1
