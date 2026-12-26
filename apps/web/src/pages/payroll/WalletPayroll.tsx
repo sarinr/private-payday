@@ -3,7 +3,7 @@
 // The hidden-amount keys come from one key message and stay in memory: after
 // a reload, the page shows what it can and asks for the message once, only
 // when a step needs it ("Unlock my payroll" or "Unlock my pay").
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FactoryClient, VaultClient, confidentialAccount, newAccountKeys } from "@payday/core";
 import { Keypair } from "@stellar/stellar-sdk";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
@@ -18,6 +18,7 @@ import { checkExistingAccount, createKeys, heldKeys, keysChecked, onKeys } from 
 import { loadSalaries, saveSalaries, type Salaries } from "../../lib/salary-store.ts";
 import { fundWithFriendbot } from "../../lib/cheat.ts";
 import { useJob, type Job } from "../../lib/job.ts";
+import { explain } from "../../lib/errors.ts";
 import { C, ensureFeeAccount, joinVault, signOffer, tempWho, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
 import { demoUnfinished, runDemoCompany, type DemoProgress } from "../../lib/demo-company.ts";
 import { Btn, Panel, PayrollHead, SkelPanel } from "../../components/kit.tsx";
@@ -144,14 +145,34 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
   const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
   useTitle("Get paid");
 
+  const stepRef = useRef<(s: string) => void>(() => undefined);
   const start = useCallback(async () => {
     await job.run("Getting test XLM…", async (step) => {
+      stepRef.current = step;
       const rpc = await getRpc();
       if ((await rpc.xlmBalance(me.address)) === null) {
         step("Your account has no test XLM. Getting some from friendbot…");
         await fundWithFriendbot(rpc, me.address);
       }
       if (wallet) await checkExistingAccount(rpc, C().token, me.address, wallet);
+      // The demo company needs nobody's decision and checks the chain before every stage,
+      // so a step that failed safely (for example right after a reload) is simply run again.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await runOnce();
+          return;
+        } catch (e) {
+          if (attempt >= 3 || !explain(e).retry) throw e;
+          step("Stellar testnet was busy. Going on in a few seconds…");
+          // A transaction whose result is unknown settles first, so nothing is sent twice.
+          const u = (e as { unsettledTx?: { hash: string; until: number } }).unsettledTx;
+          while (u && Math.floor(Date.now() / 1000) <= u.until + 10 && (await rpc.txStatus(u.hash).catch(() => "NOT_FOUND")) === "NOT_FOUND") await new Promise((r) => setTimeout(r, 4000));
+          await new Promise((r) => setTimeout(r, 6000));
+        }
+      }
+    }, { long: true });
+    async function runOnce() {
+      const rpc = await getRpc();
       await runDemoCompany(rpc, {
         visitor: me,
         tempVisitor: wallet === undefined,
@@ -161,9 +182,9 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
           else await joinVault(rpc, me, acct!.keys, acct!.auditor, vault, invite);
         },
         onProgress: setProgress,
-        step,
+        step: stepRef.current,
       });
-    }, { long: true });
+    }
   }, [job, me, wallet, acct]);
 
   // After a reload: the demo company continues where the chain is.
