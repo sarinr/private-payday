@@ -1,5 +1,6 @@
-// Plain words for the errors visitors meet, with the technical text kept for
-// a "Details" link and a next step where there is one.
+// Plain words for every error the page can meet: what happened, whether
+// anything was sent, and one next step. The technical text goes behind
+// "Details". Declining in the wallet is not an error, only a short note.
 import { SendRefused, TxFailed, isTransient } from "@payday/core";
 import { WalletError } from "./wallet.ts";
 import { KeysRefused } from "./wallet-keys.ts";
@@ -8,38 +9,93 @@ export interface Problem {
   message: string;
   next?: string;
   details: string;
+  /** Whether anything reached the chain: "no" is said plainly in the message. */
+  sent?: "no" | "yes" | "unknown";
+  /** "Try again" is offered: the step can run again without sending anything twice. */
+  retry?: boolean;
+  /** The person declined in their wallet. */
+  declined?: boolean;
+  /** Not an error: a short note about what happened (closable, like an error). */
+  info?: boolean;
 }
 
-const VAULT_ERRORS: Record<number, string> = {
-  3: "That run is already open.",
-  5: "That agreement is not in a state that allows this.",
-  8: "The worker is not registered on the confidential token yet.",
-  13: "Runs must be opened month by month, in order.",
-  16: "The run is not in the right state for this step.",
-  17: "The amount locked did not equal the sum of the salaries.",
-  19: "That worker was already paid in this run.",
-  20: "The payment did not match the signed salary, so the contract refused it.",
-  23: "A prepared payday exists for this company, so this step waits until it is paid.",
-  27: "This month can't use a prepared payday: someone was already paid, reclaimed, or gave up their pay.",
-  31: "Payday has not come yet.",
-  34: "The money has not arrived in the vault yet.",
-  37: "This invite already has five join requests. Ask the employer for a new invite.",
+/** Vault contract errors: [what happened, next step]. Each was refused before anything moved. */
+const VAULT_ERRORS: Record<number, [string, string]> = {
+  1: ["Only the employer can do this.", "Connect the employer's wallet."],
+  2: ["Only the worker of this agreement can do this.", "Connect the worker's wallet."],
+  3: ["This month is already open.", "The page shows it now."],
+  4: ["That agreement does not exist in this vault.", "Ask the employer for a new offer."],
+  5: ["That offer was already signed, declined or ended.", "The page shows its current state."],
+  6: ["The salary does not match the signed agreement.", "Check the amount and try again."],
+  8: ["The worker has no private account on this token yet.", "The worker joins first, from the invite link."],
+  9: ["This company has the most agreements a vault allows.", "End an agreement first."],
+  12: ["That month is not valid.", "Pick another month."],
+  13: ["Months must be opened in order.", "Open the earlier month first."],
+  14: ["Payday must be in the future.", "Pick a later payday."],
+  15: ["This month is not open yet.", "Open the month first."],
+  16: ["This month is not at that step.", "The page shows the step it is at."],
+  17: ["The amount to lock is not the sum of the salaries.", "Try again: the page works the total out again."],
+  19: ["That worker was already paid this month.", "Nothing else is needed for them."],
+  20: ["The payment did not match the signed salary, so the contract refused it.", "Nothing was paid."],
+  23: ["A prepared payday exists, so this waits until payday is paid.", "Pay the team on payday first."],
+  24: ["There is no prepared payday for this company.", "Prepare payday first."],
+  25: ["Payday is already set and can't change.", "Wait for payday."],
+  26: ["Payday is not set yet.", "The page finishes checking the payments first."],
+  27: ["This month can't use a prepared payday: someone was already paid, reclaimed, or gave up their pay.", "Pay this month the ordinary way."],
+  28: ["A prepared payment does not match what the employer signed.", "Prepare payday again."],
+  29: ["Not every prepared payment is uploaded yet.", "Try again: the page uploads the rest."],
+  30: ["A prepared payment failed its check against the chain.", "Prepare payday again."],
+  31: ["Payday has not come yet.", "Try again when the countdown ends."],
+  32: ["Payday is too far ahead (90 days at most).", "Pick an earlier payday."],
+  33: ["The total for this month was not committed yet.", "Commit the total first."],
+  34: ["The money has not arrived in the vault yet.", "Try again in a minute."],
+  35: ["This month's total was already set.", "The page shows it now."],
+  37: ["This invite already has five join requests.", "Ask the employer for a new invite."],
+  38: ["That list of offers is not valid (25 at most, no repeats).", "Check the team and try again."],
+  39: ["The amount must be more than zero.", "Enter an amount."],
+};
+
+const FACTORY_ERRORS: Record<number, [string, string]> = {
+  1: ["This account already has its own auditor key.", "Try again: the page joins with the existing key."],
+  2: ["This invite is not for a company this page knows.", "Ask the employer for a new invite."],
 };
 
 export function explain(e: unknown): Problem {
   const details = String((e as Error)?.message ?? e);
-  // Wallet, key and send refusals already speak plainly.
-  if (e instanceof WalletError || e instanceof KeysRefused || e instanceof SendRefused) return { message: details, details };
-  if (e instanceof TxFailed && e.contractError !== undefined && VAULT_ERRORS[e.contractError]) {
-    return { message: VAULT_ERRORS[e.contractError]!, next: "Refresh to see the current state, then try the step again.", details };
+  if (e instanceof WalletError) {
+    if (e.kind === "rejected") return { message: "You declined. Nothing was sent.", details: "", sent: "no", declined: true };
+    if (e.kind === "network") return { message: e.message, next: "Switch your wallet to Testnet, then try again.", details, sent: "no", retry: true };
+    if (e.kind === "account") return { message: e.message, details, sent: "no", retry: true };
+    if (e.kind === "locked") return { message: "Your wallet is locked.", next: "Unlock it, then try again.", details, sent: "no", retry: true };
+    if (e.kind === "nomessage") return { message: "This wallet can't sign messages, so it can't create private payday keys. Nothing was sent.", next: "Use another wallet, or a temporary account.", details: "", sent: "no" };
+    if (e.kind === "unavailable") return { message: "Your wallet did not answer.", next: "Check that it is installed and unlocked in this browser, then try again.", details, sent: "no", retry: true };
+    return { message: "Your wallet reported a problem. Nothing was sent.", next: "Try again.", details, sent: "no", retry: true };
   }
-  if (/friendbot/i.test(details)) return { message: "Stellar's testnet faucet did not hand out test money.", next: "It is often busy. Wait a minute and try again.", details };
-  if (/crs\.aztec|setup file|ProverSetup/i.test(details)) return { message: "The prover could not download its setup file.", next: "Check your connection, or whether something blocks crs.aztec.network, then try again.", details };
-  if (/prover in this page stopped/i.test(details)) return { message: "The prover in this page stopped twice.", next: "Reload the page and try again. Nothing was sent.", details };
-  if (/does not match|load (a|the latest) (wallet )?backup/i.test(details)) return { message: "Your balance on chain does not match what this tab knows.", next: "Load the latest wallet backup, then try again.", details };
-  if (/at the same moment/i.test(details)) return { message: "Other companies were being created at the same moment.", next: "Nothing was created. Try again.", details };
-  if (/another tab|already running/i.test(details)) return { message: "Another payroll step for this vault is still running.", next: "Wait for it to finish.", details };
-  if (/more than your balance|must be more than 0/i.test(details)) return { message: details.charAt(0).toUpperCase() + details.slice(1) + ".", details };
-  if (isTransient(e)) return { message: "Stellar testnet did not answer.", next: "Check your connection and try again in a minute.", details };
-  return { message: "Something went wrong.", next: "Refresh and try again. If it keeps happening, open Details.", details };
+  if (e instanceof KeysRefused || e instanceof SendRefused) return { message: sentence(details), next: "Nothing was sent.", details: "", sent: "no" };
+  if (e instanceof TxFailed && e.contractError !== undefined) {
+    const table = /\b(join|create_company|register_auditor)\b/.test(details) ? FACTORY_ERRORS : VAULT_ERRORS;
+    const hit = table[e.contractError];
+    if (hit) return { message: `${hit[0]} Nothing was sent.`, next: hit[1], details, sent: "no", retry: [17, 29, 31, 34].includes(e.contractError) };
+  }
+  if (/Error\(Auth|require_auth|not authorized/i.test(details)) return { message: "This account may not sign this step. Nothing was sent.", next: "Check that the right account is connected.", details, sent: "no" };
+  if (/friendbot/i.test(details)) return { message: "Stellar's testnet faucet did not hand out test XLM. Nothing was sent.", next: "It is often busy. Try again in a minute.", details, sent: "no", retry: true };
+  if (/crs\.aztec|setup file|ProverSetup/i.test(details)) return { message: "The prover could not download its setup file. Nothing was sent.", next: "Check that nothing blocks crs.aztec.network, then try again.", details, sent: "no", retry: true };
+  if (/prover in this page stopped/i.test(details)) return { message: "The prover in this page stopped twice. Nothing was sent.", next: "Try again. If it stops again, use another browser.", details, sent: "no", retry: true };
+  if (/does not match|load (a|the latest) (wallet )?backup/i.test(details)) return { message: "Your balance on chain does not match the payments Stellar RPC still keeps (about 7 days). Nothing was sent.", next: "Load the latest wallet backup.", details, sent: "no" };
+  if (/many people are joining/i.test(details)) return { message: "Many people are joining. Nothing was sent.", next: "Try again.", details, sent: "no", retry: true };
+  if (/at the same moment/i.test(details)) return { message: "Other companies were being created at the same moment. Nothing was created.", next: "Try again.", details, sent: "no", retry: true };
+  if (/another tab|already running/i.test(details)) return { message: "Another step for this payroll is still running.", next: "Wait for it to finish.", details, sent: "no" };
+  if (/not known in this browser/i.test(details)) return { message: "This browser does not know every salary of this month. Nothing was sent.", next: "Enter the salaries again on the Money step.", details, sent: "no" };
+  if (/more than your balance|must be more than 0|more than zero/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, details: "", sent: "no" };
+  if (/no EVM wallet/i.test(details)) return { message: "No EVM wallet was found in this browser. Nothing was sent.", next: "Install one, such as MetaMask, to pay from another chain.", details: "", sent: "no" };
+  if (/fee went up/i.test(details)) return { message: "Circle's fee went up since the quote. Nothing was sent.", next: "Look at the new fee and try again.", details, sent: "no", retry: true };
+  if (/less USDC/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "Add USDC on that chain, or pick another.", details: "", sent: "no" };
+  if (/has not arrived in the vault/i.test(details)) return { message: "The USDC has not reached the vault yet. It is not lost.", next: "Try again in a few minutes.", details, sent: "yes", retry: true };
+  if (isTransient(e)) return { message: "Stellar testnet did not answer. Nothing was sent.", next: "Try again in a minute.", details, sent: "no", retry: true };
+  return { message: "This step did not finish.", next: "Try again. If it happens again, open Details.", details, sent: "unknown", retry: true };
 }
+
+const sentence = (s: string) => {
+  const t = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+};

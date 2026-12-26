@@ -1,9 +1,7 @@
 // Small shared pieces of the interface.
 import { useEffect, type ReactNode } from "react";
 import { navigate } from "../lib/router.ts";
-import type { Problem } from "../lib/errors.ts";
-
-export const OZ_ZK_LINK = "https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting";
+import { clearProblem, type Shown } from "../lib/problem.ts";
 
 /** A hidden amount. Nothing sits behind the pattern: no number, no title, no label with a value. */
 export function Cover({ label = "Hidden amount" }: { label?: string }) {
@@ -24,23 +22,36 @@ export function Out({ href, children, ...rest }: { href: string; children: React
   return <a href={href} target="_blank" rel="noreferrer" {...rest}>{children}</a>;
 }
 
-export function StatusLine({ text, testid = "busy" }: { text: string; testid?: string }) {
+/**
+ * The app's one error, over the footer of the panel where the action
+ * happened (it does not move the page). It says what happened, whether
+ * anything was sent, and one next step; technical text is behind Details.
+ */
+export function ProblemSlot({ shown, testid = "error" }: { shown: Shown; testid?: string }) {
+  const p = shown.p;
+  const soft = p.declined || p.info;
   return (
-    <div className="status" role="status" data-testid={testid}>
-      <span className="spin" aria-hidden="true" />
-      <span>{text}</span>
-    </div>
-  );
-}
-
-export function ProblemBox({ p, testid = "error" }: { p: Problem; testid?: string }) {
-  return (
-    <div className="problem" role="alert" data-testid={testid}>
-      <p><b>{p.message}</b>{p.next ? ` ${p.next}` : ""}</p>
-      <details>
-        <summary>Details</summary>
-        <pre>{p.details}</pre>
-      </details>
+    <div className={`problem2${soft ? " soft-note" : ""}`} role={soft ? "status" : "alert"} data-testid={p.declined ? "declined" : testid}>
+      <p>
+        <b>{p.message}</b>
+        {p.next ? ` ${p.next}` : ""}
+      </p>
+      <div className="problem2-act">
+        {shown.retry && (
+          <button type="button" className="b b-quiet b-small" onClick={shown.retry} data-testid="try-again">
+            Try again
+          </button>
+        )}
+        <button type="button" className="x" aria-label="Close this message" onClick={() => clearProblem(shown.scope)} data-testid="close-error">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" strokeWidth="2.2" /></svg>
+        </button>
+      </div>
+      {p.details && (
+        <details>
+          <summary>Details</summary>
+          <pre>{p.details}</pre>
+        </details>
+      )}
     </div>
   );
 }
