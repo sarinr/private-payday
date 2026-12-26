@@ -476,7 +476,7 @@ export function EmployerView() {
       <PayrollHead
         title={monthName(book.period ?? PERIOD_NOW)}
         sub={book.company ? <>{book.company.name} · <Addr id={book.company.vault} /></> : "New payroll"}
-        right={<button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} disabled={!book.company} data-testid="activity-toggle">{activity ? "Hide activity" : "Activity"}</button>}
+        right={<button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} disabled={!book.company} data-testid="activity-toggle">Activity</button>}
       />
       <Steps at={chain || !book.company ? step : guess} />
       <div>

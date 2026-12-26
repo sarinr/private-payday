@@ -513,3 +513,5 @@ main { min-height: 100vh; }
 .hbtn.is-loading:disabled { cursor: progress; }
 .panel-foot { position: relative; }
 .panel-foot > .problem2 { bottom: 100%; }
+/* The status column wraps (on a phone "Copy invite" must stay reachable); the row height stays fixed. */
+.team-t td:last-child { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
