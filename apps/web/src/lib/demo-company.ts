@@ -100,7 +100,8 @@ export async function runDemoCompany(
   // Time still needed to sign: the proofs and the signature (as paydayAfterSigning counts them, without opening and locking).
   const toSign = () => paydayAfterSigning(3) - now() - 30;
   let run = await vc.run(PERIOD_NOW).catch(() => null);
-  if (run && run.status === 0 && now() + toSign() + 30 > Number(run.pay_by)) {
+  // Cancelling is allowed only before payday; after it, the month is funded and paid the ordinary way below.
+  if (run && run.status === 0 && now() + toSign() + 30 > Number(run.pay_by) && now() + 10 < Number(run.pay_by)) {
     // Opened before a reload but not funded, and payday is now too close: open it again later.
     say("funding", "Payday came too close while the page reloaded, so the month is opened again with a later payday…");
     await rpc.send(employer.signer, vc.cancelRunOp(PERIOD_NOW), "cancel_run");
