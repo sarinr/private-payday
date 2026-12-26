@@ -1,34 +1,101 @@
-// Stellar Wallets Kit 2.8.0 (Creit Tech, MIT), with only the wallets we
-// tested with both signTransaction and signMessage: Varial (formerly
-// Freighter). WalletConnect is left out: it needs an outside project id and relay.
+// Stellar Wallets Kit 2.8.0 (Creit Tech, MIT): its own wallet picker, in our
+// colours. Offered: every Kit wallet whose module signs both transactions and
+// messages, passes the network to the wallet, and needs no outside project id
+// or relay. Left out: WalletConnect (project id and relay), Ledger and Trezor
+// (no message signing), HOT (outside SDK), MetaMask (outside connect SDK),
+// Albedo and Rabet (no message signing), LOBSTR (its module drops the network,
+// so it can't be told to use testnet), GHOSTSIG (popup only: this page's
+// cross-origin isolation, which the prover's threads need, cuts popups off).
 import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit/sdk";
 import { KitEventType, Networks } from "@creit.tech/stellar-wallets-kit/types";
 import { VarialModule, VARIAL_ID } from "@creit.tech/stellar-wallets-kit/modules/varial";
-import { NETWORK_PASSPHRASE, WalletError, type WalletAdapter, type WalletOption } from "./wallet.ts";
+import { xBullModule } from "@creit.tech/stellar-wallets-kit/modules/xbull";
+import { HanaModule } from "@creit.tech/stellar-wallets-kit/modules/hana";
+import { BitgetModule } from "@creit.tech/stellar-wallets-kit/modules/bitget";
+import { CactusLinkModule } from "@creit.tech/stellar-wallets-kit/modules/cactuslink";
+import { DcentModule } from "@creit.tech/stellar-wallets-kit/modules/dcent";
+import { FordefiModule } from "@creit.tech/stellar-wallets-kit/modules/fordefi";
+import { KleverModule } from "@creit.tech/stellar-wallets-kit/modules/klever";
+import { OneKeyModule } from "@creit.tech/stellar-wallets-kit/modules/onekey";
+import { ScopulyModule } from "@creit.tech/stellar-wallets-kit/modules/scopuly";
+import { NETWORK_PASSPHRASE, WalletError, type SavedWallet, type WalletAdapter, type WalletCheck } from "./wallet.ts";
 
-const OPTIONS: WalletOption[] = [{ id: VARIAL_ID, name: "Varial (formerly Freighter)", signsMessages: true, installUrl: "https://varialwallet.com/" }];
+/** Night shift, the site's only colour scheme. */
+const THEME = {
+  background: "#182346",
+  "background-secondary": "#0f1833",
+  "foreground-strong": "#eaf0ff",
+  foreground: "#eaf0ff",
+  "foreground-secondary": "#a9b6da",
+  primary: "#8ea9ff",
+  "primary-foreground": "#0f1833",
+  transparent: "rgba(0, 0, 0, 0)",
+  lighter: "#202d58",
+  light: "#26346a",
+  "light-gray": "#33416d",
+  gray: "#5f6d99",
+  danger: "#ff9a90",
+  border: "#33416d",
+  shadow: "0 0 0 1.5px #eaf0ff",
+  "border-radius": "3px",
+  "font-family": '"Archivo Variable", Archivo, system-ui, sans-serif',
+};
+
+const KIT_ADDRESS = "@StellarWalletsKit/activeAddress";
+const KIT_MODULE = "@StellarWalletsKit/selectedModuleId";
 
 function fail(e: unknown): never {
   const m = String((e as { message?: string })?.message ?? e);
-  if (/reject|denied|declin|cancel/i.test(m)) throw new WalletError("You declined in your wallet. Nothing was sent.", "rejected");
-  if (/not (installed|available|connected)|no wallet/i.test(m)) throw new WalletError("The wallet is not available in this browser.", "unavailable");
+  if (/reject|denied|declin|cancel|closed the modal|user closed/i.test(m)) throw new WalletError("You declined. Nothing was sent.", "rejected");
+  if (/locked/i.test(m)) throw new WalletError("Your wallet is locked.", "locked");
+  if (/not (installed|available|connected)|no wallet|is not open/i.test(m)) throw new WalletError("The wallet is not available in this browser.", "unavailable");
   throw new WalletError(`The wallet reported: ${m.slice(0, 160)}`, "other");
 }
 
 export function kitAdapter(): WalletAdapter {
-  const varial = new VarialModule();
-  StellarWalletsKit.init({ modules: [varial], network: Networks.TESTNET, selectedWalletId: VARIAL_ID });
+  const modules = [new VarialModule(), new xBullModule(), new HanaModule(), new BitgetModule(), new CactusLinkModule(), new DcentModule(), new FordefiModule(), new KleverModule(), new OneKeyModule(), new ScopulyModule()];
+  // Icons from this site, not from a remote host (the CSP allows images from 'self' only).
+  for (const m of modules) Object.defineProperty(m, "productIcon", { value: `/wallet-icons/${m.productId.toLowerCase()}.svg` });
+  // xBull's module falls back to xBull's web wallet in a popup, which this page's
+  // cross-origin isolation cuts off: offer xBull only when its extension is there.
+  const xbull = modules.find((m) => m.productId === "xbull")!;
+  Object.defineProperty(xbull, "isAvailable", { value: async () => !!(window as { xBullSDK?: unknown }).xBullSDK });
+  StellarWalletsKit.init({ modules, network: Networks.TESTNET, theme: THEME, authModal: { showInstallLabel: true, hideUnsupportedWallets: false } });
+  const byId = (id: string) => modules.find((m) => m.productId === id);
   return {
-    async options() {
-      return Promise.all(OPTIONS.map(async (o) => ({ ...o, available: await varial.isAvailable().catch(() => false) })));
-    },
-    async connect(id) {
-      StellarWalletsKit.setWallet(id);
+    saved(): SavedWallet | null {
       try {
-        return (await StellarWalletsKit.fetchAddress()).address;
+        const id = localStorage.getItem(KIT_MODULE);
+        const address = localStorage.getItem(KIT_ADDRESS);
+        const m = id ? byId(id) : undefined;
+        return m && address ? { id: m.productId, name: m.productName, address } : null;
+      } catch {
+        return null;
+      }
+    },
+    async pick() {
+      try {
+        const { address } = await StellarWalletsKit.authModal();
+        const m = StellarWalletsKit.selectedModule;
+        return { id: m.productId, name: m.productName, address };
       } catch (e) {
         fail(e);
       }
+    },
+    async check(w): Promise<WalletCheck> {
+      const m = byId(w.id);
+      if (!m) return "missing";
+      StellarWalletsKit.setWallet(w.id);
+      if (!(await m.isAvailable().catch(() => false))) return "missing";
+      // Only Varial can say its account and network without a prompt; the
+      // others are checked at their first signature.
+      if (w.id !== VARIAL_ID) return "ok";
+      const v = m as VarialModule;
+      const addr = await v.getAddress({ skipRequestAccess: true }).then((r) => r.address, () => "");
+      if (!addr) return "locked";
+      if (addr !== w.address) return "other";
+      const net = await v.getNetwork().then((r) => r.networkPassphrase, () => undefined);
+      return net && net !== NETWORK_PASSPHRASE ? "network" : "ok";
     },
     async address() {
       try {
@@ -59,10 +126,19 @@ export function kitAdapter(): WalletAdapter {
       }
     },
     async disconnect() {
-      await StellarWalletsKit.disconnect();
+      await StellarWalletsKit.disconnect().catch(() => undefined);
+      try {
+        localStorage.removeItem(KIT_ADDRESS);
+        localStorage.removeItem(KIT_MODULE);
+      } catch {
+        /* nothing saved */
+      }
     },
     onChange(cb) {
       return StellarWalletsKit.on(KitEventType.STATE_UPDATED, (ev) => cb({ address: ev.payload?.address ?? undefined, network: ev.payload?.networkPassphrase }));
     },
   };
 }
+
+/** Wallets offered, for the docs and tests. */
+export const OFFERED = ["Varial", "xBull", "Hana Wallet", "Bitget Wallet", "Cactus Link", "D'CENT Wallet", "Fordefi", "Klever Wallet", "OneKey Wallet", "Scopuly"];

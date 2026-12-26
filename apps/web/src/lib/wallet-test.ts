@@ -2,7 +2,9 @@
 // same interface as the real one and is never part of the production build.
 // The test sets window.__testWallet before the page loads.
 import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
-import { WalletError, type WalletAdapter } from "./wallet.ts";
+import { WalletError, type SavedWallet, type WalletAdapter } from "./wallet.ts";
+
+const SAVED = "payday.testwallet.saved";
 
 interface TestWalletConfig {
   secret: string;
@@ -10,6 +12,8 @@ interface TestWalletConfig {
   signsMessages: boolean;
   /** Reject the next N signature requests. */
   rejectNext?: number;
+  /** The wallet is locked: it gives no address until unlocked. */
+  locked?: boolean;
 }
 
 declare global {
@@ -39,11 +43,23 @@ export function testAdapter(): WalletAdapter {
     }
   };
   return {
-    async options() {
-      return [{ id: "test", name: "Test wallet", signsMessages: !!window.__testWallet?.signsMessages, available: !!window.__testWallet }];
+    saved() {
+      try {
+        return JSON.parse(localStorage.getItem(SAVED) ?? "null") as SavedWallet | null;
+      } catch {
+        return null;
+      }
     },
-    async connect() {
-      return Keypair.fromSecret(cfg().secret).publicKey();
+    async pick() {
+      maybeReject();
+      return { id: "test", name: "Test wallet", address: Keypair.fromSecret(cfg().secret).publicKey() };
+    },
+    async check(w) {
+      const c = window.__testWallet;
+      if (!c) return "missing";
+      if (c.locked) return "locked";
+      if (Keypair.fromSecret(c.secret).publicKey() !== w.address) return "other";
+      return c.network === "Test SDF Network ; September 2015" ? "ok" : "network";
     },
     async address() {
       return Keypair.fromSecret(cfg().secret).publicKey();
@@ -52,6 +68,7 @@ export function testAdapter(): WalletAdapter {
       return cfg().network;
     },
     async signTransaction(xdr) {
+      if (cfg().locked) throw new WalletError("Your wallet is locked.", "locked");
       maybeReject();
       const c = cfg();
       const tx = TransactionBuilder.fromXDR(xdr, c.network);

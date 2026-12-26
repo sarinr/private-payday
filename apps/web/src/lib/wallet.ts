@@ -1,23 +1,32 @@
 // The connected Stellar wallet, behind one interface. Production uses
-// Stellar Wallets Kit (Creit Tech) with the wallets we tested; the e2e build
-// (vite --mode wallet-test) swaps in a test wallet with the same interface.
-// The page never asks for or sees a secret key from a wallet.
+// Stellar Wallets Kit (Creit Tech); the e2e build (vite --mode wallet-test)
+// swaps in a test wallet with the same interface. The page never asks for or
+// sees a secret key from a wallet. Which wallet and address were connected is
+// kept (the Kit saves it), so a reload shows the same wallet at once; the
+// hidden-amount keys are never kept.
 import { useSyncExternalStore } from "react";
 import type { Signer } from "@payday/core";
+import { clearProblem } from "./problem.ts";
+import { remove, write } from "./store.ts";
 
 export const NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
 
-export interface WalletOption {
+export interface SavedWallet {
   id: string;
   name: string;
-  /** Whether this wallet can sign a message (needed for hidden-amount keys). */
-  signsMessages: boolean;
-  installUrl?: string;
+  address: string;
 }
 
+/** What a silent check on load found: no popup is ever opened for it. */
+export type WalletCheck = "ok" | "locked" | "missing" | "other" | "network";
+
 export interface WalletAdapter {
-  options(): Promise<(WalletOption & { available: boolean })[]>;
-  connect(id: string): Promise<string>;
+  /** The wallet and address saved by the last connection, read without prompting. */
+  saved(): SavedWallet | null;
+  /** Opens the wallet picker. */
+  pick(): Promise<SavedWallet>;
+  /** Checks a saved wallet without opening any popup. */
+  check(w: SavedWallet): Promise<WalletCheck>;
   /** The wallet's current account, without prompting. */
   address(): Promise<string | undefined>;
   network(): Promise<string | undefined>;
@@ -31,7 +40,7 @@ export interface WalletAdapter {
 export class WalletError extends Error {
   constructor(
     message: string,
-    readonly kind: "rejected" | "unavailable" | "network" | "account" | "nomessage" | "other",
+    readonly kind: "rejected" | "unavailable" | "locked" | "network" | "account" | "nomessage" | "other",
   ) {
     super(message);
   }
@@ -45,16 +54,37 @@ export function adapter(): Promise<WalletAdapter> {
   return adapterP;
 }
 
-// ---- connection state (memory only) ----------------------------------------
+// ---- connection state -------------------------------------------------------
 
 export interface Connection {
   walletId: string;
   walletName: string;
   address: string;
   signsMessages: boolean;
+  /** "checking" right after a reload, until the silent check answers. */
+  status: WalletCheck | "checking";
 }
 
-let conn: Connection | null = null;
+const KIT_ADDRESS = "@StellarWalletsKit/activeAddress";
+const KIT_MODULE = "@StellarWalletsKit/selectedModuleId";
+const TEST_SAVED = "payday.testwallet.saved";
+
+/** Read at start-up, before React renders, so the header never flashes "Connect wallet". */
+function savedAtStart(): Connection | null {
+  try {
+    if (import.meta.env.MODE === "wallet-test") {
+      const t = JSON.parse(localStorage.getItem(TEST_SAVED) ?? "null") as SavedWallet | null;
+      return t ? { walletId: t.id, walletName: t.name, address: t.address, signsMessages: true, status: "checking" } : null;
+    }
+    const id = localStorage.getItem(KIT_MODULE);
+    const address = localStorage.getItem(KIT_ADDRESS);
+    return id && address && /^G[A-Z2-7]{55}$/.test(address) ? { walletId: id, walletName: id, address, signsMessages: true, status: "checking" } : null;
+  } catch {
+    return null;
+  }
+}
+
+let conn: Connection | null = savedAtStart();
 const subs = new Set<() => void>();
 function emit() {
   for (const s of subs) s();
@@ -62,8 +92,10 @@ function emit() {
 export function getConnection() {
   return conn;
 }
-export function setConnection(c: Connection | null) {
+function setConnection(c: Connection | null) {
+  const changedWallet = conn?.address !== c?.address || conn?.walletId !== c?.walletId;
   conn = c;
+  if (changedWallet) clearProblem();
   emit();
 }
 export function useConnection(): Connection | null {
@@ -76,23 +108,59 @@ export function useConnection(): Connection | null {
   );
 }
 
-/** Connects, checks the network, and records the account. */
-export async function connectWallet(o: WalletOption): Promise<Connection> {
-  const a = await adapter();
-  const address = await a.connect(o.id);
-  const net = await a.network().catch(() => undefined);
-  if (net && net !== NETWORK_PASSPHRASE) throw new WalletError("Your wallet is not on Stellar testnet. Switch it to Testnet and try again.", "network");
-  const c = { walletId: o.id, walletName: o.name, address, signsMessages: o.signsMessages };
-  setConnection(c);
-  a.onChange((s) => {
+let unlisten: (() => void) | null = null;
+function listen(a: WalletAdapter) {
+  unlisten?.();
+  unlisten = a.onChange((s) => {
     const cur = getConnection();
     if (!cur) return;
     const address = s.address && s.address !== cur.address ? s.address : undefined;
     const network = s.network && s.network !== NETWORK_PASSPHRASE ? s.network : undefined;
-    if (address || network) changed = { address, network };
-    emit();
+    if (address || network) {
+      changed = { address, network };
+      setConnection({ ...cur, status: address ? "other" : "network" });
+    } else if (changed) {
+      changed = null;
+      setConnection({ ...cur, status: "ok" });
+    }
   });
+}
+
+/** After a reload: checks the saved wallet silently (never a popup). */
+export async function restoreWallet(): Promise<void> {
+  const start = conn;
+  if (!start) return;
+  const a = await adapter();
+  const saved = a.saved();
+  if (!saved || saved.address !== start.address) return setConnection(null);
+  const status = await a.check(saved).catch(() => "missing" as const);
+  if (getConnection() !== start) return;
+  setConnection({ ...start, walletName: saved.name, status });
+  listen(a);
+}
+
+/** Opens the wallet picker, checks the network, and records the account. */
+export async function connectWallet(): Promise<Connection> {
+  const a = await adapter();
+  const w = await a.pick();
+  const net = await a.network().catch(() => undefined);
+  if (net && net !== NETWORK_PASSPHRASE) throw new WalletError("Your wallet is not on Stellar testnet. Switch it to Testnet and try again.", "network");
+  if (import.meta.env.MODE === "wallet-test") write("local", TEST_SAVED, JSON.stringify(w));
+  changed = null;
+  const c: Connection = { walletId: w.id, walletName: w.name, address: w.address, signsMessages: true, status: "ok" };
+  setConnection(c);
+  listen(a);
   return c;
+}
+
+/** Checks the connected wallet again (after the person unlocked or switched it). */
+export async function recheckWallet(): Promise<void> {
+  const c = conn;
+  if (!c) return;
+  const a = await adapter();
+  const status = await a.check({ id: c.walletId, name: c.walletName, address: c.address }).catch(() => "missing" as const);
+  if (status === "ok") changed = null;
+  if (getConnection() === c) setConnection({ ...c, status });
 }
 
 /** Set when the wallet switched account or network after connecting: flows stop on it. */
@@ -104,11 +172,47 @@ export function clearWalletChange() {
   changed = null;
 }
 
+const disconnectSubs = new Set<() => void>();
+/** Called on disconnect: keys and saved payroll state for the wallet are cleared there. */
+export function onDisconnect(cb: () => void) {
+  disconnectSubs.add(cb);
+}
+
 export async function disconnectWallet() {
   const a = await adapter();
   await a.disconnect().catch(() => undefined);
+  if (import.meta.env.MODE === "wallet-test") remove("local", TEST_SAVED);
+  unlisten?.();
   changed = null;
+  for (const cb of disconnectSubs) cb();
   setConnection(null);
+}
+
+// ---- "Approve in wallet" -----------------------------------------------------
+
+let asking = 0;
+const askSubs = new Set<() => void>();
+function setAsking(d: number) {
+  asking = Math.max(0, asking + d);
+  for (const s of askSubs) s();
+}
+/** True while the page waits for the wallet to approve something. */
+export function useWalletAsking(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      askSubs.add(cb);
+      return () => askSubs.delete(cb);
+    },
+    () => asking > 0,
+  );
+}
+async function asked<T>(fn: () => Promise<T>): Promise<T> {
+  setAsking(1);
+  try {
+    return await fn();
+  } finally {
+    setAsking(-1);
+  }
 }
 
 /** Before every signature: still the same account, still testnet. */
@@ -127,7 +231,7 @@ export function walletSigner(c: Connection, onAsk?: () => void): Signer {
       if (passphrase !== NETWORK_PASSPHRASE) throw new WalletError("This page signs on Stellar testnet only.", "network");
       await guard(c);
       onAsk?.();
-      return (await adapter()).signTransaction(txXdr, c.address);
+      return asked(async () => (await adapter()).signTransaction(txXdr, c.address));
     },
   };
 }
@@ -135,5 +239,5 @@ export function walletSigner(c: Connection, onAsk?: () => void): Signer {
 export async function signMessageWith(c: Connection, message: string): Promise<string> {
   if (!c.signsMessages) throw new WalletError(`${c.walletName} cannot sign messages, so it cannot create private payday keys. Use a temporary account, or another wallet.`, "nomessage");
   await guard(c);
-  return (await adapter()).signMessage(message, c.address);
+  return asked(async () => (await adapter()).signMessage(message, c.address));
 }
