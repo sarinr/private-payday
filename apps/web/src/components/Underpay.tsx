@@ -41,18 +41,19 @@ export function Underpay() {
         <div className="slip2" aria-live="polite">
           <div><span>Signed salary</span><Cover label="Hidden salary" /></div>
           <div><span>Your payment, one unit less</span><Cover label="Hidden payment" /></div>
-          <div className="slip-row slip-step" role="status" data-testid="cheat-step">{job.busy ?? (result ? "\u00a0" : "Not sent yet.")}</div>
-          {result?.rejected && (
-            <div className="slip-out" data-testid="cheat-result">
+          {/* One row of fixed height: the progress, then the result in its place. */}
+          {result?.rejected ? (
+            <div className="slip-out slip-step" data-testid="cheat-result">
               <span>Refused by the contract{result.contractError !== undefined ? ` (error ${result.contractError})` : ""}</span>
               <Tx hash={result.txHash!}>See the transaction</Tx>
             </div>
-          )}
-          {result && !result.rejected && (
-            <div className="slip-out bad" data-testid="cheat-result">
+          ) : result ? (
+            <div className="slip-out bad slip-step" data-testid="cheat-result">
               <span>The short payment was accepted. This must never happen.</span>
               <Tx hash={result.txHash!}>See the transaction</Tx>
             </div>
+          ) : (
+            <div className="slip-row slip-step" role="status" data-testid="cheat-step">{job.busy ?? "Not sent yet."}</div>
           )}
           {job.problem && <div className="slip-problem"><ProblemSlot shown={job.problem} testid="cheat-error" /></div>}
         </div>
