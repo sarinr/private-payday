@@ -1,4 +1,13 @@
-@import "@fontsource-variable/archivo/wdth.css";
+/* Archivo (SIL Open Font License, public/fonts/ARCHIVO-OFL.txt), served from this site and preloaded in index.html, so text does not reflow after the first paint. */
+@font-face {
+  font-family: "Archivo Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url(/fonts/archivo-latin-wdth.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 /* Night shift: the only colour scheme. */
 :root {
@@ -481,7 +490,8 @@ main { min-height: 100vh; }
 .dlg2 .field { display: grid; gap: 4px; margin-top: 8px; }
 .dlg2 .inp.num { max-width: none; }
 .bal-slot { display: flex; align-items: center; min-height: 64px; min-width: 260px; }
-.slip-step { color: var(--soft); min-height: 56px; }
+.slip-step { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; border-top: 1px solid var(--rule); }
+.slip-row.slip-step { color: var(--soft); }
 .slip2 { position: relative; }
 .slip-problem .problem2 { position: absolute; left: 0; right: 0; bottom: 0; }
 /* Team rows keep the height of a salary input, so a row that becomes editable does not grow. */
