@@ -426,3 +426,76 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   .hero2-text h1 { font-size: 38px; }
 }
 .field-row > div > .inp { flex: 1 1 auto; width: auto; }
+
+/* ---- 0.2 states: buttons, notes, errors and skeletons that never move the page ---- */
+.b { position: relative; display: inline-grid; place-items: center; }
+.b-stack { display: grid; }
+.b-face { grid-area: 1 / 1; white-space: nowrap; }
+.b-face.off { color: transparent; }
+.b-spin { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: spin 0.9s linear infinite; }
+.b.is-loading:disabled { background: var(--tint); border-color: var(--tint); color: var(--on); cursor: progress; }
+.b-quiet.is-loading:disabled, .b-link.is-loading:disabled { background: transparent; color: var(--tint); }
+.b-link.is-loading:disabled { background: none; }
+.b-small { min-height: 40px; padding: 0 16px; font-size: 15px; }
+.panel { position: relative; }
+.panel-note { min-height: 3em; display: flex; align-items: center; }
+.panel-note[role="status"] { color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.5; padding-top: 0; }
+.problem2 { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: start; padding: 16px 28px; background: var(--stop-wash); border-top: 1.5px solid var(--stop); max-height: 80%; overflow: auto; }
+.problem2 p { color: var(--ink); max-width: 64ch; }
+.problem2 b { color: var(--stop); }
+.problem2.soft-note { background: var(--tint-wash); border-top-color: var(--tint); }
+.problem2.soft-note b { color: var(--ink); }
+.problem2-act { display: flex; gap: 8px; align-items: center; }
+.problem2 .x { width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; border-radius: 3px; }
+.problem2 .x svg { width: 18px; height: 18px; }
+.problem2 details { grid-column: 1 / -1; color: var(--soft); font-size: 14px; }
+.problem2 summary { color: var(--tint); cursor: pointer; width: max-content; }
+.problem2 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 13px; }
+.skel { display: inline-block; vertical-align: middle; border-radius: 3px; background: linear-gradient(90deg, var(--tint-wash) 0%, #2a3866 50%, var(--tint-wash) 100%); background-size: 200% 100%; animation: skel 1.4s ease-in-out infinite; max-width: 100%; }
+.skel-lines { display: grid; gap: calc(1.5em - 1.1em); }
+.skel-lines .skel { height: 1.1em; }
+.skel-table { display: grid; margin: 0 -28px; }
+.skel-table > span { display: flex; gap: 24px; padding: 15px 24px; border-top: 1px solid var(--rule); }
+.skel-table > span:first-child { border-top: 0; }
+.loading { display: block; }
+@keyframes skel { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel, .b-spin { animation: none; } }
+.num-fixed { font-variant-numeric: tabular-nums; display: inline-block; min-width: 5ch; }
+.hright { min-width: 236px; display: flex; justify-content: flex-end; }
+@media (max-width: 640px) { .problem2 { padding: 14px 16px; } .hright { min-width: 200px; } }
+.top2 { position: relative; }
+.hproblem { position: absolute; top: 100%; left: 28px; right: 28px; z-index: 6; }
+.hproblem .problem2 { position: static; border: 1.5px solid var(--stop); }
+.hproblem .problem2.soft-note { border-color: var(--tint); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; vertical-align: middle; }
+.dot.wait { background: var(--wait); }
+.wstatus { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 20px; margin: 0; outline: 1.5px solid var(--wait); background: var(--sheet); }
+.wstatus p { flex: 1 1 320px; }
+main { min-height: 100vh; }
+.dlg2 { background: transparent; color: var(--ink); border: 0; padding: 0; max-width: 640px; width: calc(100% - 32px); overflow: visible; }
+.dlg2::backdrop { background: rgb(5 10 25 / 72%); }
+.dlg2 .panel { margin: 0; }
+.dlg2 .panel-title { padding-right: 40px; }
+.dlg2 .dlg-x { position: absolute; top: 18px; right: 16px; z-index: 4; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; }
+.dlg2 .dlg-x svg { width: 18px; height: 18px; }
+.dlg2 .field { display: grid; gap: 4px; margin-top: 8px; }
+.dlg2 .inp.num { max-width: none; }
+.bal-slot { display: flex; align-items: center; min-height: 64px; min-width: 260px; }
+.slip-step { color: var(--soft); min-height: 56px; }
+.slip2 { position: relative; }
+.slip-problem .problem2 { position: absolute; left: 0; right: 0; bottom: 0; }
+/* Team rows keep the height of a salary input, so a row that becomes editable does not grow. */
+.team-t tbody tr { height: 79px; }
+.team-t { table-layout: fixed; }
+.team-t th:nth-child(1) { width: 26%; }
+.team-t th:nth-child(2) { width: 30%; }
+.team-t td, .team-t th { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) { .team-t th:nth-child(1) { width: 30%; } .team-t th:nth-child(2) { width: 34%; } .team-t .inp.num { min-width: 0; } }
+.drawer { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(460px, 100vw); background: var(--desk); color: var(--ink); border: 0; outline: 1.5px solid var(--rule); padding: 0; overflow: auto; }
+.drawer::backdrop { background: rgb(5 10 25 / 60%); }
+.drawer .act-panel { margin: 0; outline: 0; min-height: 100%; }
+.drawer .dlg-x { position: absolute; top: 18px; right: 12px; z-index: 2; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; }
+.drawer .dlg-x svg { width: 18px; height: 18px; }
+.bal { align-items: center; }
+.bal-slot { height: 64px; min-height: 64px; }
+@media (max-width: 640px) { .bal-slot { height: 48px; min-height: 48px; min-width: 0; } }

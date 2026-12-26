@@ -1,8 +1,10 @@
 // Shared pieces of the 0.2 interface (the approved design's structure).
 // Every account, vault and transaction shown is a link to Stellar Expert.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { accountLink, contractLink, txLink } from "../config.ts";
-import { Mark } from "./ui.tsx";
+import { useWalletAsking } from "../lib/wallet.ts";
+import type { Job } from "../lib/job.ts";
+import { Mark, ProblemSlot } from "./ui.tsx";
 
 export const short = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
@@ -27,31 +29,101 @@ export function Tx({ hash, children = "View", testid }: { hash: string; children
   );
 }
 
-/** A screen's main card: title, body, and a footer bar with a note and one main button. */
-export function Panel({ title, children, foot, action, testid, aside }: { title?: ReactNode; children?: ReactNode; foot?: ReactNode; action?: ReactNode; testid?: string; aside?: boolean }) {
+/**
+ * A screen's main card: title, body, and a footer bar with a note and one
+ * main button. While a long action runs, its current step replaces the note
+ * (the note's height is reserved, so nothing moves). The action's error shows
+ * over the footer, inside the panel.
+ */
+export function Panel({ title, children, foot, action, testid, aside, job, className }: { title?: ReactNode; children?: ReactNode; foot?: ReactNode; action?: ReactNode; testid?: string; aside?: boolean; job?: Job; className?: string }) {
+  const step = job?.busy && job.long ? job.busy : null;
   return (
-    <section className={`panel${aside ? " panel-aside" : ""}`} data-testid={testid}>
+    <section className={`panel${aside ? " panel-aside" : ""}${className ? ` ${className}` : ""}`} data-testid={testid} aria-busy={job?.busy ? true : undefined}>
       {(title || children) && (
         <div className="panel-body">
           {title && <h2 className="panel-title">{title}</h2>}
           {children}
         </div>
       )}
-      {(foot || action) && (
+      {(foot || action || job) && (
         <div className="panel-foot">
-          <div className="panel-note">{foot}</div>
+          <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ?? foot}</div>
           {action}
         </div>
       )}
+      {job?.problem && <ProblemSlot shown={job.problem} />}
     </section>
   );
 }
 
-export function Btn({ children, onClick, kind = "main", disabled, testid, type = "button" }: { children: ReactNode; onClick?: () => void; kind?: "main" | "quiet" | "stop" | "link"; disabled?: boolean; testid?: string; type?: "button" | "submit" }) {
+/**
+ * A button. `loading` shows a small spinner inside it, at the same size, and
+ * disables it; when the wallet must approve, it says "Approve in wallet"
+ * (`wallet` reserves the width for that text).
+ */
+export function Btn({ children, onClick, kind = "main", disabled, testid, type = "button", loading, wallet }: { children: ReactNode; onClick?: () => void; kind?: "main" | "quiet" | "stop" | "link"; disabled?: boolean; testid?: string; type?: "button" | "submit"; loading?: boolean; wallet?: boolean }) {
+  const asking = useWalletAsking();
+  const face = loading ? (wallet && asking ? "approve" : "spin") : "label";
   return (
-    <button type={type} className={`b b-${kind}`} onClick={onClick} disabled={disabled} data-testid={testid}>
-      {children}
+    <button type={type} className={`b b-${kind}${loading ? " is-loading" : ""}`} onClick={onClick} disabled={disabled || loading} aria-busy={loading || undefined} data-testid={testid}>
+      <span className="b-stack">
+        <span className={face === "label" ? "b-face" : "b-face off"}>{children}</span>
+        {wallet && <span className={face === "approve" ? "b-face" : "b-face off"} aria-hidden={face !== "approve"} data-testid={face === "approve" ? "approve-in-wallet" : undefined}>Approve in wallet</span>}
+      </span>
+      {face === "spin" && <span className="b-spin" aria-hidden="true" />}
     </button>
+  );
+}
+
+// ---- loading: skeletons with the size of what they stand for ---------------
+
+/** A grey block of a given size; nothing is read out. */
+export function Skel({ w = "100%", h = "1.1em", style }: { w?: number | string; h?: number | string; style?: CSSProperties }) {
+  return <span className="skel" style={{ width: w, height: h, ...style }} aria-hidden="true" />;
+}
+
+/** Wraps skeletons: one "Loading" for screen readers. */
+export function Loading({ children, label = "Loading", testid = "loading" }: { children: ReactNode; label?: string; testid?: string }) {
+  return (
+    <div className="loading" role="status" aria-label={label} data-testid={testid}>
+      {children}
+    </div>
+  );
+}
+
+/** Lines of text standing in for a paragraph. */
+export function SkelLines({ n = 2, last = "60%" }: { n?: number; last?: string }) {
+  return (
+    <span className="skel-lines" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => <Skel key={i} w={i === n - 1 ? last : "100%"} />)}
+    </span>
+  );
+}
+
+/** A panel's skeleton: same paddings, title, body rows and footer as the real panel. */
+export function SkelPanel({ rows = 3, table, foot = true, big, testid }: { rows?: number; table?: boolean; foot?: boolean; big?: boolean; testid?: string }) {
+  return (
+    <Loading testid={testid ?? "loading"}>
+      <section className="panel">
+        <div className="panel-body">
+          <Skel w="45%" h={32} style={{ marginBottom: 18 }} />
+          {big && <Skel w={220} h={64} style={{ marginBottom: 12 }} />}
+          {table ? (
+            <div className="skel-table">
+              {Array.from({ length: rows + 1 }, (_, i) => <span key={i}><Skel w="30%" /><Skel w="20%" /><Skel w="25%" /></span>)}
+            </div>
+          ) : (
+            <SkelLines n={rows} />
+          )}
+        </div>
+        {foot && (
+          <div className="panel-foot">
+            <div className="panel-note"><Skel w="70%" /></div>
+            <Skel w={170} h={52} />
+          </div>
+        )}
+      </section>
+    </Loading>
   );
 }
 
@@ -90,16 +162,6 @@ export function PayrollHead({ title, sub, right }: { title: string; sub?: ReactN
         {sub && <p className="soft">{sub}</p>}
       </div>
       {right}
-    </div>
-  );
-}
-
-/** Loading, waiting and empty states share one look. */
-export function Wait({ text, testid = "busy" }: { text: string; testid?: string }) {
-  return (
-    <div className="wait" role="status" data-testid={testid}>
-      <span className="spin" aria-hidden="true" />
-      <span>{text}</span>
     </div>
   );
 }
@@ -147,4 +209,20 @@ export function parseMoney(s: string, decimals = 7): bigint | null {
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   const [w, f = ""] = t.split(".");
   return BigInt(w!) * 10n ** BigInt(decimals) + BigInt((f + "00").slice(0, 2)) * 10n ** BigInt(decimals - 2);
+}
+
+/** A modal dialog holding a panel: opening it moves nothing on the page. */
+export function Modal({ open, onClose, children, label, testid }: { open: boolean; onClose: () => void; children: ReactNode; label: string; testid?: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} className="dlg2" aria-label={label} onClose={onClose} data-testid={testid}>
+      {open && children}
+    </dialog>
+  );
 }
