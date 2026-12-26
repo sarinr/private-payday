@@ -130,13 +130,25 @@ export async function newWorker(ctx: Ctx): Promise<Worker> {
 
 /** 0.2: a worker joins a vault with one transaction: own auditor key, token account and join request. */
 export async function joinWorker(ctx: Ctx, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
+  return submitJoin(ctx, await prepareJoin(ctx), vault, inviteId);
+}
+
+export type PreparedJoin = Actor & { keys: KeyPair; auditorSecret: bigint; data: Uint8Array };
+
+/** A new worker's account, keys and registration proof, ready to join (no transaction yet). */
+export async function prepareJoin(ctx: Ctx): Promise<PreparedJoin> {
   const a = actor();
   await friendbot(ctx, a.kp);
   const keys = newAccountKeys(ctx.dep.contracts.token);
   const auditorSecret = randomScalar();
-  const data = await buildRegistration(ctx.provers, keys, a.address);
-  const sent = await new FactoryClient(ctx.rpc, ctx.dep.contracts.factory).join(a.signer, { worker: a.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: data });
-  return { ...a, keys, registerTx: sent.hash, auditorSecret };
+  return { ...a, keys, auditorSecret, data: await buildRegistration(ctx.provers, keys, a.address) };
+}
+
+/** Sends the join. Joins sent one after another never compete for the shared auditor id. */
+export async function submitJoin(ctx: Ctx, p: PreparedJoin, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
+  const sent = await new FactoryClient(ctx.rpc, ctx.dep.contracts.factory).join(p.signer, { worker: p.address, vault, inviteId, auditorPoint: scalarMul(p.auditorSecret, H), registerData: p.data });
+  const { data: _d, ...w } = p;
+  return { ...w, registerTx: sent.hash };
 }
 
 /** Employer offers; the worker reads the offer from chain, opens it, checks it and accepts. */

@@ -33,7 +33,8 @@ import {
   createCompany,
   fundRun,
   hireAll,
-  joinWorker,
+  prepareJoin,
+  submitJoin,
   mintTestDollars,
   openRun,
   rejectedPaymentOnChain,
@@ -164,9 +165,11 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
     log(`  vault ${co.vault}`);
 
     stage("code check and company");
-    log(`${WORKERS} workers join at once, with their own auditor keys (one transaction each; a join that loses the shared auditor id retries)...`);
+    log(`${WORKERS} workers join with their own auditor keys: every proof is made at once, then the joins are sent one after another...`);
     const invite = new Uint8Array(randomBytes(32));
-    const workers = await Promise.all(Array.from({ length: WORKERS }, () => joinWorker(ctx, co.vault, invite)));
+    const ready = await Promise.all(Array.from({ length: WORKERS }, () => prepareJoin(ctx)));
+    const workers = [];
+    for (const p of ready) workers.push(await submitJoin(ctx, p, co.vault, invite));
     workers.forEach((w, i) => note(`worker ${i + 1} joins`, w.registerTx));
     stage("workers join");
 
