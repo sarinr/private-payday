@@ -104,6 +104,11 @@ export async function withRetry<T>(_label: string, fn: () => Promise<T>, attempt
   }
 }
 
+export interface SendOpts {
+  /** Called after signing, before submission: the transaction hash and the last second it can be included. */
+  onSigned?: (hash: string, until: number) => void;
+}
+
 /** A Stellar RPC client: views through simulation, and submission that waits for the result. */
 export class Rpc {
   readonly server: rpc.Server;
@@ -153,7 +158,7 @@ export class Rpc {
    * Simulate, sign, send and wait. `adjust` may change the simulated
    * resources and footprint before signing; the fee follows its resource fee.
    */
-  async send(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder): Promise<Sent> {
+  async send(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder, opts?: SendOpts): Promise<Sent> {
     const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
     const tx = this.build(source, op);
     const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
@@ -171,7 +176,7 @@ export class Rpc {
       const fee = (sim as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee;
       throw new TxFailed(`${label}: cannot build the transaction (resource fee ${fee} stroops): ${(e as Error).message}`);
     }
-    return this.submit(signer, assembled.toXDR(), label);
+    return this.submit(signer, assembled.toXDR(), label, false, opts);
   }
 
   /** Classic (non-Soroban) operation: build, sign, send, wait. No simulation. */
@@ -219,8 +224,22 @@ export class Rpc {
     return this.submit(signer, tx.toXDR(), label, true);
   }
 
-  private async submit(signer: Signer, txXdr: string, label: string, expectFailure = false): Promise<Sent> {
+  private async submit(signer: Signer, txXdr: string, label: string, expectFailure = false, opts?: SendOpts): Promise<Sent> {
     const signed = TransactionBuilder.fromXDR(await signer.sign(txXdr, this.passphrase), this.passphrase);
+    const hash = signed.hash().toString("hex");
+    const until = Number(signed.timeBounds?.maxTime ?? 0);
+    opts?.onSigned?.(hash, until);
+    try {
+      return await this.submitSigned(signed, signer, label, expectFailure);
+    } catch (e) {
+      // Signed, but the result is unknown: callers check the hash before anything is sent again.
+      const unknown = !(e instanceof TxFailed) || e.status === "NOT_FOUND";
+      if (unknown && e && typeof e === "object") Object.assign(e, { unsettledTx: { hash, until } });
+      throw e;
+    }
+  }
+
+  private async submitSigned(signed: ReturnType<typeof TransactionBuilder.fromXDR>, signer: Signer, label: string, expectFailure: boolean): Promise<Sent> {
     const envelopeBytes = Buffer.from(signed.toXDR(), "base64").length;
     const sent = await withRetry(label, () => this.server.sendTransaction(signed));
     if (sent.status === "ERROR") throw new TxFailed(`${label}: rejected before inclusion: ${JSON.stringify(sent.errorResult)}`);
@@ -240,6 +259,12 @@ export class Rpc {
       sorobanData: env.v1?.tx?.ext?.sorobanData,
       envelopeBytes,
     };
+  }
+
+  /** Whether a transaction was included: SUCCESS, FAILED, or NOT_FOUND (not included, or older than RPC keeps). */
+  async txStatus(hash: string): Promise<"SUCCESS" | "FAILED" | "NOT_FOUND"> {
+    const r = await withRetry("getTransaction", () => this.server.getTransaction(hash));
+    return r.status === "SUCCESS" ? "SUCCESS" : r.status === "FAILED" ? "FAILED" : "NOT_FOUND";
   }
 
   /** The transaction's diagnostic events, as JSON text (for error codes). */

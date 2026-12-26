@@ -111,7 +111,7 @@ export async function withdrawableBalance(rpc: Rpc, token: string, account: stri
 export async function withdrawToSelf(
   rpc: Rpc,
   prover: CircuitProver,
-  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; amount: bigint; onStep?: (s: "merging" | "proving" | "submitting") => void },
+  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; amount: bigint; onStep?: (s: "merging" | "proving" | "submitting") => void; onSigned?: (hash: string, until: number) => void },
 ): Promise<WithdrawResult> {
   const bal = await withdrawableBalance(rpc, p.token, p.account, p.keys);
   if (p.amount > bal.total) throw new Error("the amount is more than your balance");
@@ -128,6 +128,6 @@ export async function withdrawToSelf(
   const w = await buildWithdrawal(prover, { keys: p.keys, state, amount: p.amount, auditorSender: kAudS });
   p.onStep?.("submitting");
   const op = new Contract(p.token).call("withdraw", sc.addr(p.account), sc.addr(p.account), sc.i128(p.amount), w.data);
-  const sent = await rpc.send(p.signer, op, "withdraw");
+  const sent = await rpc.send(p.signer, op, "withdraw", undefined, { onSigned: p.onSigned });
   return { mergeTx, withdrawTx: sent.hash, left: w.next.v };
 }

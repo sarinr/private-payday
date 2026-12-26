@@ -34,7 +34,7 @@ export async function checkSend(rpc: Rpc, p: { token: string; account: string; t
 export async function sendPrivately(
   rpc: Rpc,
   prover: CircuitProver,
-  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; to: string; amount: bigint; onStep?: (s: "merging" | "proving" | "submitting") => void },
+  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; to: string; amount: bigint; onStep?: (s: "merging" | "proving" | "submitting") => void; onSigned?: (hash: string, until: number) => void },
 ): Promise<SendResult> {
   const { to, bal } = await checkSend(rpc, p);
   let state = bal.state.spendable;
@@ -51,6 +51,6 @@ export async function sendPrivately(
   const data = new Uint8Array(encodeTransferData(w, proof.proof).bytes());
   p.onStep?.("submitting");
   const op = new Contract(p.token).call("confidential_transfer", sc.addr(p.account), sc.addr(p.to), sc.bytes(data));
-  const sent = await rpc.send(p.signer, op, "private send");
+  const sent = await rpc.send(p.signer, op, "private send", undefined, { onSigned: p.onSigned });
   return { mergeTx, sendTx: sent.hash, left: w.next.v };
 }
