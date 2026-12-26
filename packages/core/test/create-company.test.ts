@@ -6,9 +6,11 @@ import { check } from "./harness.ts";
 
 const FOOTPRINT = JSON.stringify([{ data: "trying to access contract data key outside of the footprint", call: "register_key" }]);
 const VAULT = "CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS";
+/** What testnet reported when five joins raced: the signed auth named an id someone else took. */
+const AUTH_MISMATCH = JSON.stringify([{ topics: [{ symbol: "error" }, { error: { auth: "invalid_action" } }], data: { vec: [{ string: "contract call failed" }, { symbol: "register" }] } }]);
 
 /** A fake chain where `outcomes[i]` decides the i-th submission. */
-function fakeRpc(outcomes: Array<"ok" | "conflict" | "contract-error" | "not-found" | "other-footprint">) {
+function fakeRpc(outcomes: Array<"ok" | "conflict" | "auth-mismatch" | "contract-error" | "not-found" | "other-footprint">) {
   let counter = 7;
   let created = false;
   const sends: string[] = [];
@@ -31,14 +33,14 @@ function fakeRpc(outcomes: Array<"ok" | "conflict" | "contract-error" | "not-fou
         created = true;
         return { hash: `h${sends.length}`, ledger: 1, feeCharged: "1", envelopeBytes: 1 };
       }
-      if (o === "conflict" || o === "other-footprint") counter++; // someone else took the id
+      if (o === "conflict" || o === "auth-mismatch" || o === "other-footprint") counter++; // someone else took the id
       if (o === "not-found") throw new TxFailed("create_company: NOT_FOUND", `h${sends.length}`, undefined, "NOT_FOUND");
       if (o === "contract-error") throw new TxFailed("create_company: FAILED", `h${sends.length}`, 3, "FAILED");
       throw new TxFailed("create_company: FAILED", `h${sends.length}`, undefined, "FAILED");
     },
     async diagnostics(hash: string) {
       const o = outcomes[Number(hash.slice(1)) - 1];
-      return o === "conflict" ? FOOTPRINT : o === "other-footprint" ? JSON.stringify([{ data: "outside of the footprint", call: "deploy" }]) : "[{}]";
+      return o === "conflict" ? FOOTPRINT : o === "auth-mismatch" ? AUTH_MISMATCH : o === "other-footprint" ? JSON.stringify([{ data: "outside of the footprint", call: "deploy" }]) : "[{}]";
     },
   };
   return { rpc: rpc as unknown as Rpc, sends, footprints };
@@ -67,8 +69,16 @@ async function run(outcomes: Parameters<typeof fakeRpc>[0]) {
   check("two conflicts, then success on the third attempt", r.ok && r.attempts === 3);
 }
 {
-  const r = await run(["conflict", "conflict", "conflict", "ok"]);
-  check("three conflicts: stops after 3 attempts with a clear error", !r.ok && r.sends.length === 3 && /3 times in a row; nothing was created/.test(r.error.message));
+  const r = await run(["auth-mismatch", "auth-mismatch", "ok"]);
+  check("an auth mismatch on register (another join took the id) is retried", r.ok && r.attempts === 3);
+}
+{
+  const r = await run(["conflict", "auth-mismatch", "conflict", "auth-mismatch", "conflict", "auth-mismatch", "conflict", "ok"]);
+  check("seven conflicts, then success on the eighth attempt", r.ok && r.attempts === 8);
+}
+{
+  const r = await run(Array.from({ length: 9 }, () => "conflict" as const));
+  check("eight conflicts: stops after 8 attempts with a clear error", !r.ok && r.sends.length === 8 && /8 times in a row; nothing was created/.test(r.error.message));
 }
 {
   const r = await run(["contract-error", "ok"]);

@@ -233,8 +233,10 @@ export class FactoryClient {
     done: () => Promise<boolean>,
     opts: { attempts?: number; delayMs?: () => number; onRetry?: (attempt: number) => void },
   ): Promise<Sent & { attempts: number }> {
-    const attempts = opts.attempts ?? 3;
-    const delayMs = opts.delayMs ?? (() => 1000 + Math.random() * 2000);
+    const attempts = opts.attempts ?? 8;
+    let tries = 0;
+    // Random, growing delays spread out the next attempts of everyone who lost the same id.
+    const delayMs = opts.delayMs ?? (() => 500 + Math.random() * 1500 * Math.min(4, ++tries));
     let auditors: string | undefined;
     for (let attempt = 1; ; attempt++) {
       const expectedId = await this.nextAuditorId();
@@ -245,7 +247,7 @@ export class FactoryClient {
         if (!(await this.isCounterConflict(e, done, expectedId))) throw e;
         if (attempt >= attempts) {
           throw new TxFailed(
-            `${label}: others took the next auditor id at the same moment ${attempts} times in a row; nothing was created, try again`,
+            `${label}: ${label === "join" ? "many people are joining: " : ""}others took the next auditor id at the same moment ${attempts} times in a row; nothing was created, try again`,
             (e as TxFailed).hash,
             undefined,
             "FAILED",
@@ -264,7 +266,10 @@ export class FactoryClient {
     if (await done()) return false;
     if ((await this.nextAuditorId()) <= expectedId) return false;
     const diag = await this.rpc.diagnostics(e.hash);
-    return diag === "[]" || (/outside of the footprint/.test(diag) && /register_key/.test(diag));
+    // The signed authorisation names the auditor id the simulation saw; when
+    // another join took it first, the call no longer matches it (InvalidAction).
+    const authMismatch = /invalid_action/.test(diag) && /"register"/.test(diag);
+    return diag === "[]" || authMismatch || (/outside of the footprint/.test(diag) && /register_key/.test(diag));
   }
 }
 
