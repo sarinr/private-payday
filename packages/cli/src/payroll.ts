@@ -14,6 +14,7 @@ import {
   computeRunFunding,
   confidentialAccount,
   createAgreementTerms,
+  offerScVal,
   keypairSigner,
   newAccountKeys,
   opensCommitment,
@@ -153,6 +154,33 @@ export async function hire(ctx: Ctx, co: Company, w: Worker, v: bigint, start: n
   if (!review.ok) throw new Error(`worker refused offer ${id}: ${review.reason}`);
   const accept = await ctx.rpc.send(w.signer, co.vc.acceptOp(id, cAgreed), "accept_agreement");
   return { worker: w, id, v: review.v, rA: review.rA, cAgreed, offerTx: offer.hash, acceptTx: accept.hash };
+}
+
+/**
+ * Every offer in one transaction (one employer approval); then each worker
+ * reads its offer from chain, opens it, checks it and accepts, all at once.
+ */
+export async function hireAll(ctx: Ctx, co: Company, rows: { worker: Worker; v: bigint }[], start: number): Promise<Hire[]> {
+  const made = await Promise.all(
+    rows.map(async (r) => {
+      const acct = await confidentialAccount(ctx.rpc, ctx.dep.contracts.token, r.worker.address);
+      return { r, terms: createAgreementTerms(r.v, acct.viewingKey) };
+    }),
+  );
+  const offer = await ctx.rpc.send(co.employer.signer, co.vc.offerAgreementsOp(made.map((m) => offerScVal({ worker: m.r.worker.address, cAgreed: m.terms.cAgreed, sealed: m.terms.sealed, startPeriod: start }))), "offer_agreements");
+  const ids = (scValToNative(offer.returnValue!) as number[]).map(Number);
+  return Promise.all(
+    made.map(async (m, i) => {
+      const id = ids[i]!;
+      const onChain = await co.vc.agreement(id);
+      const sealed = await co.vc.sealedTerms(id);
+      const cAgreed = pointFrom(onChain.c_agreed);
+      const review = reviewOffer(cAgreed, sealed, m.r.worker.keys.vk);
+      if (!review.ok) throw new Error(`worker refused offer ${id}: ${review.reason}`);
+      const accept = await ctx.rpc.send(m.r.worker.signer, co.vc.acceptOp(id, cAgreed), "accept_agreement");
+      return { worker: m.r.worker, id, v: review.v, rA: review.rA, cAgreed, offerTx: offer.hash, acceptTx: accept.hash };
+    }),
+  );
 }
 
 export async function openRun(ctx: Ctx, co: Company, period: number, payBy: bigint): Promise<Sent> {
