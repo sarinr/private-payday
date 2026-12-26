@@ -97,6 +97,8 @@ export function explain(e: unknown): Problem {
   if (/no EVM wallet/i.test(details)) return { message: "No EVM wallet was found in this browser. Nothing was sent.", next: "Install one, such as MetaMask, to pay from another chain.", details: "", sent: "no" };
   if (/fee went up/i.test(details)) return { message: "Circle's fee went up since the quote. Nothing was sent.", next: "Look at the new fee and try again.", details, sent: "no", retry: true };
   if (/less USDC/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "Add USDC on that chain, or pick another.", details: "", sent: "no" };
+  if (/was not sent before the page reloaded/i.test(details)) return { message: "The transfer was not sent before the page reloaded. Nothing was sent.", next: "Send it again with the button below.", details: "", sent: "no" };
+  if (/no transfer is visible yet/i.test(details)) return { message: "Your EVM account sent something after the approval, but the transfer is not visible yet. Nothing more was sent.", next: "Try again in a minute.", details, sent: "unknown", retry: true };
   if (/has not arrived in the vault/i.test(details)) return { message: "The USDC has not reached the vault yet. It is not lost.", next: "Try again in a few minutes.", details, sent: "yes", retry: true };
   if (isTransient(e)) return { message: "Stellar testnet did not answer. Nothing was sent.", next: "Try again in a minute.", details, sent: "no", retry: true };
   return { message: "This step did not finish.", next: "Try again. If it happens again, open Details.", details, sent: "unknown", retry: true };
