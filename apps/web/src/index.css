@@ -515,3 +515,33 @@ main { min-height: 100vh; }
 .panel-foot > .problem2 { bottom: 100%; }
 /* The status column wraps (on a phone "Copy invite" must stay reachable); the row height stays fixed. */
 .team-t td:last-child { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+/* The error or note in the footer: the note's own two lines, so nothing moves and no button is covered. */
+.panel-foot.has-problem { background: var(--stop-wash); }
+.panel-foot.has-note { background: var(--tint-wash); }
+.panel-note:has(.pin) { color: var(--ink); }
+.pin { display: flex; align-items: center; gap: 8px 12px; width: 100%; min-width: 0; }
+.pin-text { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.5; }
+.pin b { color: var(--stop); }
+.pin.soft-note b { color: var(--ink); }
+.pin-acts { display: flex; align-items: center; gap: 4px 12px; flex: none; }
+.pin-acts .b-link { min-height: 40px; padding: 0; font-size: 15px; }
+.pin .x { width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; border-radius: 3px; }
+.pin .x svg { width: 18px; height: 18px; }
+.pin-details summary { color: var(--tint); cursor: pointer; font-size: 15px; list-style: none; }
+.pin-details summary::-webkit-details-marker { display: none; }
+.pin-details[open] pre { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 4; margin: 0; padding: 14px 28px; max-height: 40vh; overflow: auto; background: var(--sheet); outline: 1.5px solid var(--rule); color: var(--soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .pin-details[open] pre { padding: 12px 16px; } .pin-acts { gap: 4px 6px; } }
+.links { display: inline-flex; flex-wrap: wrap; gap: 0 16px; vertical-align: baseline; }
+.b-link:disabled { background: none; border: 0; color: var(--off); cursor: default; }
+.num-fixed { min-width: 4ch; text-align: right; }
+@media (max-width: 640px) {
+  .panel-note { min-height: 5.25em; }
+  .pin { flex-wrap: wrap; align-content: center; }
+  .pin-text { flex-basis: 100%; }
+  .pin-acts { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .panel-note { min-height: 7em; }
+  .pin-text { -webkit-line-clamp: 3; }
+  .pin-acts { justify-content: flex-start; gap: 4px 16px; }
+}

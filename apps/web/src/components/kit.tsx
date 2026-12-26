@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { accountLink, contractLink, txLink } from "../config.ts";
 import { useWalletAsking } from "../lib/wallet.ts";
 import type { Job } from "../lib/job.ts";
-import { Mark, ProblemSlot } from "./ui.tsx";
+import { Mark, ProblemInline } from "./ui.tsx";
 
 export const short = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
@@ -37,6 +37,7 @@ export function Tx({ hash, children = "View", testid }: { hash: string; children
  */
 export function Panel({ title, children, foot, action, testid, aside, job, className }: { title?: ReactNode; children?: ReactNode; foot?: ReactNode; action?: ReactNode; testid?: string; aside?: boolean; job?: Job; className?: string }) {
   const step = job?.busy && job.long ? job.busy : null;
+  const problem = job?.problem;
   return (
     <section className={`panel${aside ? " panel-aside" : ""}${className ? ` ${className}` : ""}`} data-testid={testid} aria-busy={job?.busy ? true : undefined}>
       {(title || children) && (
@@ -46,11 +47,13 @@ export function Panel({ title, children, foot, action, testid, aside, job, class
         </div>
       )}
       {(foot || action || job) ? (
-        <div className="panel-foot">
-          <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ?? foot}</div>
+        <div className={`panel-foot${problem ? (problem.p.declined || problem.p.info ? " has-note" : " has-problem") : ""}`}>
+          {problem ? (
+            <div className="panel-note"><ProblemInline shown={problem} /></div>
+          ) : (
+            <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ?? foot}</div>
+          )}
           {action}
-          {/* Just above the footer: it covers no button and moves nothing. */}
-          {job?.problem && <ProblemSlot shown={job.problem} />}
         </div>
       ) : null}
     </section>

@@ -27,6 +27,42 @@ export function Out({ href, children, ...rest }: { href: string; children: React
  * happened (it does not move the page). It says what happened, whether
  * anything was sent, and one next step; technical text is behind Details.
  */
+/**
+ * The app's one error, in the footer note of the panel where the action
+ * happened, at the note's reserved height: it covers no button and moves
+ * nothing. What happened and the next step, in at most two lines; the
+ * technical text opens above the footer on request.
+ */
+export function ProblemInline({ shown, testid = "error" }: { shown: Shown; testid?: string }) {
+  const p = shown.p;
+  const soft = p.declined || p.info;
+  return (
+    <div className={`pin${soft ? " soft-note" : ""}`} role={soft ? "status" : "alert"} data-testid={p.declined ? "declined" : testid}>
+      <p className="pin-text" title={`${p.message}${p.next ? ` ${p.next}` : ""}`}>
+        <b>{p.message}</b>
+        {p.next ? ` ${p.next}` : ""}
+      </p>
+      <span className="pin-acts">
+        {shown.retry && (
+          <button type="button" className="b b-link" onClick={shown.retry} data-testid="try-again">
+            Try again
+          </button>
+        )}
+        {p.details && (
+          <details className="pin-details">
+            <summary>Details</summary>
+            <pre>{p.details}</pre>
+          </details>
+        )}
+        <button type="button" className="x" aria-label="Close this message" onClick={() => clearProblem(shown.scope)} data-testid="close-error">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" strokeWidth="2.2" /></svg>
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The same error as an overlay, for places without a panel footer (the header, the underpay slip). */
 export function ProblemSlot({ shown, testid = "error" }: { shown: Shown; testid?: string }) {
   const p = shown.p;
   const soft = p.declined || p.info;

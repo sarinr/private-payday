@@ -67,7 +67,7 @@ export function explain(e: unknown): Problem {
   if (e instanceof WalletError) {
     if (e.kind === "cancelled") return { message: "", details: "", sent: "no", cancelled: true };
     if (e.kind === "rejected") return { message: "You declined. Nothing was sent.", details: "", sent: "no", declined: true };
-    if (e.kind === "network") return { message: e.message, next: "Switch your wallet to Testnet, then try again.", details, sent: "no", retry: true };
+    if (e.kind === "network") return { message: "Your wallet is not on Stellar testnet. Nothing was sent.", next: "Switch it to Testnet, then try again.", details, sent: "no", retry: true };
     if (e.kind === "account") return { message: e.message, details, sent: "no", retry: true };
     if (e.kind === "locked") return { message: "Your wallet is locked.", next: "Unlock it, then try again.", details, sent: "no", retry: true };
     if (e.kind === "nomessage") return { message: "This wallet can't sign messages, so it can't create private payday keys. Nothing was sent.", next: "Use another wallet, or a temporary account.", details: "", sent: "no" };
