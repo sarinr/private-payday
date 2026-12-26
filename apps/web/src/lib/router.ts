@@ -1,5 +1,6 @@
 // A small path router (the host serves index.html for every path).
 import { useEffect, useState } from "react";
+import { clearProblem } from "./problem.ts";
 
 export function navigate(path: string) {
   if (location.pathname !== path) history.pushState(null, "", path);
@@ -9,7 +10,10 @@ export function navigate(path: string) {
 export function usePath(): string {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {
-    const on = () => setPath(location.pathname);
+    const on = () => {
+      clearProblem();
+      setPath(location.pathname);
+    };
     addEventListener("popstate", on);
     return () => removeEventListener("popstate", on);
   }, []);

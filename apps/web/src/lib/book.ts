@@ -3,6 +3,8 @@
 // With a wallet, nothing secret is stored: keys come from the wallet
 // signature, and salaries are kept encrypted with a key from that signature.
 import { useSyncExternalStore } from "react";
+import { read, readJson, remove, write } from "./store.ts";
+import { onDisconnect } from "./wallet.ts";
 
 export interface Party {
   address: string;
@@ -33,14 +35,6 @@ export interface Member {
   rA?: string;
 }
 
-export interface ActivityRow {
-  what: string;
-  by: string;
-  hash: string;
-  ok: boolean;
-  at: number;
-}
-
 export interface Book {
   version: 2;
   mode: "temp" | "wallet";
@@ -59,10 +53,19 @@ export interface Book {
   plan?: { ids: number[]; data: string[]; deltas: string[] };
   /** The employer cleared the employer and vault keys ("Go offline"). */
   offline?: boolean;
-  funding?: { source: "stellar" | number; fast?: boolean; burnTx?: string; mintTx?: string };
+  funding?: { source: "stellar" | number; fast?: boolean; burning?: { account: string; nonce: number; fromBlock: number }; burnTx?: string; mintTx?: string };
   /** "Get paid" demo company whose visitor is a temporary account this page made. */
   visitor?: "temp";
-  activity: ActivityRow[];
+  /** A company being created (temporary keys): salt and keys kept first, so a reload finds it. */
+  pendingCompany?: { name: string; salt: string; vaultRoot: string; auditorSecret: string };
+  /** The invite id temporary workers join with (hex), kept so a reload reuses it. */
+  invite?: string;
+  /** Temporary accounts: the month whose payday is prepared right after the money is locked. */
+  autoPrepare?: number;
+  /** "Get paid": the demo company's stage, so a reload continues it. */
+  demo?: { done?: boolean };
+  /** Unused since 0.2 activity moved to its own store; kept so older tabs still load. */
+  activity?: unknown[];
 }
 
 const KEY = "payday.book.v2";
@@ -73,12 +76,7 @@ const subs = new Set<() => void>();
 function load(): Book | null {
   if (loaded) return mem;
   loaded = true;
-  try {
-    const raw = sessionStorage.getItem(KEY);
-    mem = raw ? (JSON.parse(raw) as Book) : null;
-  } catch {
-    mem = null;
-  }
+  mem = readJson<Book>("session", KEY);
   return mem;
 }
 
@@ -93,25 +91,43 @@ export function getBook(): Book | null {
   return load();
 }
 
+/** Saves a wallet employer's salaries, encrypted, when the wallet's keys are in memory. */
+let salarySaver: ((b: Book) => void) | null = null;
+export function setSalarySaver(f: ((b: Book) => void) | null) {
+  salarySaver = f;
+}
+
+/** Never throws: storage that is blocked or full keeps the payroll in this page's memory. */
 export function setBook(b: Book | null) {
   mem = b;
   loaded = true;
-  if (!b) sessionStorage.removeItem(KEY);
-  else sessionStorage.setItem(KEY, JSON.stringify(persistable(b)));
+  if (!b) remove("session", KEY);
+  else write("session", KEY, JSON.stringify(persistable(b)));
   // A wallet employer's names and invites outlive the tab (no salaries, no keys).
   if (b?.mode === "wallet" && !b.employer.secret && b.company) {
-    localStorage.setItem(`payday.team.${b.company.vault}`, JSON.stringify(b.team.map(({ name, invite, worker, agreementId }) => ({ name, invite, worker, agreementId }))));
+    write("local", `payday.team.${b.company.vault}`, JSON.stringify(b.team.map(({ name, invite, worker, agreementId }) => ({ name, invite, worker, agreementId }))));
+    try {
+      salarySaver?.(b);
+    } catch {
+      /* the salaries can be typed again */
+    }
   }
   for (const s of subs) s();
 }
 
+/** Changes the payroll in this tab. Without one (an invited worker), it does nothing. */
 export function updateBook(f: (b: Book) => void) {
   const b = load();
-  if (!b) throw new Error("no payroll in this tab");
+  if (!b) return;
   const c = structuredClone(b);
   f(c);
   setBook(c);
 }
+
+// Disconnecting a wallet clears its payroll from this tab (names and invites stay saved per vault).
+onDisconnect(() => {
+  if (load()?.mode === "wallet") setBook(null);
+});
 
 export function useBook(): Book | null {
   return useSyncExternalStore(
@@ -123,17 +139,9 @@ export function useBook(): Book | null {
   );
 }
 
-export function logActivity(what: string, by: string, hash: string, ok = true) {
-  updateBook((b) => {
-    if (!b.activity.some((a) => a.hash === hash && a.what === what)) b.activity.unshift({ what, by, hash, ok, at: Math.floor(Date.now() / 1000) });
-  });
-}
-
 /** Names and invites a wallet employer kept in this browser for a vault. */
 export function savedTeam(vault: string): Member[] {
-  try {
-    return JSON.parse(localStorage.getItem(`payday.team.${vault}`) ?? "[]") as Member[];
-  } catch {
-    return [];
-  }
+  return readJson<Member[]>("local", `payday.team.${vault}`) ?? [];
 }
+
+export { read };
