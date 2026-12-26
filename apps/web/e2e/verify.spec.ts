@@ -75,7 +75,7 @@ test("when Stellar RPC cannot be reached: could not check, and seven checks stil
 test("both Circle testnet USDC months verify in USDC", async ({ page }) => {
   await page.goto("/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202612");
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
-  await expect(page.getByTestId("total")).toContainText("10 USDC");
+  await expect(page.getByTestId("total")).toContainText("10.00 USDC");
   await page.goto("/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202701");
   await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 120_000 });
   await expect(page.getByTestId("total")).toContainText("8.75 USDC");

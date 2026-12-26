@@ -290,6 +290,30 @@ test.describe("wallet", () => {
     await cy.page.getByTestId("withdraw-confirm").click();
     await expect(cy.page.getByTestId("balance")).toContainText("2,500.00", { timeout: 300_000 });
     mark("sends and withdrawals");
+
+    // The next month with the same team: prepared payday again; two payments in My pay; both months verified.
+    await expect(ep.getByTestId("paid")).toBeVisible();
+    await ep.getByTestId("next-month").click();
+    await expect(ep.getByTestId("money")).toBeVisible({ timeout: 120_000 });
+    await ep.getByText("In about 4 minutes (testnet demo)").click();
+    await ep.getByTestId("lock").click();
+    await expectOrError(ep, "payday", 300_000);
+    await ep.getByTestId("prepare").click();
+    await ep.getByTestId("prepare-confirm").click();
+    await expectOrError(ep, "payday-set", 600_000);
+    await expect(ep.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
+    await ep.getByTestId("pay-team").click();
+    await expectOrError(ep, "paid", 300_000);
+    mark("second month paid");
+    await expect(ben.page.getByTestId("pay-row-received")).toHaveCount(2, { timeout: 180_000 });
+    const months = await ep.evaluate(() => (JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; months?: number[] }));
+    expect(months.months?.length).toBe(2);
+    for (const m of months.months!) {
+      await ep.goto(`${BASE}/verify/${months.company.vault}/${m}`);
+      await expect(ep.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
+      await expect(ep.getByTestId("checks").locator("li.ok")).toHaveCount(7);
+      console.log(`CHECK LINK wallet: /verify/${months.company.vault}/${m}`);
+    }
     for (const c of [emp, ben.ctx, cy.ctx, dee.ctx, eve.ctx]) await c.close();
   });
 

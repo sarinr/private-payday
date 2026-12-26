@@ -119,8 +119,6 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   await expect(page.getByTestId("mcp-command")).toHaveText("claude mcp add private-payday -- pnpm --silent mcp");
   await shot(page, "agent", info.project.name);
   await page.getByRole("button", { name: "Back to payday" }).click();
-  await page.getByTestId("go-offline").click();
-  await expect(page.getByTestId("offline")).toBeVisible();
   await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
   mark("payday open");
   await layout.mark();
@@ -197,12 +195,33 @@ test("temporary-account payroll from start to paid, with no leaks", async ({ pag
   const proof = JSON.parse(readFileSync((await dl.path())!, "utf8"));
   expect(proof.v).toBe(units(SALARIES[1]!));
 
-  // The public check of this payroll: VERIFIED.
-  const vault = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company?: { vault: string } }).company?.vault);
-  expect(vault).toBeTruthy();
-  const d = new Date();
-  await page.goto(`/verify/${vault}/${d.getUTCFullYear() * 100 + d.getUTCMonth() + 1}`);
-  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
+  // The next month: the team and the signed salaries carry over; prepared payday again; this time the employer goes offline.
+  await page.keyboard.press("Escape");
+  await viewAs(page, "employer");
+  await expect(page.getByTestId("paid")).toBeVisible({ timeout: 120_000 });
+  await page.getByTestId("next-month").click();
+  await expect(page.getByTestId("money")).toBeVisible({ timeout: 120_000 });
+  mark("second month");
+  await page.getByTestId("lock").click();
+  await expect(page.getByTestId("payday-set")).toBeVisible({ timeout: 600_000 });
+  await page.getByTestId("go-offline").click();
+  await expect(page.getByTestId("offline")).toBeVisible();
+  await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
+  await page.getByTestId("pay-team").click();
+  await expect(page.getByTestId("paid")).toBeVisible({ timeout: 300_000 });
+  mark("second month paid");
+  await viewAs(page, "worker1");
+  await expect(page.getByTestId("pay-row-received")).toHaveCount(2, { timeout: 180_000 });
+
+  // The public check of both months: VERIFIED, 7 of 7 checks.
+  const book = await page.evaluate(() => JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company?: { vault: string }; months?: number[] });
+  expect(book.months?.length).toBe(2);
+  for (const m of book.months!) {
+    await page.goto(`/verify/${book.company!.vault}/${m}`);
+    await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
+    await expect(page.getByTestId("checks").locator("li.ok")).toHaveCount(7);
+    console.log(`CHECK LINK ${info.project.name}: /verify/${book.company!.vault}/${m}`);
+  }
 
   // No salary, in any form, in the console or a URL; none on the public page.
   const forms = SALARIES.flatMap((s) => [units(s), s, Number(s).toLocaleString("en-US", { minimumFractionDigits: 2 })]);
