@@ -1,22 +1,24 @@
 // An invite link: /join#v=<vault>&i=<invite id>. It holds only the vault and
 // a random invite id. The worker joins with a wallet or a temporary account,
-// waits for the offer, sees the salary and signs or declines.
-import { useEffect, useMemo, useState } from "react";
+// waits for the offer, sees the salary and signs or declines. A reload keeps
+// the person where they were: a wallet that already joined is recognised from
+// the chain, and asks for its key message only to open amounts.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
-import { VaultClient, confidentialAccount, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
+import { FactoryClient, VaultClient, confidentialAccount, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { useJob } from "../lib/job.ts";
+import { readJson, write } from "../lib/store.ts";
 import { fundWithFriendbot } from "../lib/cheat.ts";
-import { getConnection, useConnection, walletSigner } from "../lib/wallet.ts";
+import { connectWallet, getConnection, useConnection, walletSigner } from "../lib/wallet.ts";
 import { SIGN_WARNING } from "../lib/keys.ts";
-import { KeysRefused, checkExistingAccount, createKeys } from "../lib/wallet-keys.ts";
+import { checkExistingAccount, createKeys, heldKeys, onKeys } from "../lib/wallet-keys.ts";
 import { declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
-import { Btn, Wait } from "../components/kit.tsx";
-import { ProblemBox, useTitle } from "../components/ui.tsx";
-import { WalletDialog } from "../components/WalletDialog.tsx";
-import { MyPay, OfferCard } from "./payroll/Worker.tsx";
+import { Btn, Empty, Loading, Panel, Skel, SkelLines } from "../components/kit.tsx";
+import { useTitle } from "../components/ui.tsx";
+import { MyPay, OfferCard, OfferSkeleton } from "./payroll/Worker.tsx";
 
 const KEY = "payday.joiner.v1";
 const hexToBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
@@ -24,10 +26,10 @@ const big = (h: string) => BigInt("0x" + h);
 
 interface Joiner {
   vault: string;
-  secret?: string;
+  secret: string;
   address: string;
-  root?: string;
-  auditor?: string;
+  root: string;
+  auditor: string;
   joined: boolean;
 }
 
@@ -38,16 +40,32 @@ function readInvite(): { vault: string; invite: string } | null {
   return /^C[A-Z2-7]{55}$/.test(vault) && /^[0-9a-f]{64}$/.test(invite) ? { vault, invite } : null;
 }
 
+/** The join screen's size, for the first load. */
+function JoinSkeleton() {
+  return (
+    <Loading>
+      <h1 className="h1"><Skel w="70%" h="0.9em" /></h1>
+      <section className="panel">
+        <div className="panel-body"><SkelLines n={2} /></div>
+        <div className="panel-foot"><div className="panel-note"><Skel w="60%" /></div><Skel w={190} h={52} /></div>
+      </section>
+    </Loading>
+  );
+}
+
 export function JoinPage() {
   useTitle("Join a payroll");
   const inv = useMemo(readInvite, []);
   const conn = useConnection();
-  const job = useJob();
+  const job = useJob("join");
+  const offerJob = useJob("offer");
+  const unlockJob = useJob("unlock");
   const [company, setCompany] = useState<{ name: string; token: string; factory: string } | null>(null);
-  const [me, setMe] = useState<{ who: Who; keys: KeyPair } | null>(null);
-  const [offer, setOffer] = useState<OfferView | null>(null);
-  const [dialog, setDialog] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [me, setMe] = useState<{ who: Who; keys: KeyPair | null; temp: boolean } | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
+  const [which, setWhich] = useState<"wallet" | "temp" | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!inv) return;
@@ -55,78 +73,126 @@ export function JoinPage() {
       const rpc = await getRpc();
       const c = await new VaultClient(rpc, inv.vault).company();
       // The factory that created this vault: only a 0.2 factory can take a join.
-      const { FactoryClient } = await import("@payday/core");
       let factory = "";
       for (const d of [NEW, NEW_CIRCLE]) if (d && !factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
       setCompany({ name: c.name, token: c.token, factory });
-    })().catch(() => setCompany(null));
+    })().catch(() => setCompany({ name: "This company", token: "", factory: "" }));
   }, [inv]);
+
+  // Who this page is after a reload: a temporary account from this tab, or a wallet that already joined.
   useEffect(() => {
-    if (!inv || !company) return;
-    // A temporary account from earlier in this tab.
-    const raw = sessionStorage.getItem(KEY);
-    const j = raw ? (JSON.parse(raw) as Joiner) : null;
-    if (j?.vault === inv.vault && j.secret && j.joined) {
-      const kp = Keypair.fromSecret(j.secret);
-      setMe({ who: { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" }, keys: newAccountKeys(company.token, big(j.root!)) });
-    }
-  }, [inv, company]);
-  useEffect(() => {
-    if (!me || !inv) return;
+    if (!inv || !company?.token) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys)).then((o) => live && setOffer(o.find((x) => x.status === 0 || x.status === 1) ?? null), () => undefined);
+    (async () => {
+      const j = readJson<Joiner>("session", KEY);
+      if (j?.vault === inv.vault && j.joined) {
+        const kp = Keypair.fromSecret(j.secret);
+        if (live) setMe({ who: { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" }, keys: newAccountKeys(company.token, big(j.root)), temp: true });
+      } else if (conn && conn.status !== "missing") {
+        const rpc = await getRpc();
+        const vc = new VaultClient(rpc, inv.vault);
+        const asked = await vc.joins(hexToBytes(inv.invite)).catch(() => [] as string[]);
+        let joined = asked.includes(conn.address);
+        if (!joined) {
+          for (const id of await vc.liveAgreements().catch(() => [] as number[])) {
+            if ((await vc.agreement(id).catch(() => null))?.worker === conn.address) joined = true;
+          }
+        }
+        if (live && joined) setMe({ who: { address: conn.address, signer: walletSigner(conn), label: "you" }, keys: null, temp: false });
+      }
+      if (live) setChecked(true);
+    })().catch(() => live && setChecked(true));
+    return () => {
+      live = false;
+    };
+  }, [inv, company, conn]);
+
+  // Wallet keys made earlier in this page (or on Unlock).
+  const pickUpKeys = useCallback(() => {
+    if (!me || me.temp || me.keys || !company) return;
+    const k = heldKeys(me.who.address, company.token);
+    if (k) void k.account().then((keys) => setMe((m) => (m ? { ...m, keys } : m)));
+  }, [me, company]);
+  useEffect(() => {
+    pickUpKeys();
+    return onKeys(pickUpKeys);
+  }, [pickUpKeys]);
+
+  useEffect(() => {
+    if (!me?.keys || !inv) return;
+    let live = true;
+    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys!)).then((o) => live && setOffer(o.find((x) => x.status === 0 || x.status === 1) ?? null), () => undefined);
     void load();
     const t = setInterval(load, 5000);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [me, inv]);
+  }, [me, inv, tick]);
 
   if (!inv) return <div className="wrap narrow"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
-  if (!company) return <div className="wrap narrow"><Wait text="Reading the company from Stellar testnet…" /></div>;
+  if (!company || !checked) return <div className="wrap narrow"><JoinSkeleton /></div>;
   const known = !!company.factory;
 
   async function joinWithWallet() {
-    setRefused(null);
-    const conn = getConnection();
-    if (!conn) return;
+    setWhich("wallet");
     await job.run("Waiting for your wallet…", async (step) => {
+      const c = getConnection() ?? (await connectWallet());
       const rpc = await getRpc();
-      step("Approve the key message in your wallet (twice)…");
-      const wk = await createKeys(conn!, company!.token);
-      const who: Who = { address: conn!.address, signer: walletSigner(conn!), label: "you" };
-      if ((await rpc.xlmBalance(conn!.address)) === null) {
-        step("Your account has no test XLM. Funding it from friendbot…");
-        await fundWithFriendbot(rpc, conn!.address);
+      step("Approve the key message in your wallet…");
+      const wk = await createKeys(c, company!.token);
+      const who: Who = { address: c.address, signer: walletSigner(c), label: "you" };
+      if ((await rpc.xlmBalance(c.address)) === null) {
+        step("Your account has no test XLM. Getting some from friendbot…");
+        await fundWithFriendbot(rpc, c.address);
       }
       const keys = await wk.account();
-      if ((await checkExistingAccount(rpc, company!.token, conn!.address, wk)) === "new") {
-        step("Approve joining in your wallet (one approval)…");
+      // Joined already (before a reload, in a browser that could not keep the connection): nothing to send.
+      const vc = new VaultClient(rpc, inv!.vault);
+      const asked = await vc.joins(hexToBytes(inv!.invite)).catch(() => [] as string[]);
+      if (asked.includes(c.address)) {
+        setMe({ who, keys, temp: false });
+        return;
+      }
+      if ((await checkExistingAccount(rpc, company!.token, c.address, wk)) === "new") {
+        step("Approve joining in your wallet…");
         await joinVault(rpc, who, keys, await wk.auditor(), inv!.vault, hexToBytes(inv!.invite), company!.factory);
       } else {
         step("Approve the join request in your wallet…");
-        await rpc.send(who.signer, new VaultClient(rpc, inv!.vault).requestJoinOp(conn!.address, hexToBytes(inv!.invite)), "request_join");
+        await rpc.send(who.signer, vc.requestJoinOp(c.address, hexToBytes(inv!.invite)), "request_join");
       }
-      setMe({ who, keys });
-    }).catch((e) => e instanceof KeysRefused && setRefused(e.message));
+      setMe({ who, keys, temp: false });
+    }, { long: true });
   }
 
   async function joinTemp() {
+    setWhich("temp");
     await job.run("Making a temporary account…", async (step) => {
       const rpc = await getRpc();
-      const kp = Keypair.random();
-      await fundWithFriendbot(rpc, kp.publicKey());
-      const root = randomScalar();
-      const auditor = randomScalar();
-      const j: Joiner = { vault: inv!.vault, secret: kp.secret(), address: kp.publicKey(), root: hex(toBytes32(root)), auditor: hex(toBytes32(auditor)), joined: false };
-      sessionStorage.setItem(KEY, JSON.stringify(j));
-      const who: Who = { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" };
-      const keys = newAccountKeys(company!.token, root);
+      // Progress is kept: a retry reuses the same temporary account.
+      let j = readJson<Joiner>("session", KEY);
+      if (!j || j.vault !== inv!.vault) {
+        const kp = Keypair.random();
+        j = { vault: inv!.vault, secret: kp.secret(), address: kp.publicKey(), root: hex(toBytes32(randomScalar())), auditor: hex(toBytes32(randomScalar())), joined: false };
+        write("session", KEY, JSON.stringify(j));
+      }
+      if ((await rpc.xlmBalance(j.address)) === null) await fundWithFriendbot(rpc, j.address);
+      const kp = Keypair.fromSecret(j.secret);
+      const who: Who = { address: j.address, signer: keypairSigner(kp), label: "you" };
+      const keys = newAccountKeys(company!.token, big(j.root));
+      const registered = await confidentialAccount(rpc, company!.token, j.address).then(() => true, () => false);
       step("Joining…");
-      await joinVault(rpc, who, keys, auditor, inv!.vault, hexToBytes(inv!.invite), company!.factory);
-      sessionStorage.setItem(KEY, JSON.stringify({ ...j, joined: true }));
-      setMe({ who, keys });
+      if (!registered) await joinVault(rpc, who, keys, big(j.auditor), inv!.vault, hexToBytes(inv!.invite), company!.factory);
+      write("session", KEY, JSON.stringify({ ...j, joined: true }));
+      setMe({ who, keys, temp: true });
+    }, { long: true });
+  }
+
+  async function unlock() {
+    await unlockJob.run("Approve the key message in your wallet…", async () => {
+      const c = getConnection();
+      if (!c) throw new Error("Connect your wallet first.");
+      await createKeys(c, company!.token);
     });
   }
 
@@ -134,46 +200,59 @@ export function JoinPage() {
     return (
       <div className="wrap narrow join">
         <h1 className="h1">{company.name} invited you to its payroll</h1>
-        <p className="lead soft">Join first. Then {company.name} can send you a private salary offer.</p>
-        {!known && <p className="err" data-testid="unknown-vault">This vault is not from a factory this page can join. Ask the employer for a new invite.</p>}
-        {conn && <p className="soft small">{SIGN_WARNING}</p>}
-        <div className="stack">
-          <Btn onClick={() => (conn ? void joinWithWallet() : setDialog(true))} disabled={!!job.busy || !known} testid="join-wallet">{conn ? "Join with my wallet" : "Join with my wallet"}</Btn>
-          <Btn kind="quiet" onClick={joinTemp} disabled={!!job.busy || !known} testid="join-temp">Use a temporary account</Btn>
-        </div>
-        {refused && <p className="err" role="alert">{refused}</p>}
-        {job.busy && <Wait text={job.busy} />}
-        {job.problem && <ProblemBox p={job.problem} />}
-        {dialog && <WalletDialog onClose={() => setDialog(false)} onConnected={() => void joinWithWallet()} />}
+        <Panel
+          testid="join-panel"
+          job={job}
+          foot={!known ? <span className="err" data-testid="unknown-vault">This vault is not from a factory this page can join. Ask the employer for a new invite.</span> : conn ? SIGN_WARNING : "Join first. Then the employer can send you a private salary offer."}
+          action={
+            <div className="row">
+              <Btn kind="quiet" onClick={joinTemp} loading={which === "temp" && !!job.busy} disabled={!!job.busy || !known} testid="join-temp">Use a temporary account</Btn>
+              <Btn onClick={joinWithWallet} loading={which === "wallet" && !!job.busy} disabled={!!job.busy || !known} wallet testid="join-wallet">Join with my wallet</Btn>
+            </div>
+          }
+        >
+          <p className="lead soft">Join first. Then {company.name} can send you a private salary offer.</p>
+          <p className="soft small">With a wallet: one key message (twice the first time) and one approval to join.</p>
+        </Panel>
+      </div>
+    );
+  }
+  if (!me.keys) {
+    // A wallet that joined before a reload: the chain says so; amounts need the key message.
+    return (
+      <div className="wrap narrow">
+        <h1 className="h1">{company.name}</h1>
+        <MyPay who={me.who} keys={null} vault={inv.vault} company={company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
       </div>
     );
   }
   return (
     <div className="wrap narrow">
-      {!offer ? (
-        <div className="empty" data-testid="join-waiting">
+      {offer === undefined ? (
+        <><h1 className="h1">{company.name}</h1><OfferSkeleton /></>
+      ) : offer === null ? (
+        <>
           <h1 className="h1">You asked to join {company.name}</h1>
-          <p className="soft">The employer sees your address and decides whether to send you an offer. This page checks every few seconds.</p>
-          <Wait text="Waiting for the offer…" />
-        </div>
+          <Empty title="Waiting for the offer" text="The employer sees your address and decides whether to send you an offer. This page checks every few seconds." />
+          <div data-testid="join-waiting" />
+        </>
       ) : offer.status === 0 ? (
-        <OfferCard
-          company={company.name}
-          offer={offer}
-          busy={!!job.busy}
-          onSign={() => job.run("Signing…", async () => { await signOffer(await getRpc(), me.who, inv.vault, me.keys, offer.id); })}
-          onDecline={() => job.run("Declining…", async () => { await declineOfferAs(await getRpc(), me.who, inv.vault, offer.id); })}
-        />
+        <>
+          <h1 className="h1">Your offer from {company.name}</h1>
+          <OfferCard
+            company={company.name}
+            offer={offer}
+            job={offerJob}
+            onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me.who, inv.vault, me.keys!, offer.id); setTick((n) => n + 1); })}
+            onDecline={() => void offerJob.run("Declining…", async () => { await declineOfferAs(await getRpc(), me.who, inv.vault, offer.id); setTick((n) => n + 1); })}
+          />
+        </>
       ) : (
         <>
           <h1 className="h1">My pay</h1>
           <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} />
         </>
       )}
-      {job.busy && <Wait text={job.busy} />}
-      {job.problem && <ProblemBox p={job.problem} />}
     </div>
   );
 }
-
-export const _unused = confidentialAccount;
