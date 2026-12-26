@@ -20,6 +20,8 @@ declare global {
   interface Window {
     __testWallet?: TestWalletConfig;
     __testWalletChange?: (s: { address?: string; network?: string; secret?: string }) => void;
+    /** Every approval the test wallet gave, for the tests to count. */
+    __testWalletLog?: string[];
   }
 }
 
@@ -72,6 +74,14 @@ export function testAdapter(): WalletAdapter {
       maybeReject();
       const c = cfg();
       const tx = TransactionBuilder.fromXDR(xdr, c.network);
+      const op = (tx as { operations?: { func?: { invokeContract?: () => { functionName: () => { toString: () => string } } } }[] }).operations?.[0];
+      let name = "tx";
+      try {
+        name = op?.func?.invokeContract?.().functionName().toString() ?? "tx";
+      } catch {
+        /* not a contract call */
+      }
+      (window.__testWalletLog ??= []).push(`tx:${name}`);
       tx.sign(Keypair.fromSecret(c.secret));
       return tx.toXDR();
     },
@@ -79,6 +89,7 @@ export function testAdapter(): WalletAdapter {
       const c = cfg();
       if (!c.signsMessages) throw new WalletError("This wallet cannot sign messages.", "nomessage");
       maybeReject();
+      (window.__testWalletLog ??= []).push("message");
       // SEP-53: ed25519 over sha256("Stellar Signed Message:\n" + message).
       const sig = Keypair.fromSecret(c.secret).sign(hash(Buffer.from(`Stellar Signed Message:\n${message}`)));
       return Buffer.from(sig).toString("base64");
