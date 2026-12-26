@@ -295,6 +295,10 @@ test.describe("wallet", () => {
     await expect(ep.getByTestId("paid")).toBeVisible();
     await ep.getByTestId("next-month").click();
     await expect(ep.getByTestId("money")).toBeVisible({ timeout: 120_000 });
+    // The page reloaded on payday: the keys are asked for again, once.
+    await ep.getByTestId("unlock").click();
+    await expect(ep.getByTestId("total")).toHaveText("5,100.00", { timeout: 60_000 });
+    await expect(ep.getByText("31 January")).toBeVisible();
     await ep.getByText("In about 4 minutes (testnet demo)").click();
     await ep.getByTestId("lock").click();
     await expectOrError(ep, "payday", 300_000);

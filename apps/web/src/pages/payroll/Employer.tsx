@@ -195,10 +195,9 @@ function Team({ chain }: { chain: ChainState | null }) {
 
 // ---- Money ---------------------------------------------------------------
 
-/** A wallet employer's default payday: the end of this month. */
-function monthEnd(): number {
-  const d = new Date();
-  return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 17) / 1000);
+/** A wallet employer's default payday: the last day of the run's month, 17:00 UTC. */
+function monthEnd(period: number): number {
+  return Math.floor(Date.UTC(Math.floor(period / 100), period % 100, 0, 17) / 1000);
 }
 
 /** A wallet employer in a new browser re-types salaries; each must open the commitment on chain exactly. */
@@ -259,7 +258,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
   const emp = actors.employer();
   const period = book.period ?? PERIOD_NOW;
   // Temporary accounts: payday right after the plan is signed. Wallets: about 4 minutes (people approve each step), or month end.
-  const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : monthEnd());
+  const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : monthEnd(period));
   const evm = useEvmFunding({ total, value: source, period, payBy, job });
   const shown = useStepJob(job);
   // After locking, the button stays busy until the chain moves this payroll to the next step.
@@ -302,7 +301,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
           ) : (
             <fieldset className="radios">
               <legend>Payday</legend>
-              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(monthEnd())}</label>
+              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(monthEnd(period))}</label>
               <label><input type="radio" checked={when === "soon"} onChange={() => setWhen("soon")} /> In about 4 minutes (testnet demo)</label>
             </fieldset>
           )}
