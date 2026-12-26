@@ -73,6 +73,11 @@ async function invitedWorker(browser: Browser, link: string, kind: "wallet" | "t
 test.describe("wallet", () => {
   test.skip(!BASE, "set WALLET_BASE_URL to a wallet-test build");
   test.describe.configure({ mode: "serial" });
+  // On failure, print what every open page said.
+  test.afterEach(async ({ browser }, info) => {
+    if (info.status === info.expectedStatus) return;
+    for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) console.log(`PAGE ${i} ${p.url()}:\n${(await p.locator("body").innerText({ timeout: 5_000 }).catch(() => "")).slice(0, 1500)}\n`);
+  });
 
   test("a wallet that cannot sign messages gets a clear explanation", async ({ browser }) => {
     const ctx = await browser.newContext();
@@ -156,6 +161,8 @@ test.describe("wallet", () => {
     const ep = await emp.newPage();
     await start(ep);
     await fundIfAsked(ep);
+    // Test dollars: the test wallet holds no Circle testnet USDC.
+    await ep.getByText("Test dollars from this demo's faucet").click();
     await ep.getByTestId("currency-go").click();
     await ep.getByTestId("create-keys").click();
     await expect(ep.getByTestId("company-name")).toBeVisible({ timeout: 60_000 });
@@ -195,10 +202,14 @@ test.describe("wallet", () => {
     await expect(dee.page.getByTestId("unlock")).toBeVisible({ timeout: 60_000 });
     await dee.page.getByTestId("unlock").click();
     await expect(dee.page.getByTestId("join-waiting")).toBeAttached({ timeout: 60_000 });
+    mark("a joined wallet worker reloaded and unlocked");
 
     await expect(ep.getByTestId("confirm-join")).toHaveCount(4, { timeout: 120_000 });
     for (let i = 0; i < 4; i++) await ep.getByTestId("confirm-join").first().click();
+    mark("employer confirmed four joins");
     for (let i = 0; i < 4; i++) await ep.getByTestId(`salary-${i}`).fill(["2500.00", "2600.00", "2700.00", "2800.00"][i]!);
+    // The employer reloaded on Team: sending offers needs the keys, so the button asks for the key message first.
+    await ep.getByTestId("unlock").click();
     await ep.getByTestId("send-offers").click();
     await expect(ep.getByTestId("send-offers")).toHaveCount(0, { timeout: 180_000 });
     mark("offers sent");

@@ -10,7 +10,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: base, trace: "retain-on-failure" },
+  // No action waits for the whole test: a missing element fails within a minute, with the page text.
+  use: { baseURL: base, trace: "retain-on-failure", actionTimeout: 60_000 },
   webServer: process.env.BASE_URL
     ? undefined
     : { command: "node scripts/serve-dist.mjs", url: base, reuseExistingServer: false, timeout: 60_000 },
