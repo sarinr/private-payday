@@ -5,7 +5,7 @@
 // the chain, and asks for its key message only to open amounts.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
-import { FactoryClient, VaultClient, confidentialAccount, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
+import { FactoryClient, VaultClient, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
@@ -154,13 +154,10 @@ export function JoinPage() {
         setMe({ who, keys, temp: false });
         return;
       }
-      if ((await checkExistingAccount(rpc, company!.token, c.address, wk)) === "new") {
-        step("Approve joining in your wallet…");
-        await joinVault(rpc, who, keys, await wk.auditor(), inv!.vault, hexToBytes(inv!.invite), company!.factory);
-      } else {
-        step("Approve the join request in your wallet…");
-        await rpc.send(who.signer, vc.requestJoinOp(c.address, hexToBytes(inv!.invite)), "request_join");
-      }
+      // Refuses an account registered with other keys; otherwise registers if needed and asks to join (once).
+      await checkExistingAccount(rpc, company!.token, c.address, wk);
+      step("Approve joining in your wallet…");
+      await joinVault(rpc, who, keys, await wk.auditor(), inv!.vault, hexToBytes(inv!.invite), company!.factory);
       setMe({ who, keys, temp: false });
     }, { long: true });
   }
@@ -180,9 +177,8 @@ export function JoinPage() {
       const kp = Keypair.fromSecret(j.secret);
       const who: Who = { address: j.address, signer: keypairSigner(kp), label: "you" };
       const keys = newAccountKeys(company!.token, big(j.root));
-      const registered = await confidentialAccount(rpc, company!.token, j.address).then(() => true, () => false);
       step("Joining…");
-      if (!registered) await joinVault(rpc, who, keys, big(j.auditor), inv!.vault, hexToBytes(inv!.invite), company!.factory);
+      await joinVault(rpc, who, keys, big(j.auditor), inv!.vault, hexToBytes(inv!.invite), company!.factory);
       write("session", KEY, JSON.stringify({ ...j, joined: true }));
       setMe({ who, keys, temp: true });
     }, { long: true });

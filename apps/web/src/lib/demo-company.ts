@@ -70,8 +70,9 @@ export async function runDemoCompany(
   // Hiring: the visitor and both workers join (in parallel); one offer transaction; the workers sign.
   const asked = await vc.joins(invite).catch(() => [] as string[]);
   const joinedVisitor = asked.includes(p.visitor.address) || getBook()!.team[0]!.agreementId !== undefined;
-  say("hiring", joinedVisitor ? "Workers 2 and 3 join…" : "Approve joining the company in your wallet…");
-  await Promise.all([
+  say("hiring", joinedVisitor ? "Workers 2 and 3 join…" : p.tempVisitor ? "You and workers 2 and 3 join the company…" : "Approve joining the company in your wallet…");
+  // Every join settles before anything else happens, so a retry never overlaps a join still running.
+  const joins = await Promise.allSettled([
     joinedVisitor ? Promise.resolve() : p.joinVisitor(vault, invite),
     ...getBook()!.workers.map(async (w, i) => {
       if (w.joined) return;
@@ -83,6 +84,8 @@ export async function runDemoCompany(
       });
     }),
   ]);
+  const failed = joins.find((j) => j.status === "rejected");
+  if (failed) throw (failed as PromiseRejectedResult).reason;
   if (getBook()!.team.some((m) => m.agreementId === undefined)) {
     say("hiring", "The company sends three salary offers…");
     await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })), PERIOD_NOW);
@@ -91,7 +94,7 @@ export async function runDemoCompany(
   await Promise.all(getBook()!.workers.map((w, i) => signOffer(rpc, tempWho(w.secret!, `Worker ${i + 2}`), vault, newAccountKeys(NEW.contracts.token, big(w.root)), ids[i + 1]!)));
 
   if ((await vc.agreement(ids[0]!)).status !== 1) {
-    say("waiting-signature", "Your offer is below: open it and sign it in your wallet.");
+    say("waiting-signature", p.tempVisitor ? "Your offer is below: open it and sign it." : "Your offer is below: open it and sign it in your wallet.");
     while ((await vc.agreement(ids[0]!)).status !== 1) await sleep(3000);
   }
 

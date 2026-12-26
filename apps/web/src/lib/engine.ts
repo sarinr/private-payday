@@ -5,6 +5,7 @@
 import { Contract, Keypair } from "@stellar/stellar-sdk";
 import {
   FactoryClient,
+  TxFailed,
   VaultClient,
   auditorKey,
   commit,
@@ -198,10 +199,21 @@ export async function findWalletCompany(rpc: Rpc, employer: string, keys: Wallet
 
 /** A worker joins with one approval: own auditor key, token account, join request. */
 export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret: bigint, vault: string, inviteId: Uint8Array, factory = C().factory): Promise<string> {
-  const reg = await buildRegistration(workerProvers, keys, who.address);
-  // Retries when someone else took the next auditor id at the same moment.
-  const sent = await new FactoryClient(rpc, factory).join(who.signer, { worker: who.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: reg });
-  return sent.hash;
+  const vc = new VaultClient(rpc, vault);
+  // Registered already (an earlier attempt went through): only the join request may be missing.
+  const registered = await confidentialAccount(rpc, C().token, who.address).then(() => true, () => false);
+  if (!registered) {
+    const reg = await buildRegistration(workerProvers, keys, who.address);
+    try {
+      // Retries when someone else took the next auditor id at the same moment.
+      return (await new FactoryClient(rpc, factory).join(who.signer, { worker: who.address, vault, inviteId, auditorPoint: scalarMul(auditorSecret, H), registerData: reg })).hash;
+    } catch (e) {
+      // "Already has its own auditor key": the account is registered after all; read the chain and go on.
+      if (!(e instanceof TxFailed && e.contractError === 1 && /\bjoin\b/.test(e.message))) throw e;
+    }
+  }
+  if ((await vc.joins(inviteId).catch(() => [] as string[])).includes(who.address)) return "";
+  return (await rpc.send(who.signer, vc.requestJoinOp(who.address, inviteId), "request_join")).hash;
 }
 
 /** Temporary workers join the temporary company, all at once (a join that loses the shared auditor id retries). */
