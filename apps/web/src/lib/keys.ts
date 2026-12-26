@@ -83,6 +83,12 @@ export class WalletKeys {
     return r === 0n ? 1n : r;
   }
 
+  /** AES-GCM key that encrypts this browser's copy of a vault's salaries (never stored itself). */
+  async storeKey(vault: string): Promise<CryptoKey> {
+    const raw = await hkdf(this.ikm, `salary-store:${vault}`, 32);
+    return crypto.subtle.importKey("raw", raw as unknown as ArrayBuffer, "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+
   /** The company auditor secret for a vault. */
   companyAuditor(vault: string): Promise<bigint> {
     return scalar(this.ikm, `company-auditor:${vault}`);

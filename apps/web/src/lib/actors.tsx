@@ -1,6 +1,7 @@
 // Who signs what in the current payroll: temporary keys from the book, or the
 // connected wallet plus the page's fee account.
 import { createContext, useContext, type ReactNode } from "react";
+import type { Job } from "./job.ts";
 import { newAccountKeys, type Rpc } from "@payday/core";
 import type { KeyPair } from "stellar-confidential-token-sdk";
 import { getBook, type Book } from "./book.ts";
@@ -20,6 +21,11 @@ export interface Actors {
   companyKeys(): Promise<{ salt: Uint8Array; vaultKeys?: (v: string) => Promise<KeyPair>; auditor?: (v: string) => Promise<bigint> }>;
   /** Wallet mode: how many wallet approvals a step needs is shown before it starts. */
   wallet: boolean;
+  /** Wallet mode after a reload: the keys are not in memory yet. */
+  locked?: boolean;
+  /** Asks for the key message ("Unlock my payroll"). */
+  unlock?: () => void;
+  unlockJob?: Job;
 }
 
 const big = (h: string) => BigInt("0x" + h);
