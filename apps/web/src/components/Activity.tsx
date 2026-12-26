@@ -25,14 +25,18 @@ function fromEvents(evs: Awaited<ReturnType<typeof fetchContractEvents>>, vault:
         const d = decode(e.data) as { status?: number };
         if (d.status === 1) rows.push({ what: `${who(String(t[2]))} signed`, by: who(String(t[2])), hash: e.txHash, ok: true, at: e.ledger });
         if (d.status === 2) rows.push({ what: `${who(String(t[2]))} declined`, by: who(String(t[2])), hash: e.txHash, ok: true, at: e.ledger });
-      } else if (name === "plan_armed") rows.push({ what: "Payday set", by: "anyone (checked on chain)", hash: e.txHash, ok: true, at: e.ledger });
+      } else if (name === "plan_armed") rows.push({ what: "Payday set: every payment checked", by: "anyone (checked on chain)", hash: e.txHash, ok: true, at: e.ledger });
+      else if (name === "plan_signed") rows.push({ what: "Payday prepared and signed", by: "the employer", hash: e.txHash, ok: true, at: e.ledger });
+      else if (name === "plan_uploaded") rows.push({ what: "Prepared payments uploaded", by: "anyone", hash: e.txHash, ok: true, at: e.ledger });
+      else if (name === "plan_paid") rows.push({ what: `Payments paid (${Number((decode(e.data) as { count?: unknown }).count ?? 0) || "some"})`, by: "whoever pressed Pay the team", hash: e.txHash, ok: true, at: e.ledger });
       else if (name === "item_settled") rows.push({ what: `${who(String(decode(e.data) && (decode(e.data) as { worker?: string }).worker))} paid`, by: "whoever pressed Pay the team", hash: e.txHash, ok: true, at: e.ledger });
     } else if (e.contractId === C().token) {
       if (name === "transfer" && names[String(t[1])] && String(t[1]) !== vault) rows.push({ what: `${who(String(t[1]))} sent privately to ${who(String(t[2]))}`, by: who(String(t[1])), hash: e.txHash, ok: true, at: e.ledger });
       if (name === "withdraw" && names[String(t[1])]) rows.push({ what: `${who(String(t[1]))} withdrew`, by: who(String(t[1])), hash: e.txHash, ok: true, at: e.ledger });
     }
   }
-  return rows;
+  const one = new Set<string>();
+  return rows.filter((r) => (one.has(`${r.hash}:${r.what}`) ? false : (one.add(`${r.hash}:${r.what}`), true)));
 }
 
 /** A worker's own Activity: what this browser sent for the vault, and the worker's payments on chain. */
