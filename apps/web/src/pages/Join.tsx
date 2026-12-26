@@ -215,7 +215,7 @@ export function JoinPage() {
         <Panel
           testid="join-panel"
           job={job}
-          foot={!known ? <span className="err" data-testid="unknown-vault">This vault is not from a factory this page can join. Ask the employer for a new invite.</span> : conn ? SIGN_WARNING : "Join first. Then the employer can send you a private salary offer."}
+          foot={!known ? <span className="err" data-testid="unknown-vault">This vault is not from a factory this page can join. Ask the employer for a new invite.</span> : conn ? SIGN_WARNING : "Test money only. Nothing to install with a temporary account."}
           action={
             <div className="row">
               <Btn kind="quiet" onClick={joinTemp} loading={which === "temp" && !!job.busy} disabled={!!job.busy || !known} testid="join-temp">Use a temporary account</Btn>

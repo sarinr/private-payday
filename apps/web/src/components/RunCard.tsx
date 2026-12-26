@@ -1,10 +1,10 @@
 // The payroll card (Home and Check) and the seven checks (Check only).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatAmount, verifyAnyRun, type Check, type VerificationReport } from "@payday/core";
+import { verifyAnyRun, type Check, type VerificationReport } from "@payday/core";
 import { DEPLOYMENTS, savedRun } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { explain, type Problem } from "../lib/errors.ts";
-import { Addr, Btn, Skel, Tx, monthName } from "./kit.tsx";
+import { Addr, Btn, Skel, Tx, amountWith, monthName } from "./kit.tsx";
 import { Cover, Mark } from "./ui.tsx";
 
 export interface Verification {
@@ -78,7 +78,7 @@ export function RunCard({ v, payments }: { v: Verification; payments?: boolean }
       <section className="card" aria-busy="true" aria-label="Payroll check">
         <div className="verdict-bar none" data-testid="loading" role="status"><strong>Checking…</strong><span><Skel w={180} /></span></div>
         <div className="table-wrap" aria-hidden="true">
-          <table className="t">
+          <table className="t fixed-t run-t">
             <thead><tr><th scope="col">Worker</th><th scope="col">Salary</th><th scope="col">Paid in full</th>{payments && <th scope="col">Payment</th>}</tr></thead>
             <tbody>{[0, 1, 2, 3, 4].map((i) => <tr key={i}><th scope="row"><Skel w={90} /></th><td><Cover label="Hidden salary" /></td><td><Skel w={40} /></td>{payments && <td><Skel w={40} /></td>}</tr>)}</tbody>
             <tfoot><tr><th scope="row">Total</th><td colSpan={payments ? 3 : 2}><Skel w={140} /></td></tr></tfoot>
@@ -98,7 +98,7 @@ export function RunCard({ v, payments }: { v: Verification; payments?: boolean }
       {report.message && <p className="card-pad soft">{report.message}</p>}
       {run ? (
         <div className="table-wrap" role="region" aria-label="Workers in this payroll" tabIndex={0}>
-          <table className="t">
+          <table className="t fixed-t run-t">
             <caption className="vh">Workers in this payroll. Salaries are hidden.</caption>
             <thead>
               <tr>
@@ -121,7 +121,7 @@ export function RunCard({ v, payments }: { v: Verification; payments?: boolean }
             <tfoot>
               <tr>
                 <th scope="row">Total</th>
-                <td colSpan={payments ? 3 : 2} data-testid="total">{formatAmount(run.total, report.asset)}</td>
+                <td colSpan={payments ? 3 : 2} data-testid="total">{amountWith(run.total, report.asset)}</td>
               </tr>
             </tfoot>
           </table>

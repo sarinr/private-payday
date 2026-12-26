@@ -45,7 +45,7 @@ export function AuditorView() {
       >
         {!rows && !err && (
           <div className="table-wrap" role="status" aria-label="Loading" data-testid="loading">
-            <table className="t" aria-hidden="true">
+            <table className="t fixed-t aud-t" aria-hidden="true">
               <thead><tr><th scope="col">Worker</th><th scope="col">Paid, {unit()}</th><th scope="col">Payment</th></tr></thead>
               <tbody>{book.team.filter((m) => m.agreementId).map((m) => <tr key={m.agreementId}><th scope="row">{m.name}</th><td><Skel w={90} /></td><td><Skel w={40} /></td></tr>)}</tbody>
               <tfoot><tr><th scope="row">Total</th><td colSpan={2}><Skel w={110} /></td></tr></tfoot>
@@ -56,7 +56,7 @@ export function AuditorView() {
         {rows && rows.length === 0 && <p className="soft">No payments yet.</p>}
         {rows && rows.length > 0 && (
           <div className="table-wrap" role="region" aria-label="Salaries" tabIndex={0}>
-            <table className="t">
+            <table className="t fixed-t aud-t">
               <thead><tr><th scope="col">Worker</th><th scope="col">Paid, {unit()}</th><th scope="col">Payment</th></tr></thead>
               <tbody>
                 {rows.map((r) => (

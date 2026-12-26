@@ -51,7 +51,7 @@ export function Panel({ title, children, foot, action, testid, aside, job, class
           {problem ? (
             <div className="panel-note"><ProblemInline shown={problem} /></div>
           ) : (
-            <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ?? foot}</div>
+            <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ? <span className="note-step">{step}</span> : foot}</div>
           )}
           {action}
         </div>
@@ -67,12 +67,14 @@ export function Panel({ title, children, foot, action, testid, aside, job, class
  */
 export function Btn({ children, onClick, kind = "main", disabled, testid, type = "button", loading, wallet }: { children: ReactNode; onClick?: () => void; kind?: "main" | "quiet" | "stop" | "link"; disabled?: boolean; testid?: string; type?: "button" | "submit"; loading?: boolean; wallet?: boolean }) {
   const asking = useWalletAsking();
-  const face = loading ? (wallet && asking ? "approve" : "spin") : "label";
+  // A link button keeps the width of its own word (its underline too): it shows only the spinner.
+  const approve = wallet && kind !== "link";
+  const face = loading ? (approve && asking ? "approve" : "spin") : "label";
   return (
     <button type={type} className={`b b-${kind}${loading ? " is-loading" : ""}`} onClick={onClick} disabled={disabled || loading} aria-busy={loading || undefined} data-testid={testid}>
       <span className="b-stack">
         <span className={face === "label" ? "b-face" : "b-face off"}>{children}</span>
-        {wallet && <span className={face === "approve" ? "b-face" : "b-face off"} aria-hidden={face !== "approve"} data-testid={face === "approve" ? "approve-in-wallet" : undefined}>Approve in wallet</span>}
+        {approve && <span className={face === "approve" ? "b-face" : "b-face off"} aria-hidden={face !== "approve"} data-testid={face === "approve" ? "approve-in-wallet" : undefined}>Approve in wallet</span>}
       </span>
       {face === "spin" && <span className="b-spin" aria-hidden="true" />}
     </button>
@@ -206,6 +208,9 @@ export function money(v: bigint, decimals = 7): string {
   const cents = ((a % unit) * 100n) / unit;
   return `${neg ? "-" : ""}${whole.toLocaleString("en-US")}.${cents.toString().padStart(2, "0")}`;
 }
+
+/** An asset amount with two decimals and its symbol, as "10,150.50 PTD". */
+export const amountWith = (units: bigint, asset: { symbol: string; decimals: number }) => `${money(units, asset.decimals)}${asset.symbol ? ` ${asset.symbol}` : ""}`;
 
 /** Parses "4,200.00" or "4200" into base units; null if invalid. */
 export function parseMoney(s: string, decimals = 7): bigint | null {
