@@ -26,8 +26,8 @@ interface StartState {
 }
 const KEY = "payday.start.v1";
 
-/** Measured on testnet with the browser tests; shown so people know what to expect. */
-export const MEASURED = { tempPayroll: "about 4 minutes", getPaid: "about 3 minutes" };
+/** Measured on testnet with the browser tests on 26 Dec 2026 (start to paid: 175 s in Chrome; getting paid, with reloads: 236 s in Firefox). */
+export const MEASURED = { tempPayroll: "about 3 minutes", getPaid: "about 4 minutes" };
 
 function Start() {
   useTitle("Start a payroll");

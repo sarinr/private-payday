@@ -57,7 +57,7 @@ Result: VERIFIED
 
 Output is abridged. Payday is set from the time the demo measures for one proof on your machine: it only has to come after the employer signs the plan. `pnpm demo --leave-for-agent` stops once payday is set, for an agent to pay.
 
-In the web app, a payroll with temporary accounts (three workers) went from start to paid in [TO FILL AT RELEASE: measured web time] in our browser tests; a wallet payroll offers payday "in about 4 minutes", because people need time to approve each step.
+In the web app, a payroll with temporary accounts (three workers) went from start to paid in 175 s in Chrome on 26 December 2026 (`e2e/payroll.spec.ts`; 337 s before payday was set from the measured signing time). Getting paid with a temporary account, with a reload at each step, took 236 s in Firefox. A wallet payroll offers payday "in about 4 minutes", because people need time to approve each step.
 
 ## Verify a payroll
 
@@ -165,7 +165,7 @@ The Money step can lock USDC from an EVM testnet over [Circle CCTP V2](https://d
 Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer.
 
 - 23 routes are available: `pnpm payday routes` or `pnpm exec tsx scripts/cctp-routes.ts` checks every one on chain, read-only, and writes [`docs/cctp-routes.json`](docs/cctp-routes.json). Circle lists EDGE and Injective, but they are not offered. For Arc, the burn could not be simulated, so only its contracts were checked.
-- A reload at any point (after the approval, after the burn, while Circle confirms, after the money arrived) continues from what the chains say; nothing is burned, delivered or locked twice. Tested with a real Base Sepolia transfer: [TO FILL AT RELEASE: burn and delivery links from the reload test].
+- A reload at any point (after the approval, after the burn, while Circle confirms, after the money arrived) continues from what the chains say; nothing is burned, delivered or locked twice. Tested on 26 December 2026 with a real Base Sepolia transfer of 1.000131 Circle testnet USDC into vault [`CDOBBARV…`](https://stellar.expert/explorer/testnet/contract/CDOBBARVHKY4A7F2TWWVS3OCX27VLAH5UDZS7RGAPQ4SCSV3S532S2OB) (`e2e/crosschain.spec.ts`): one [burn](https://sepolia.basescan.org/tx/0xe9110a62c305bfe02f3f39132755ee6dafe68ca4fac0a2e16726928f7a8ce804), one [delivery to the vault](https://stellar.expert/explorer/testnet/tx/4f08e09fe51493843796c375425c101afad28a99013dd95498e4fbf2f2472c42), the month funded once.
 - From the CLI: `pnpm payday fund <vault> <period> --from <chain> --evm-key <file>`.
 
 ## Let an AI agent run payday
