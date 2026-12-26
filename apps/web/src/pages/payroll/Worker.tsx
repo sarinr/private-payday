@@ -239,7 +239,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
               <label className="lbl" htmlFor="send-to">To (a registered Stellar address)</label>
               <input id="send-to" className="inp" value={to} onChange={(e) => { setTo(e.target.value); job.clear(); }} spellCheck={false} data-testid="send-to" />
             </div>
-            {others.length > 0 && <p className="small">{others.map((o) => <Btn key={o.address} kind="link" onClick={() => setTo(o.address)}>{o.name}</Btn>)}</p>}
+            {others.length > 0 && <p className="small"><span className="links">{others.map((o) => <Btn key={o.address} kind="link" onClick={() => setTo(o.address)}>{o.name}</Btn>)}</span></p>}
             <div className="field">
               <label className="lbl" htmlFor="send-amt">Amount, {unit()} (up to {money(bal)})</label>
               <input id="send-amt" className="inp num" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); job.clear(); }} data-testid="send-amount" />

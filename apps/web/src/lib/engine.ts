@@ -211,7 +211,7 @@ export async function joinTempWorkers(rpc: Rpc, onStep: (s: string) => void): Pr
   if (!b.invite) updateBook((x) => (x.invite = hex(invite)));
   const left = b.workers.map((w, i) => ({ w, i })).filter(({ w }) => !w.joined);
   if (!left.length) return;
-  onStep(left.length === 1 ? `Worker ${left[0]!.i + 1} joins…` : `${left.length} workers join at once (one approval each)…`);
+  onStep(left.length === 1 ? `Worker ${left[0]!.i + 1} joins…` : `${left.length} workers join at once…`);
   await Promise.all(
     left.map(async ({ w, i }) => {
       const already = await confidentialAccount(rpc, C().token, w.address).then(() => true, () => false);

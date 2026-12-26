@@ -11,7 +11,7 @@ import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
 import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
-import { Addr, Btn, Panel, PayrollHead, Skel, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
+import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
@@ -137,9 +137,11 @@ function Team({ chain }: { chain: ChainState | null }) {
   const note = temp && offeredUnsigned.length > 0 ? (
     <span data-testid="switch-hint">
       Each worker signs their own salary.{" "}
-      {offeredUnsigned.map(({ i }) => (
-        <Btn key={i} kind="link" onClick={() => setView(`worker:${i}`)} testid={`view-worker-${i}`}>View as Worker {i + 1}</Btn>
-      ))}
+      <span className="links">
+        {offeredUnsigned.map(({ i }) => (
+          <Btn key={i} kind="link" onClick={() => setView(`worker:${i}`)} testid={`view-worker-${i}`}>View as Worker {i + 1}</Btn>
+        ))}
+      </span>
     </span>
   ) : "Only you, the worker and your auditor see each salary.";
 
@@ -258,6 +260,8 @@ function MoneyLock({ chain }: { chain: ChainState }) {
   const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : monthEnd());
   const evm = useEvmFunding({ total, value: source, period, payBy, job });
   const shown = useStepJob(job);
+  // After locking, the button stays busy until the chain moves this payroll to the next step.
+  const [locked, setLocked] = useState(false);
   const fromEvm = source.kind === "evm" || evm.started;
   async function lock() {
     await job.run("Opening the month…", async (step) => {
@@ -266,6 +270,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
       // Test dollars come from the demo faucet; Circle testnet USDC must already be in the wallet.
       if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, !dep().underlying_asset, step);
       if (temp) updateBook((b) => (b.autoPrepare = period));
+      setLocked(true);
     }, { long: true });
   }
   return (
@@ -277,7 +282,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
       action={
         <MainAction>
           {!fromEvm ? (
-            <Btn onClick={lock} loading={!!job.busy} disabled={!emp || !known} wallet testid="lock">{known ? `Lock ${money(total)} ${unit()}` : `Lock ${unit()}`}</Btn>
+            <Btn onClick={lock} loading={!!job.busy || locked} disabled={!emp || !known} wallet testid="lock">{known ? `Lock ${money(total)} ${unit()}` : `Lock ${unit()}`}</Btn>
           ) : evm.started && !job.busy ? (
             <Btn onClick={() => void evm.cont()} testid="continue-transfer">Continue the transfer</Btn>
           ) : (
@@ -320,6 +325,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
   const book = useBook()!;
   const actors = useActors();
   const job = useJob("payday");
+  const payJob = useJob("pay");
   const shown = useStepJob(job);
   const [confirm, setConfirm] = useState(false);
   const plan = chain.plan;
@@ -366,7 +372,8 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
   }
 
   if (!armed) {
-    const working = !!plan || !!job.busy;
+    // A plan being prepared right after locking, or one that is signed and being checked: the page is on it.
+    const working = !!plan || !!job.busy || (book.autoPrepare === book.period && !!emp && !!keys);
     return (
       <Panel
         title={working ? "Setting payday" : "Set payday"}
@@ -376,7 +383,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
         action={
           <MainAction>
             {confirm || working ? (
-              <Btn onClick={() => void prepare()} loading={!!job.busy} disabled={!emp || !keys} wallet testid="prepare-confirm">Prepare payday</Btn>
+              <Btn onClick={() => void prepare()} loading={!!job.busy || (working && !job.problem)} disabled={!emp || !keys} wallet testid="prepare-confirm">Prepare payday</Btn>
             ) : (
               <Btn onClick={() => setConfirm(true)} disabled={!emp || !keys} testid="prepare">Prepare payday</Btn>
             )}
@@ -394,13 +401,13 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
     <Panel
       title="Payday is set"
       testid="payday-set"
-      job={shown}
+      job={payJob}
       foot={open ? "Payday is open. Anyone can press it." : <>Opens on {dayMonth(payBy)}{book.mode === "temp" ? <> (in <span className="num-fixed">{mmss(left ?? 0)}</span>)</> : null}. Anyone can press it.</>}
-      action={<Btn onClick={() => void job.run("Paying the team…", async (step) => {
+      action={<Btn onClick={() => void payJob.run("Paying the team…", async (step) => {
         const rpc = await getRpc();
         // Paying needs nobody's permission: the page's fee account submits it.
         await payTeam(rpc, await actors.fee(rpc), step);
-      }, { long: true })} loading={!!job.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
+      }, { long: true })} loading={!!payJob.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
     >
       <p className="big2" data-testid="payday-date">{dayMonth(payBy)}</p>
       <p className="soft">All {plan!.ids.length} payments are ready and can't be changed. You can go offline.</p>
@@ -451,10 +458,45 @@ function Paid({ chain }: { chain: ChainState }) {
   );
 }
 
-/** The skeleton of the step being loaded (the same size as its panel). */
+/** The skeleton of the step being loaded: the same layout and size as its panel. */
 function StepSkeleton({ step }: { step: number }) {
-  if (step === 1) return <SkelPanel rows={3} big />;
-  if (step === 2) return <SkelPanel rows={2} big />;
+  if (step === 1) {
+    return (
+      <Loading>
+        <section className="panel">
+          <div className="panel-body">
+            <h2 className="panel-title"><Skel w="40%" h="0.9em" /></h2>
+            <div className="two">
+              <div>
+                <p className="big2"><Skel w={300} h="0.9em" /></p>
+                <p className="soft"><Skel w="70%" /></p>
+                <p className="soft"><Skel w="85%" /></p>
+              </div>
+              <div>
+                <span className="lbl"><Skel w={80} /></span>
+                <Skel w="100%" h={52} />
+                <p className="soft small"><Skel w="90%" /></p>
+              </div>
+            </div>
+          </div>
+          <div className="panel-foot"><div className="panel-note"><Skel w="75%" /></div><Skel w={200} h={52} /></div>
+        </section>
+      </Loading>
+    );
+  }
+  if (step === 2) {
+    return (
+      <Loading>
+        <section className="panel">
+          <div className="panel-body">
+            <h2 className="panel-title"><Skel w="35%" h="0.9em" /></h2>
+            <SkelLines n={2} last="40%" />
+          </div>
+          <div className="panel-foot"><div className="panel-note"><Skel w="60%" /></div><Skel w={190} h={52} /></div>
+        </section>
+      </Loading>
+    );
+  }
   return <SkelPanel rows={3} table />;
 }
 
