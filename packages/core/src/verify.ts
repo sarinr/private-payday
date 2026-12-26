@@ -441,6 +441,8 @@ async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger?: num
   const health = (await withRetry("getHealth", () => r.server.getHealth())) as { oldestLedger?: number; latestLedger?: number };
   const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
   const start = Math.max(startLedger ?? oldest, oldest);
+  // Nothing to read yet (a start after the latest ledger): no events, not an error.
+  if (health.latestLedger !== undefined && start > Number(health.latestLedger)) return [];
   const out: SavedEvent[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 500; page++) {
