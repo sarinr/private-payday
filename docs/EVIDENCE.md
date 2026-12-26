@@ -30,6 +30,21 @@ Every claim in the README and the docs, with the test or command that checks it 
 | A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (24 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/facb57bbfbba9c4e3b4d5c617db6fb6f0a8a60093fd9c7066973ff230664a3b1), [partial](https://stellar.expert/explorer/testnet/tx/b586bc771f0b14c3b5cc730549129d5b51b01e25430ed2cfd417aec4a222fcbf), [rest](https://stellar.expert/explorer/testnet/tx/721f1d591aa6005abb29f3b5cfdb52ca317ed7c01ec6ae7c9d967169dc363776) |
 | In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/guest.spec.ts` | |
 
+## 0.2 web app and speed (26 December 2026)
+
+| Claim | Test or command | Result |
+|---|---|---|
+| Five workers can join the same company at once. A join whose signed authorisation names an auditor id another join took first fails on chain with `Error(Auth, InvalidAction)`; it is recognised and retried, up to 8 times with random, growing delays | `pnpm exec tsx scripts/join-race.ts --workers 5 --rounds 3`; `packages/core/test/create-company.test.ts` | Before the fix: 9 of 15 joins failed. After: 15 of 15 joined, on attempts 1 to 6 |
+| `pnpm demo` runs in under 5 minutes with real proofs, a refused underpayment, the employer and vault keys dropped, and payment by an unrelated account | `pnpm demo` | 2 min 56 s: code check and company 27 s, joins 35 s, offers and signatures 9 s, open and fund 16 s, refused underpayment 14 s, prepare and sign 15 s, upload and check 27 s, wait for payday 10 s, pay 21 s, verify 3 s. Before: 7 min 34 s (229 s of it waiting for a fixed payday) |
+| A temporary-account payroll in the browser goes from start to paid in under 4 minutes | `e2e/payroll.spec.ts`, Chrome | 175 s (before: 337 s). Getting paid with a reload at each step: 226 s in Chrome, 236 s in Firefox |
+| Page loads and main button presses shift the layout by at most 0.02, counting shifts right after a click | `e2e/layout.spec.ts`, `e2e/payroll.spec.ts`, Chrome desktop and phone | Highest values: 0.0166 (phone, a month with no run), 0.0077 (Start, get paid), 0.0052 (Make temporary accounts); every payroll step 0.0029 or less |
+| A reload at every point of a cross-chain transfer burns once and funds once: before the burn (after the approval), right after the burn, while Circle confirms, and after the money arrived | `e2e/crosschain.spec.ts` with the throwaway Base Sepolia wallet | Vault `CDOBBARVHKY4A7F2TWWVS3OCX27VLAH5UDZS7RGAPQ4SCSV3S532S2OB`; one [burn](https://sepolia.basescan.org/tx/0xe9110a62c305bfe02f3f39132755ee6dafe68ca4fac0a2e16726928f7a8ce804) of 1.000131 Circle testnet USDC, one [delivery](https://stellar.expert/explorer/testnet/tx/4f08e09fe51493843796c375425c101afad28a99013dd95498e4fbf2f2472c42), funded once |
+| A reload right after a private send or a withdrawal is signed sends it once: the page finds a send that went through, and waits for the deadline of one that was never sent, then lets the person send it again | `e2e/payroll.spec.ts`, Chrome and Firefox | Passed |
+| Invited workers sign and decline, with a wallet and with a temporary account, one wallet with browser storage throwing on every write; withdraw and send privately; no error after any confirmed transaction; a reload at every employer step | `e2e/wallet.spec.ts` (test-only wallet build), Chrome | Passed, 8.4 minutes |
+| After a reload the saved wallet shows at once with no popup; a locked wallet is reported with a next step; disconnect clears it | `e2e/wallet.spec.ts` | Passed |
+| "Get paid" with a wallet continues the demo company after a reload at every step | `e2e/wallet.spec.ts`, Chrome | Passed, 4.2 minutes |
+| The production build has only the offered wallet modules, no test wallet, no WalletConnect, Ledger, Trezor or HOT, and nothing remote; the CSP allows exactly what the page uses | `pnpm --filter @payday/web check:bundle`, `check:csp` | Pass |
+
 ## Contracts
 
 | Claim | Test or command |
