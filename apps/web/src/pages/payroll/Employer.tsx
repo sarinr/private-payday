@@ -4,7 +4,8 @@
 // just after the measured signing time.
 import { useEffect, useState, type ReactNode } from "react";
 import { getRpc } from "../../lib/rpc.ts";
-import { getBook, updateBook, useBook, type Member } from "../../lib/book.ts";
+import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";
+import { clearStart } from "../Payroll.tsx";
 import { useActors } from "../../lib/actors.tsx";
 import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
@@ -16,6 +17,7 @@ import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
 import { AgentPanel } from "./Agent.tsx";
+import { EmployerBackup } from "../../components/EmployerBackup.tsx";
 
 /** Which step the payroll is at, from chain. */
 export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): number {
@@ -426,18 +428,28 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
 function Paid({ chain }: { chain: ChainState }) {
   const book = useBook()!;
   const [copied, setCopied] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
   const rows = useActivity(book.company?.vault);
   const link = `${location.origin}/verify/${book.company!.vault}/${book.period}`;
   const tx = rows.find((a) => a.what.startsWith("Payments") && a.what.includes("paid"))?.hash;
+  const next = chain.nextPeriod;
+  const isLast = !!next && next > (book.period ?? 0);
+  // Going offline forgot the employer and vault keys: this page can't run another month.
+  const canNext = isLast && !(book.mode === "temp" && book.offline);
   return (
     <Panel
       title="Everyone is paid"
       testid="paid"
-      foot="Anyone with the link can check this payroll. Salaries stay covered."
-      action={<Btn onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>}
+      foot={book.mode === "temp" && book.offline && isLast ? "This page forgot the employer keys when you went offline, so it can't run another month here." : "Anyone with the link can check this payroll. Salaries stay covered."}
+      action={
+        <div className="row">
+          <Btn kind={canNext ? "quiet" : "main"} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>
+          {canNext && <Btn onClick={() => updateBook((b) => { b.period = next; b.plan = undefined; b.autoPrepare = undefined; b.payBy = undefined; b.funding = undefined; })} testid="next-month">{`Start ${monthName(next)}`}</Btn>}
+        </div>
+      }
     >
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
-        <table className="t">
+        <table className="t fixed-t paid-t">
           <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Status</th><th scope="col">Payment</th></tr></thead>
           <tbody>
             {chain.items.map((it) => {
@@ -447,14 +459,47 @@ function Paid({ chain }: { chain: ChainState }) {
                   <th scope="row">{m?.name ?? <Addr id={it.worker} />}</th>
                   <td>{m?.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />}</td>
                   <td className={it.status === 1 ? "ok-t" : "wait-t"}>{it.status === 1 ? "Paid" : "Not yet"}</td>
-                  <td>{tx ? <Tx hash={tx} /> : <Go to={`/verify/${book.company!.vault}/${book.period}`}>Check</Go>}</td>
+                  <td>{tx && book.period === (book.months ?? []).at(-1) ? <Tx hash={tx} /> : <Go to={`/verify/${book.company!.vault}/${book.period}`}>Check</Go>}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      {book.mode === "temp" && (
+        <p className="small">
+          {confirmNew ? (
+            <>This removes this tab's test keys; the payroll stays on testnet. <Btn kind="link" onClick={() => { setBook(null); clearStart(); }} testid="new-payroll-confirm">Remove them and start a new payroll</Btn> <Btn kind="link" onClick={() => setConfirmNew(false)}>Keep them</Btn></>
+          ) : (
+            <Btn kind="link" onClick={() => setConfirmNew(true)} testid="new-payroll">Start a new payroll</Btn>
+          )}
+        </p>
+      )}
     </Panel>
+  );
+}
+
+/** The payroll's months: open an earlier one, or come back to the latest. */
+function MonthMenu({ months, current, onPick }: { months: number[]; current: number; onPick: (p: number) => void }) {
+  const [open, setOpen] = useState(false);
+  if (months.length < 2) return <h1>{monthName(current)}</h1>;
+  return (
+    <div className="menu month-menu">
+      <h1>
+        <button type="button" className="month-btn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="month-menu">
+          {monthName(current)} <span aria-hidden="true">▾</span>
+        </button>
+      </h1>
+      {open && (
+        <ul className="menu-list" role="menu">
+          {months.map((m) => (
+            <li key={m} role="none">
+              <button type="button" role="menuitemradio" aria-checked={m === current} onClick={() => { onPick(m); setOpen(false); }} data-testid={`month-${m}`}>{monthName(m)}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -506,10 +551,15 @@ export function EmployerView() {
   const [activity, setActivity] = useState(false);
   const [agent, setAgent] = useState(false);
   const step = stepOf(book, chain);
+  const actors = useActors();
   useTitle(book.company ? `${book.company.name}: payroll` : "Start a payroll");
   useEffect(() => {
     if (book.company && !book.period) updateBook((b) => (b.period = PERIOD_NOW));
   }, [book.company, book.period]);
+  // The month comes from the contract: the month after the last opened run, or the earliest active start for the first.
+  useEffect(() => {
+    if (chain && !chain.run && chain.nextPeriod && book.period !== chain.nextPeriod) updateBook((b) => (b.period = chain.nextPeriod));
+  }, [chain, book.period]);
   // Before the first chain read: the Team step if no offer was sent yet (it needs no chain data), else a skeleton.
   const guess = book.team.some((m) => m.agreementId) ? (book.autoPrepare || book.plan ? 2 : 1) : 0;
   const loading = !!book.company && !chain && guess > 0;
@@ -517,6 +567,7 @@ export function EmployerView() {
     <div className="wrap">
       <PayrollHead
         title={monthName(book.period ?? PERIOD_NOW)}
+        titleNode={<MonthMenu months={[...new Set([...(book.months ?? []), ...(chain?.nextPeriod && chain.nextPeriod === book.period ? [book.period] : [])])].sort()} current={book.period ?? PERIOD_NOW} onPick={(m) => updateBook((b) => (b.period = m))} />}
         sub={book.company ? <>{book.company.name} · <Addr id={book.company.vault} /></> : "New payroll"}
         right={<button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} disabled={!book.company} data-testid="activity-toggle">Activity</button>}
       />
@@ -528,6 +579,7 @@ export function EmployerView() {
           ) : agent ? (
             <AgentPanel vault={book.company!.vault} period={book.period!} onBack={() => setAgent(false)} />
           ) : step === 0 ? <Team chain={chain} /> : step === 1 ? <Money chain={chain!} /> : step === 2 ? <Payday chain={chain!} onAgent={() => setAgent(true)} /> : <Paid chain={chain!} />}
+          {book.company && (!actors.wallet || actors.walletKeys) && <div className="row between under"><span /><EmployerBackup wallet={actors.walletKeys} /></div>}
         </div>
       </div>
       <ActivityDrawer open={activity} onClose={() => setActivity(false)} />

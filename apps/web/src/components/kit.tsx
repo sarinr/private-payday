@@ -158,11 +158,11 @@ export function Choice({ title, text, selected, onSelect, testid }: { title: str
 }
 
 /** The title block of a payroll screen. */
-export function PayrollHead({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
+export function PayrollHead({ title, sub, right, titleNode }: { title: string; sub?: ReactNode; right?: ReactNode; titleNode?: ReactNode }) {
   return (
     <div className="phead">
       <div>
-        <h1>{title}</h1>
+        {titleNode ?? <h1>{title}</h1>}
         {sub && <p className="soft">{sub}</p>}
       </div>
       {right}

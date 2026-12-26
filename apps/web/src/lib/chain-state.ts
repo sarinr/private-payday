@@ -12,6 +12,8 @@ export interface ChainState {
   commitment: Commitment | null;
   joins: Record<string, string[]>;
   surplus: bigint;
+  /** The month the next open_run must use: from the contract, else the earliest active agreement start (first run). */
+  nextPeriod: number;
   at: number;
 }
 
@@ -27,12 +29,14 @@ export async function readChain(vault: string, period: number | undefined, agree
   }));
   const run = period ? await vc.run(period).catch(() => null) : null;
   const items = run ? await vc.items(period!) : [];
-  const [plan, commitment, surplus] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus().catch(() => 0n)]);
+  const [plan, commitment, surplus, next] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus().catch(() => 0n), vc.nextPeriod().catch(() => 0)]);
+  const starts = Object.values(agreements).filter((a) => a.status === 1).map((a) => Number(a.start_period));
+  const nextPeriod = Number(next) || (starts.length ? Math.min(...starts) : 0);
   const joins: Record<string, string[]> = {};
   await Promise.all(invites.map(async (i) => {
     joins[i] = await vc.joins(hexToBytes(i)).catch(() => []);
   }));
-  return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), at: Date.now() };
+  return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), nextPeriod, at: Date.now() };
 }
 
 /** Polls every 5 s (and at once when `nudge` changes). */
