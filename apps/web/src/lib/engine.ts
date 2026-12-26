@@ -355,6 +355,10 @@ export async function openRun(rpc: Rpc, who: Who, period: number, payBy: number)
   const vc = new VaultClient(rpc, b.company!.vault);
   const run = await vc.run(period).catch(() => null);
   if (!run || run.status === 1) {
+    // Written down first: the page keeps this month while the chain catches up with the new run.
+    updateBook((x) => {
+      if (!(x.months ?? []).includes(period)) x.months = [...(x.months ?? []), period].sort();
+    });
     const sent = await rpc.send(who.signer, vc.openRunOp(period, BigInt(payBy)), "open_run");
     note(who, "Payroll month opened", sent.hash);
   }
