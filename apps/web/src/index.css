@@ -511,3 +511,5 @@ main { min-height: 100vh; }
 @media (max-width: 640px) { .bal-slot { height: 48px; min-height: 48px; min-width: 0; } }
 .has-spin { position: relative; display: inline-grid; place-items: center; }
 .hbtn.is-loading:disabled { cursor: progress; }
+.panel-foot { position: relative; }
+.panel-foot > .problem2 { bottom: 100%; }

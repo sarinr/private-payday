@@ -45,13 +45,14 @@ export function Panel({ title, children, foot, action, testid, aside, job, class
           {children}
         </div>
       )}
-      {(foot || action || job) && (
+      {(foot || action || job) ? (
         <div className="panel-foot">
           <div className="panel-note" role={step ? "status" : undefined} data-testid={step ? "step" : undefined}>{step ?? foot}</div>
           {action}
+          {/* Just above the footer: it covers no button and moves nothing. */}
+          {job?.problem && <ProblemSlot shown={job.problem} />}
         </div>
-      )}
-      {job?.problem && <ProblemSlot shown={job.problem} />}
+      ) : null}
     </section>
   );
 }
