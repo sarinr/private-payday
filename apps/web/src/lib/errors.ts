@@ -75,6 +75,10 @@ export function explain(e: unknown): Problem {
     return { message: "Your wallet reported a problem. Nothing was sent.", next: "Try again.", details, sent: "no", retry: true };
   }
   if (e instanceof KeysRefused || e instanceof SendRefused) return { message: sentence(details), next: "Nothing was sent.", details: "", sent: "no" };
+  // Locking money calls the asset contract too: its errors 10 (balance) and 13 (no trustline) are not the vault's.
+  if (e instanceof TxFailed && /\bfund_run\b/.test(details) && (e.contractError === 10 || e.contractError === 13)) {
+    return { message: "Your account doesn't hold enough of this payroll's money to lock. Nothing was sent.", next: "Add Circle testnet USDC at faucet.circle.com (the account needs a USDC trustline), or fund this month from another chain.", details, sent: "no" };
+  }
   if (e instanceof TxFailed && e.contractError !== undefined) {
     const table = /\b(join|create_company|register_auditor)\b/.test(details) ? FACTORY_ERRORS : VAULT_ERRORS;
     const hit = table[e.contractError];
