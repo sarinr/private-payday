@@ -161,6 +161,18 @@ export class Rpc {
    * resources and footprint before signing; the fee follows its resource fee.
    */
   async send(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder, opts?: SendOpts): Promise<Sent> {
+    // A transaction from the same account landed first (another tab, or a page before a reload):
+    // the sequence number is used, nothing was applied, so build again with the next one.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.sendOnce(signer, op, label, adjust, opts);
+      } catch (e) {
+        if (attempt >= 3 || !(e instanceof TxFailed) || !/txBadSeq/.test(e.message)) throw e;
+      }
+    }
+  }
+
+  private async sendOnce(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder, opts?: SendOpts): Promise<Sent> {
     const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
     const tx = this.build(source, op, undefined, opts?.validSecs);
     const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
