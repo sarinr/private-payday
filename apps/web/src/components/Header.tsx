@@ -67,14 +67,15 @@ export function ConnectButton({ testid = "connect", className = "hbtn outline", 
       onConnected?.();
     } catch (e) {
       const p = explain(e);
-      if (!p.declined) showProblem({ scope: "wallet", p });
+      if (!p.declined && !p.cancelled) showProblem({ scope: "wallet", p });
     } finally {
       setBusy(false);
     }
   }
   return (
-    <button type="button" className={className} onClick={go} disabled={busy} aria-busy={busy || undefined} data-testid={testid}>
-      {label}
+    <button type="button" className={`${className} has-spin${busy ? " is-loading" : ""}`} onClick={go} disabled={busy} aria-busy={busy || undefined} data-testid={testid}>
+      <span className={busy ? "b-face off" : "b-face"}>{label}</span>
+      {busy && <span className="b-spin" aria-hidden="true" />}
     </button>
   );
 }

@@ -17,6 +17,8 @@ export interface Problem {
   declined?: boolean;
   /** Not an error: a short note about what happened (closable, like an error). */
   info?: boolean;
+  /** Nothing to say: the person closed a picker. */
+  cancelled?: boolean;
 }
 
 /** Vault contract errors: [what happened, next step]. Each was refused before anything moved. */
@@ -63,6 +65,7 @@ const FACTORY_ERRORS: Record<number, [string, string]> = {
 export function explain(e: unknown): Problem {
   const details = String((e as Error)?.message ?? e);
   if (e instanceof WalletError) {
+    if (e.kind === "cancelled") return { message: "", details: "", sent: "no", cancelled: true };
     if (e.kind === "rejected") return { message: "You declined. Nothing was sent.", details: "", sent: "no", declined: true };
     if (e.kind === "network") return { message: e.message, next: "Switch your wallet to Testnet, then try again.", details, sent: "no", retry: true };
     if (e.kind === "account") return { message: e.message, details, sent: "no", retry: true };

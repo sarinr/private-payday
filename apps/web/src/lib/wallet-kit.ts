@@ -46,7 +46,9 @@ const KIT_MODULE = "@StellarWalletsKit/selectedModuleId";
 
 function fail(e: unknown): never {
   const m = String((e as { message?: string })?.message ?? e);
-  if (/reject|denied|declin|cancel|closed the modal|user closed/i.test(m)) throw new WalletError("You declined. Nothing was sent.", "rejected");
+  // Closing the wallet picker is not an error.
+  if (/closed the modal/i.test(m)) throw new WalletError("The wallet picker was closed.", "cancelled");
+  if (/reject|denied|declin|cancel|user closed/i.test(m)) throw new WalletError("You declined. Nothing was sent.", "rejected");
   if (/locked/i.test(m)) throw new WalletError("Your wallet is locked.", "locked");
   if (/not (installed|available|connected)|no wallet|is not open/i.test(m)) throw new WalletError("The wallet is not available in this browser.", "unavailable");
   throw new WalletError(`The wallet reported: ${m.slice(0, 160)}`, "other");

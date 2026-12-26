@@ -40,7 +40,7 @@ export interface WalletAdapter {
 export class WalletError extends Error {
   constructor(
     message: string,
-    readonly kind: "rejected" | "unavailable" | "locked" | "network" | "account" | "nomessage" | "other",
+    readonly kind: "rejected" | "cancelled" | "unavailable" | "locked" | "network" | "account" | "nomessage" | "other",
   ) {
     super(message);
   }

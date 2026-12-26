@@ -63,7 +63,7 @@ export function useJob(scope?: string): Job {
               ? { ...p, message: "Stellar testnet did not take the transaction. Nothing was sent.", next: "Try again.", sent: "no", retry: true }
               : p;
         }
-        if (live.current) showProblem({ scope: id, p, retry: p.retry ? () => void run(first, fn, opts) : undefined });
+        if (live.current && !p.cancelled) showProblem({ scope: id, p, retry: p.retry ? () => void run(first, fn, opts) : undefined });
         return false;
       } finally {
         if (live.current) {
