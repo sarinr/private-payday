@@ -107,6 +107,8 @@ export async function withRetry<T>(_label: string, fn: () => Promise<T>, attempt
 export interface SendOpts {
   /** Called after signing, before submission: the transaction hash and the last second it can be included. */
   onSigned?: (hash: string, until: number) => void;
+  /** Seconds the transaction stays valid (default 300). A shorter deadline settles an unknown outcome sooner. */
+  validSecs?: number;
 }
 
 /** A Stellar RPC client: views through simulation, and submission that waits for the result. */
@@ -136,8 +138,8 @@ export class Rpc {
     return this;
   }
 
-  private build(source: Account, op: xdr.Operation, fee = "10000000") {
-    return new TransactionBuilder(source, { fee, networkPassphrase: this.passphrase }).addOperation(op).setTimeout(300).build();
+  private build(source: Account, op: xdr.Operation, fee = "10000000", validSecs = 300) {
+    return new TransactionBuilder(source, { fee, networkPassphrase: this.passphrase }).addOperation(op).setTimeout(validSecs).build();
   }
 
   /** Simulates a call. Throws with the simulation error text on failure. */
@@ -160,7 +162,7 @@ export class Rpc {
    */
   async send(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder, opts?: SendOpts): Promise<Sent> {
     const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
-    const tx = this.build(source, op);
+    const tx = this.build(source, op, undefined, opts?.validSecs);
     const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(sim)) {
       throw new TxFailed(`${label}: simulation failed: ${sim.error}`, undefined, contractErrorCode(sim.error));

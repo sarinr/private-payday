@@ -128,6 +128,6 @@ export async function withdrawToSelf(
   const w = await buildWithdrawal(prover, { keys: p.keys, state, amount: p.amount, auditorSender: kAudS });
   p.onStep?.("submitting");
   const op = new Contract(p.token).call("withdraw", sc.addr(p.account), sc.addr(p.account), sc.i128(p.amount), w.data);
-  const sent = await rpc.send(p.signer, op, "withdraw", undefined, { onSigned: p.onSigned });
+  const sent = await rpc.send(p.signer, op, "withdraw", undefined, { onSigned: p.onSigned, validSecs: 120 });
   return { mergeTx, withdrawTx: sent.hash, left: w.next.v };
 }

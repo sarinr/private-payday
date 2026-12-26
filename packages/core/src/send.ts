@@ -51,6 +51,6 @@ export async function sendPrivately(
   const data = new Uint8Array(encodeTransferData(w, proof.proof).bytes());
   p.onStep?.("submitting");
   const op = new Contract(p.token).call("confidential_transfer", sc.addr(p.account), sc.addr(p.to), sc.bytes(data));
-  const sent = await rpc.send(p.signer, op, "private send", undefined, { onSigned: p.onSigned });
+  const sent = await rpc.send(p.signer, op, "private send", undefined, { onSigned: p.onSigned, validSecs: 120 });
   return { mergeTx, sendTx: sent.hash, left: w.next.v };
 }
