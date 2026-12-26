@@ -1,6 +1,6 @@
 // Payroll: the start screen, then the employer, worker or auditor view. The
 // start choices are kept in this tab, so a reload returns to the same place.
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useBook, setBook } from "../lib/book.ts";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { connectWallet, getConnection, useConnection } from "../lib/wallet.ts";
@@ -29,18 +29,36 @@ const KEY = "payday.start.v1";
 /** Measured on testnet with the browser tests on 26 Dec 2026 (start to paid: 175 s in Chrome; getting paid, with reloads: 236 s in Firefox). */
 export const MEASURED = { tempPayroll: "about 3 minutes", getPaid: "about 4 minutes" };
 
+// The start choices live outside the components, so the payroll page can
+// render each flow from one place: a flow never remounts when its payroll
+// is first written to the tab.
+let startState: StartState = readJson<StartState>("session", KEY) ?? { task: "pay", account: "wallet" };
+const startSubs = new Set<() => void>();
+function saveStart(s: StartState) {
+  startState = s;
+  write("session", KEY, JSON.stringify(s));
+  startSubs.forEach((f) => f());
+}
+function clearStart() {
+  saveStart({ task: startState.task, account: startState.account });
+  remove("session", KEY);
+}
+function useStart(): StartState {
+  return useSyncExternalStore(
+    (cb) => {
+      startSubs.add(cb);
+      return () => startSubs.delete(cb);
+    },
+    () => startState,
+  );
+}
+
 function Start() {
   useTitle("Start a payroll");
   const conn = useConnection();
-  const [st, setSt] = useState<StartState>(() => readJson<StartState>("session", KEY) ?? { task: "pay", account: "wallet" });
+  const st = useStart();
   const job = useJob("start");
-  const save = (s: StartState) => {
-    setSt(s);
-    write("session", KEY, JSON.stringify(s));
-  };
-
-  if ((st.go === "pay" || st.go === "paid") && conn) return <WalletPayroll task={st.go} onExit={() => save({ ...st, go: undefined })} />;
-  if (st.go === "temp-paid") return <TempGetPaid />;
+  const save = saveStart;
 
   async function go() {
     if (st.account === "wallet") {
@@ -53,7 +71,7 @@ function Start() {
     if (st.task === "paid") return save({ ...st, go: "temp-paid" });
     await job.run("Getting test XLM for the temporary accounts…", async (step) => {
       await newTempBook(await getRpc(), st.task, 3, step);
-      remove("session", KEY);
+      clearStart();
     });
   }
   const label = st.account === "wallet" ? (conn ? "Continue with my wallet" : "Connect wallet") : "Make temporary accounts";
@@ -102,10 +120,24 @@ function OldDeployment() {
 
 export function PayrollPage({ path }: { path: string }) {
   const book = useBook();
+  const st = useStart();
+  const conn = useConnection();
   void path;
   if (book && ![NEW.contracts.factory, NEW_CIRCLE?.contracts.factory].includes(book.factory)) return <OldDeployment />;
-  if (book?.visitor === "temp") return <TempGetPaid />;
-  if (book?.mode === "temp") return <TempPayroll />;
-  if (book?.mode === "wallet") return <WalletPayroll task={book.task} onExit={() => { setBook(null); remove("session", KEY); }} />;
-  return <Start />;
+  // One place per flow: the same component stays mounted from the start choice through the whole flow.
+  const flow =
+    book?.visitor === "temp" || (!book && st.go === "temp-paid") ? "temp-paid"
+    : book?.mode === "temp" ? "temp"
+    : book?.mode === "wallet" ? `wallet-${book.task}`
+    : (st.go === "pay" || st.go === "paid") && conn ? `wallet-${st.go}`
+    : "start";
+  if (flow === "temp-paid") return <TempGetPaid key="flow" />;
+  if (flow === "temp") return <TempPayroll key="flow" />;
+  if (flow.startsWith("wallet-")) {
+    const task = flow === "wallet-pay" ? "pay" : "paid";
+    return <WalletPayroll key="flow" task={task} onExit={() => { setBook(null); clearStart(); }} />;
+  }
+  return <Start key="flow" />;
 }
+
+export { clearStart };

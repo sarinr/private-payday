@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { explain } from "./errors.ts";
 import { clearProblem, showProblem, useProblem, type Shown } from "./problem.ts";
 import { getRpc } from "./rpc.ts";
+import { shared } from "./flight.ts";
 
 export interface Job {
   scope: string;
@@ -14,7 +15,9 @@ export interface Job {
   /** Long actions show their step in the panel footer. */
   long: boolean;
   problem: Shown | null;
-  run: (first: string, fn: (step: (s: string) => void) => Promise<void>, opts?: { long?: boolean }) => Promise<boolean>;
+  /** `retry`: the work checks the chain before each step, so "Try again" is always safe. */
+  /** `key`: one run per key in the tab; a remount or a second press follows the run already going. */
+  run: (first: string, fn: (step: (s: string) => void) => Promise<void>, opts?: { long?: boolean; retry?: boolean; key?: string }) => Promise<boolean>;
   clear: () => void;
 }
 
@@ -50,7 +53,7 @@ export function useJob(scope?: string): Job {
       setLong(!!opts?.long);
       const step = (s: string) => live.current && setBusy(s);
       try {
-        await fn(step);
+        await (opts?.key ? shared(opts.key, step, fn) : fn(step));
         return true;
       } catch (e) {
         const u = (e as { unsettledTx?: { hash: string; until: number } })?.unsettledTx;
@@ -63,6 +66,7 @@ export function useJob(scope?: string): Job {
               ? { ...p, message: "Stellar testnet did not take the transaction. Nothing was sent.", next: "Try again.", sent: "no", retry: true }
               : p;
         }
+        if (opts?.retry && !p.declined) p = { ...p, retry: true };
         if (live.current && !p.cancelled) showProblem({ scope: id, p, retry: p.retry ? () => void run(first, fn, opts) : undefined });
         return false;
       } finally {

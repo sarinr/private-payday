@@ -68,14 +68,14 @@ async function readPay(rpc: Rpc, address: string, keys: KeyPair, vault: string):
 }
 
 /** An offer to sign or decline (also the Join flow's second screen). */
-export function OfferCard({ company, offer, onSign, onDecline, job, testid = "offer" }: { company: string; offer: OfferView; onSign: () => void; onDecline: () => void; job: Job; testid?: string }) {
+export function OfferCard({ company, offer, onSign, onDecline, job, testid = "offer", temp }: { company: string; offer: OfferView; onSign: () => void; onDecline?: () => void; job: Job; testid?: string; temp?: boolean }) {
   const [which, setWhich] = useState<"sign" | "decline" | null>(null);
   useEffect(() => {
     if (!job.busy) setWhich(null);
   }, [job.busy]);
   if (!offer.ok) {
     return (
-      <Panel title="Do not sign this offer" testid="offer-bad" job={job} foot="Declining tells the employer. Nothing is paid." action={<Btn kind="quiet" onClick={() => { setWhich("decline"); onDecline(); }} loading={which === "decline"} disabled={!!job.busy} wallet>Decline</Btn>}>
+      <Panel title="Do not sign this offer" testid="offer-bad" job={job} foot="Declining tells the employer. Nothing is paid." action={onDecline ? <Btn kind="quiet" onClick={() => { setWhich("decline"); onDecline(); }} loading={which === "decline"} disabled={!!job.busy} wallet={!temp}>Decline</Btn> : undefined}>
         <p className="err" data-testid="refused">It does not open with your key: {offer.reason}.</p>
       </Panel>
     );
@@ -88,8 +88,8 @@ export function OfferCard({ company, offer, onSign, onDecline, job, testid = "of
       foot="Only you, the employer and its auditor can see this amount. If a payment is even one unit short, the contract refuses it."
       action={
         <div className="row">
-          <Btn kind="link" onClick={() => { setWhich("decline"); onDecline(); }} loading={which === "decline"} disabled={!!job.busy} testid="decline-offer" wallet>Decline</Btn>
-          <Btn onClick={() => { setWhich("sign"); onSign(); }} loading={which === "sign"} disabled={!!job.busy} testid="sign-offer" wallet>Sign this salary</Btn>
+          {onDecline && <Btn kind="link" onClick={() => { setWhich("decline"); onDecline(); }} loading={which === "decline"} disabled={!!job.busy} testid="decline-offer" wallet={!temp}>Decline</Btn>}
+          <Btn onClick={() => { setWhich("sign"); onSign(); }} loading={which === "sign"} disabled={!!job.busy} testid="sign-offer" wallet={!temp}>Sign this salary</Btn>
         </div>
       }
     >
@@ -232,7 +232,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
           setMode(null);
           setAmount("");
           setTick((n) => n + 1);
-        }, { long: true }); }} data-testid="send-form">
+        }, { long: true, key: `spend:${who.address}` }); }} data-testid="send-form">
           <Panel title="Send privately" job={job} foot={<b>The amount is hidden. The two addresses and the time are public.</b>} action={<Btn type="submit" disabled={!to || want <= 0n || want > bal || !!job.busy} loading={!!job.busy} wallet testid="send-confirm">Send</Btn>}>
             <X onClick={close} />
             <div className="field">
@@ -258,7 +258,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
           setMode(null);
           setAmount("");
           setTick((n) => n + 1);
-        }, { long: true }); }} data-testid="withdraw-form">
+        }, { long: true, key: `spend:${who.address}` }); }} data-testid="withdraw-form">
           <Panel title="Withdraw" job={job} foot={<b>The amount you withdraw becomes public on Stellar. Withdrawing your full salary reveals it.</b>} action={<Btn type="submit" disabled={want <= 0n || want > bal || !!job.busy} loading={!!job.busy} wallet testid="withdraw-confirm">Withdraw</Btn>}>
             <X onClick={close} />
             <div className="field">

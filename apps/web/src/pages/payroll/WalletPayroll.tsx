@@ -3,8 +3,8 @@
 // The hidden-amount keys come from one key message and stay in memory: after
 // a reload, the page shows what it can and asks for the message once, only
 // when a step needs it ("Unlock my payroll" or "Unlock my pay").
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { FactoryClient, VaultClient, confidentialAccount, newAccountKeys } from "@payday/core";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { FactoryClient, VaultClient, newAccountKeys } from "@payday/core";
 import { Keypair } from "@stellar/stellar-sdk";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
 import { NEW, NEW_CIRCLE } from "../../config.ts";
@@ -18,11 +18,12 @@ import { checkExistingAccount, createKeys, heldKeys, keysChecked, onKeys } from 
 import { loadSalaries, saveSalaries, type Salaries } from "../../lib/salary-store.ts";
 import { fundWithFriendbot } from "../../lib/cheat.ts";
 import { useJob, type Job } from "../../lib/job.ts";
+import { flying, shared } from "../../lib/flight.ts";
 import { explain } from "../../lib/errors.ts";
 import { C, ensureFeeAccount, joinVault, signOffer, tempWho, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
-import { demoUnfinished, runDemoCompany, type DemoProgress } from "../../lib/demo-company.ts";
+import { demoUnfinished, runDemoCompany } from "../../lib/demo-company.ts";
 import { Btn, Panel, PayrollHead, SkelPanel } from "../../components/kit.tsx";
-import { useTitle } from "../../components/ui.tsx";
+import { Go, useTitle } from "../../components/ui.tsx";
 import { ConnectButton } from "../../components/Header.tsx";
 import { EmployerView } from "./Employer.tsx";
 import { MyPay, OfferCard, OfferSkeleton } from "./Worker.tsx";
@@ -141,57 +142,50 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
   const job = useJob("get-paid");
   const offerJob = useJob("offer");
   const book = useBook();
-  const [progress, setProgress] = useState<DemoProgress | null>(null);
   const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
+  const temp = wallet === undefined;
   useTitle("Get paid");
 
-  const stepRef = useRef<(s: string) => void>(() => undefined);
-  const start = useCallback(async () => {
-    await job.run("Getting test XLM…", async (step) => {
-      stepRef.current = step;
-      const rpc = await getRpc();
-      if ((await rpc.xlmBalance(me.address)) === null) {
-        step("Your account has no test XLM. Getting some from friendbot…");
-        await fundWithFriendbot(rpc, me.address);
-      }
-      if (wallet) await checkExistingAccount(rpc, C().token, me.address, wallet);
-      // The demo company needs nobody's decision and checks the chain before every stage,
-      // so a step that failed safely (for example right after a reload) is simply run again.
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await runOnce();
-          return;
-        } catch (e) {
-          // Payday passing during the signature (#14) is retried too: the next attempt pays the month the ordinary way.
-          if (attempt >= 3 || (!explain(e).retry && !/#14\b/.test(String((e as Error).message)))) throw e;
-          step("Stellar testnet was busy. Going on in a few seconds…");
-          // A transaction whose result is unknown settles first, so nothing is sent twice.
-          const u = (e as { unsettledTx?: { hash: string; until: number } }).unsettledTx;
-          while (u && Math.floor(Date.now() / 1000) <= u.until + 10 && (await rpc.txStatus(u.hash).catch(() => "NOT_FOUND")) === "NOT_FOUND") await new Promise((r) => setTimeout(r, 4000));
-          await new Promise((r) => setTimeout(r, 6000));
+  /** One demo company run per tab: a second start, or a remount, follows the run already going. */
+  const start = useCallback(
+    () =>
+      job.run("Getting test XLM…", (step) => shared("demo-company", step, async (say) => {
+        const rpc = await getRpc();
+        if ((await rpc.xlmBalance(me.address)) === null) {
+          say(temp ? "Getting test XLM for your temporary account…" : "Your account has no test XLM. Getting some from friendbot…");
+          await fundWithFriendbot(rpc, me.address);
         }
-      }
-    }, { long: true });
-    async function runOnce() {
-      const rpc = await getRpc();
-      await runDemoCompany(rpc, {
-        visitor: me,
-        tempVisitor: wallet === undefined,
-        joinVisitor: async (vault, invite) => {
-          const registered = await confidentialAccount(rpc, C().token, me.address).then(() => true, () => false);
-          if (registered) await rpc.send(me.signer, new VaultClient(rpc, vault).requestJoinOp(me.address, invite), "request_join");
-          else await joinVault(rpc, me, acct!.keys, acct!.auditor, vault, invite);
-        },
-        onProgress: setProgress,
-        step: stepRef.current,
-      });
-    }
-  }, [job, me, wallet, acct]);
+        if (wallet) await checkExistingAccount(rpc, C().token, me.address, wallet);
+        // The demo company needs nobody's decision and checks the chain before every stage,
+        // so a step that failed safely (for example right after a reload) is simply run again.
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await runDemoCompany(rpc, {
+              visitor: me,
+              tempVisitor: temp,
+              joinVisitor: async (vault, invite) => void (await joinVault(rpc, me, acct!.keys, acct!.auditor, vault, invite)),
+              onProgress: () => undefined,
+              step: say,
+            });
+            return;
+          } catch (e) {
+            // Payday passing during the signature (#14) is retried too: the next attempt pays the month the ordinary way.
+            if (attempt >= 3 || (!explain(e).retry && !/#14\b/.test(String((e as Error).message)))) throw e;
+            say("Stellar testnet was busy. Going on in a few seconds…");
+            // A transaction whose result is unknown settles first, so nothing is sent twice.
+            const u = (e as { unsettledTx?: { hash: string; until: number } }).unsettledTx;
+            while (u && Math.floor(Date.now() / 1000) <= u.until + 10 && (await rpc.txStatus(u.hash).catch(() => "NOT_FOUND")) === "NOT_FOUND") await new Promise((r) => setTimeout(r, 4000));
+            await new Promise((r) => setTimeout(r, 6000));
+          }
+        }
+      }), { long: true, retry: true }),
+    [job, me, wallet, acct, temp],
+  );
 
-  // After a reload: the demo company continues where the chain is.
+  // After a reload or a remount: follow the run going in this tab, or continue the demo company where the chain is.
   const unfinished = !!book?.company && demoUnfinished();
   useEffect(() => {
-    if (unfinished && acct && !job.busy && !job.problem) void start();
+    if ((flying("demo-company") || (unfinished && acct)) && !job.busy && !job.problem) void start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unfinished, !!acct]);
 
@@ -209,23 +203,29 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
 
   if (!book?.company) {
     return (
-      <Panel title="Get hired by a demo company" testid="get-paid" job={job} foot="The page runs the company with temporary accounts. You use your own account." action={acct ? <Btn onClick={start} loading={!!job.busy} disabled={!!job.busy} wallet={wallet !== undefined} testid="get-paid-go">Start</Btn> : <Btn onClick={unlock} loading={!!unlockJob?.busy} wallet testid="unlock">Unlock my pay</Btn>}>
-        <p className="soft">A demo company invites you and two temporary workers, offers each a salary, sets payday right after it signs its plan, and pays everyone. You withdraw to your own account at the end.</p>
-        <p className="soft small" data-testid="approvals">{wallet !== undefined ? "Approvals in your wallet: join (1), sign your salary (1), withdraw (1 or 2)." : "Nothing to approve: this page signs for the temporary account."}</p>
+      <Panel title="Get hired by a demo company" testid="get-paid" job={job} foot={temp ? "The page runs the company and your temporary account. Test money only." : "The page runs the company with temporary accounts. You use your own wallet."} action={acct ? <Btn onClick={() => void start()} loading={!!job.busy} disabled={!!job.busy} wallet={!temp} testid="get-paid-go">Start</Btn> : <Btn onClick={unlock} loading={!!unlockJob?.busy} wallet testid="unlock">Unlock my pay</Btn>}>
+        <p className="soft">A demo company invites you and two temporary workers, offers each a salary, sets payday right after it signs its plan, and pays everyone. You can withdraw at the end.</p>
+        <p className="soft small" data-testid="approvals">{temp ? "Nothing to approve: this page signs for the temporary account." : "Approvals in your wallet: join (1), sign your salary (1), withdraw (1 or 2)."}</p>
       </Panel>
     );
   }
-  const status = progress && progress.stage !== "done" ? progress.text : null;
+  const done = !!book.demo?.done;
+  const checkLink = book.period ? `/verify/${book.company.vault}/${book.period}` : null;
   return (
     <>
-      <Panel testid="demo-company" job={job} foot={<span data-testid="demo-progress">{status ?? (book.demo?.done ? "Everyone is paid." : "The demo company continues from where it was.")}</span>}>
+      <Panel
+        testid="demo-company"
+        job={job}
+        foot={<span data-testid="demo-progress">{done ? <>Everyone is paid. {checkLink && <Go to={checkLink} data-testid="check-link">Check this payroll</Go>}</> : "The demo company continues from where it was."}</span>}
+        action={!done && !job.busy ? <Btn kind="quiet" onClick={() => void start()} testid="get-paid-continue">Continue</Btn> : undefined}
+      >
         <p className="soft">Demo Studio, run by this page with temporary accounts.</p>
       </Panel>
       <div className="pay-area">
       {!acct ? (
         <MyPay who={me} keys={null} vault={book.company.vault} company={book.company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
       ) : offer?.status === 0 ? (
-        <OfferCard company={book.company.name} offer={offer} job={offerJob} onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me, book.company!.vault, acct.keys, offer.id); })} onDecline={() => undefined} />
+        <OfferCard company={book.company.name} offer={offer} job={offerJob} temp={temp} onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me, book.company!.vault, acct.keys, offer.id); })} />
       ) : offer?.status === 1 ? (
         <MyPay who={me} keys={acct.keys} vault={book.company.vault} company={book.company.name} period={book.period} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} />
       ) : (

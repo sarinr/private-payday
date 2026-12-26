@@ -76,7 +76,7 @@ function Team({ chain }: { chain: ChainState | null }) {
           await createCompany(rpc, emp!, getBook()!.pendingCompany!.name, await actors.companyKeys());
         }
         await joinTempWorkers(rpc, step);
-      }, { long: true });
+      }, { long: true, key: `setup:${getBook()?.employer.address}` });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending]);
@@ -92,7 +92,7 @@ function Team({ chain }: { chain: ChainState | null }) {
           const rpc = await getRpc();
           await createCompany(rpc, emp!, name.trim() || "Acme Studio", await actors.companyKeys());
           if (getBook()!.mode === "temp") await joinTempWorkers(rpc, step);
-        }, { long: true })} loading={!!job.busy} disabled={!emp || !name.trim()} wallet testid="create-company">Create company</Btn></MainAction>}
+        }, { long: true, key: `setup:${getBook()?.employer.address}` })} loading={!!job.busy} disabled={!emp || !name.trim()} wallet testid="create-company">Create company</Btn></MainAction>}
       >
         <label className="lbl" htmlFor="co-name">Company name</label>
         <input id="co-name" className="inp" value={name} onChange={(e) => { setName(e.target.value); job.clear(); }} maxLength={40} disabled={!!job.busy} data-testid="company-name" />
@@ -157,7 +157,7 @@ function Team({ chain }: { chain: ChainState | null }) {
           <Btn onClick={() => void job.run("Sealing the salaries to each worker…", async () => {
             const vault = getBook()!.company!.vault;
             await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW, actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
-          })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
+          }, { key: `offers:${book.company!.vault}` })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
         </MainAction>
       ) : undefined}
     >
@@ -271,7 +271,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
       if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, !dep().underlying_asset, step);
       if (temp) updateBook((b) => (b.autoPrepare = period));
       setLocked(true);
-    }, { long: true });
+    }, { long: true, key: `lock:${book.company!.vault}:${period}` });
   }
   return (
     <Panel
@@ -345,13 +345,13 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       const { VaultClient } = await import("@payday/core");
       if (!(await new VaultClient(rpc, book.company!.vault).plan())) await prepareAndSign(rpc, emp!, keys!, book.period!, step);
       await uploadAndCheck(rpc, await actors.fee(rpc), step);
-    }, { long: true });
+    }, { long: true, key: `prepare:${book.company!.vault}` });
 
   // Continue: a plan to prepare right after locking (temporary accounts), or a signed plan whose uploads or checks did not finish.
   useEffect(() => {
     if (job.busy || job.problem || blocked) return;
     if (!plan && book.autoPrepare === book.period && emp && keys && !late) void prepare();
-    else if (plan && plan.armed_at === 0n && book.plan) void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step), { long: true });
+    else if (plan && plan.armed_at === 0n && book.plan) void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step), { long: true, key: `prepare:${book.company!.vault}` });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.armed_at, !!plan]);
 
@@ -363,7 +363,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
         testid="pay-ordinary"
         job={shown}
         foot={blocked ? `${blocked} A prepared payday must cover every worker, so this month is paid now, one payment at a time.` : "Payday came before a plan was signed, so this month is paid now, one payment at a time."}
-        action={<MainAction><Btn onClick={() => void job.run("Paying…", async (step) => payOrdinary(await getRpc(), emp!, keys!, book.period!, step), { long: true })} loading={!!job.busy} disabled={!emp || !keys || unpaid === 0} wallet testid="pay-now">{`Pay ${unpaid} now`}</Btn></MainAction>}
+        action={<MainAction><Btn onClick={() => void job.run("Paying…", async (step) => payOrdinary(await getRpc(), emp!, keys!, book.period!, step), { long: true, key: `pay:${book.company!.vault}` })} loading={!!job.busy} disabled={!emp || !keys || unpaid === 0} wallet testid="pay-now">{`Pay ${unpaid} now`}</Btn></MainAction>}
       >
         <p className="soft">You make and sign each payment. Each one is still checked against the signed salary.</p>
         <Approvals n={unpaid} what="one per payment" />
@@ -407,7 +407,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
         const rpc = await getRpc();
         // Paying needs nobody's permission: the page's fee account submits it.
         await payTeam(rpc, await actors.fee(rpc), step);
-      }, { long: true })} loading={!!payJob.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
+      }, { long: true, key: `pay:${book.company!.vault}` })} loading={!!payJob.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
     >
       <p className="big2" data-testid="payday-date">{dayMonth(payBy)}</p>
       <p className="soft">All {plan!.ids.length} payments are ready and can't be changed. You can go offline.</p>

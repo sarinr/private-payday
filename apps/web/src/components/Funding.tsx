@@ -65,7 +65,7 @@ export function useEvmFunding({ total, value, period, payBy, job }: { total: big
     );
   }, [value.kind, chain, value.kind === "evm" && value.fast, total, book.company]);
   const started = typeof book.funding?.source === "number" && (!!book.funding.burnTx || !!book.funding.burning);
-  const cont = () => job.run("Continuing the transfer…", async (step) => resume(period, await actors.fee(await getRpc()), step), { long: true });
+  const cont = () => job.run("Continuing the transfer…", async (step) => resume(period, await actors.fee(await getRpc()), step), { long: true, key: `fund:${book.company!.vault}` });
   const pay = async () => {
     if (value.kind !== "evm" || !chain) return false;
     const emp = actors.employer();
@@ -77,7 +77,7 @@ export function useEvmFunding({ total, value, period, payBy, job }: { total: big
       const plan = await quote(chain, book.company!.vault, total, value.fast);
       await burnFromEvm(chain, plan, book.company!.vault, total, step);
       await resume(period, await actors.fee(rpc), step);
-    }, { long: true });
+    }, { long: true, key: `fund:${book.company!.vault}` });
   };
   // Continue a transfer this tab started (after a reload too).
   useEffect(() => {
