@@ -7,6 +7,7 @@ import {
   FactoryClient,
   VaultClient,
   auditorKey,
+  commit,
   buildRegistration,
   computeRunFunding,
   confidentialAccount,
@@ -37,7 +38,7 @@ import { fundWithFriendbot } from "./cheat.ts";
 import { timings, workerProvers } from "../prover/client.ts";
 import { getBook, setBook, updateBook, type Book, type Member, type TempWorker } from "./book.ts";
 import { logActivity } from "./activity.ts";
-import type { WalletKeys } from "./keys.ts";
+import { R_MOD, type WalletKeys } from "./keys.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
 export function dep() {
@@ -229,29 +230,52 @@ export async function joinTempWorkers(rpc: Rpc, onStep: (s: string) => void): Pr
 
 // ---- offers --------------------------------------------------------------
 
-/** Sends every offer that is ready in one transaction (one approval). */
+/**
+ * Sends every offer that is ready in one transaction (one approval). Each
+ * salary and blinding value is written down before the transaction, and an
+ * offer that is already on chain for a worker (sent before a reload) is
+ * adopted when it opens with those values: an offer is never sent twice.
+ */
 export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; worker: string; v: bigint }[], start = PERIOD_NOW, rAFor?: (worker: string) => Promise<bigint>): Promise<number[]> {
   const b = getBook()!;
   const vc = new VaultClient(rpc, b.company!.vault);
-  const made = await Promise.all(
+  const planned = await Promise.all(
     rows.map(async (r) => {
-      const acct = await confidentialAccount(rpc, C().token, r.worker);
-      const rA = rAFor ? await rAFor(r.worker) : undefined;
-      return { r, terms: createAgreementTerms(r.v, acct.viewingKey, rA ? { rA, e: randomScalar(), nonce: randomScalar() } : undefined) };
+      const kept = b.team[r.index]?.v === r.v.toString() ? b.team[r.index]?.rA : undefined;
+      // Below the BN254 scalar modulus, as offers need.
+      const rA = rAFor ? await rAFor(r.worker) : kept ? big(kept) : randomScalar() % R_MOD || 1n;
+      return { r, rA };
     }),
   );
-  const sent = await rpc.send(who.signer, vc.offerAgreementsOp(made.map((m) => offerScVal({ worker: m.r.worker, cAgreed: m.terms.cAgreed, sealed: m.terms.sealed, startPeriod: start }))), "offer_agreements");
-  const ids = (scValToNative(sent.returnValue!) as number[]).map(Number);
   updateBook((x) => {
-    made.forEach((m, i) => {
-      const t = x.team[m.r.index]!;
-      t.agreementId = ids[i];
-      t.v = m.r.v.toString();
-      t.rA = hex32(m.terms.rA);
-    });
+    for (const p of planned) Object.assign(x.team[p.r.index]!, { v: p.r.v.toString(), rA: hex32(p.rA) });
   });
-  note(who, rows.length === 1 ? "Offer sent" : `${rows.length} offers sent`, sent.hash);
-  return ids;
+  // Offers already on chain for these workers, with exactly these terms.
+  const found = new Map<number, number>();
+  for (const id of await vc.liveAgreements()) {
+    const a = await vc.agreement(id).catch(() => null);
+    if (!a || a.status > 1) continue;
+    const p = planned.find((x) => x.r.worker === a.worker && commit(x.r.v, x.rA).equals(pointFrom(a.c_agreed)));
+    if (p) found.set(p.r.index, id);
+  }
+  const left = planned.filter((p) => !found.has(p.r.index));
+  let ids: number[] = [];
+  if (left.length) {
+    const made = await Promise.all(
+      left.map(async (p) => {
+        const acct = await confidentialAccount(rpc, C().token, p.r.worker);
+        return { p, terms: createAgreementTerms(p.r.v, acct.viewingKey, { rA: p.rA, e: randomScalar(), nonce: randomScalar() }) };
+      }),
+    );
+    const sent = await rpc.send(who.signer, vc.offerAgreementsOp(made.map((m) => offerScVal({ worker: m.p.r.worker, cAgreed: m.terms.cAgreed, sealed: m.terms.sealed, startPeriod: start }))), "offer_agreements");
+    ids = (scValToNative(sent.returnValue!) as number[]).map(Number);
+    made.forEach((m, i) => found.set(m.p.r.index, ids[i]!));
+    note(who, left.length === 1 ? "Offer sent" : `${left.length} offers sent`, sent.hash);
+  }
+  updateBook((x) => {
+    for (const [index, id] of found) x.team[index]!.agreementId = id;
+  });
+  return rows.map((r) => found.get(r.index)!);
 }
 
 export interface OfferView {

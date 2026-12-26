@@ -8,7 +8,7 @@ import { NETWORK_PASSPHRASE } from "./wallet.ts";
 /** Grumpkin group order q. Every derived scalar is reduced modulo q. */
 const Q = 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47n;
 /** BN254 scalar modulus: commitments' blinding values must be below it. */
-const R_MOD = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n;
+export const R_MOD = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n;
 export const KEY_MESSAGE_VERSION = 1;
 export const SIGN_WARNING = "This creates your private payday keys. Only sign this message on private-payday.pages.dev.";
 
