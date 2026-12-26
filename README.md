@@ -6,7 +6,7 @@
 
 Payroll on Stellar where anyone can check that every worker was paid what they agreed, and the salaries are not published.
 
-[Live demo](https://private-payday.pages.dev) | [Architecture](docs/ARCHITECTURE.md) | [Privacy](docs/PRIVACY.md) | [Evidence](docs/EVIDENCE.md)
+[Live demo](https://private-payday.pages.dev) | [Architecture](docs/ARCHITECTURE.md) | [Contracts 0.2](docs/CONTRACTS-0.2.md) | [Privacy](docs/PRIVACY.md) | [Security](SECURITY.md) | [Evidence](docs/EVIDENCE.md)
 
 ![The verify page checking the official demo run](docs/verify-page.png)
 
@@ -21,7 +21,16 @@ Private Payday keeps the amounts hidden and makes the obligation checkable:
 - **Auditors** read one company's payments with a key that cannot move money.
 - **Anyone** can check a payroll run without an account.
 
-It runs on Stellar testnet with a test dollar, and once with [Circle testnet USDC](#circle-testnet-usdc). The code is unaudited; see [Limitations](#limitations) and [SECURITY.md](SECURITY.md).
+It runs on Stellar testnet with a test dollar and with [Circle testnet USDC](#circle-testnet-usdc). The code is unaudited; see [Limitations](#limitations) and [SECURITY.md](SECURITY.md).
+
+## What 0.2 adds
+
+- **Prepared payday.** Once a month is funded, the employer's browser makes every payment and the employer signs the plan once. Anyone can then upload and check the payments against the chain. On payday anyone can submit them, in order, and nobody, the employer included, can change who is paid or how much. Someone must press it and pay a small network fee: it does not run by itself.
+- **Fund from another chain.** A month can be funded with USDC from 23 EVM testnets over Circle CCTP V2: the employer approves and burns on the EVM chain, and any Stellar account delivers it to the vault and locks it. Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer.
+- **Private spending.** A paid worker can send part of their hidden balance to another registered account. The amount stays hidden; the two addresses and the time are public. Each worker registers their own auditor key, so the company's auditor cannot read what a worker sends.
+- **An AI agent can run payday.** An MCP server with four tools: read the payroll, verify it, check the plan, and pay the team on payday. No tool accepts an amount, a recipient, a key or a free-form transaction.
+- **Your own Stellar wallet.** The web app connects with [Stellar Wallets Kit](https://github.com/Creit-Tech/Stellar-Wallets-Kit). The wallet signs each step, and one fixed message creates the keys that hide amounts. [See which wallets](#wallets).
+- **A redesigned app.** One screen per step (Team, Money, Payday, Paid), the same for temporary accounts and wallets, and a page that keeps your place after a refresh.
 
 ## How to run
 
@@ -34,19 +43,21 @@ npm install -g pnpm@12.3.4   # skip if `pnpm --version` is 12.3.4 or later
 pnpm install && pnpm demo
 ```
 
-The demo creates a company with five workers on testnet, pays them with real proofs, tries to underpay one of them, and verifies the result. It takes about 3 minutes. Friendbot supplies the testnet XLM.
+The demo creates a company on testnet, and five workers join with their own auditor keys. The employer offers hidden salaries in one transaction and locks the money, and a refused underpayment is tried with a real proof. The employer prepares payday, signs it and drops the employer and vault keys. An unrelated account then uploads, checks and pays everyone on payday, and the run is verified. On 26 December 2026 it took 2 min 56 s on a Mac. Friendbot supplies the testnet XLM.
 
 ```
-[  89s] Opening run 202612 (the contract builds the roster itself)...
-[  98s] Funding the run with exactly the sum of the hidden salaries...
-[ 104s] Paying each worker with a confidential transfer that must match the signed agreement...
-[ 140s]   Trying to underpay the last worker by one unit (real proof, submitted to testnet)...
-[ 155s]   rejected: Error(Contract, #20) in the transaction's diagnostic events; simulation said Error(Contract, #20)
+[  27s] 5 workers join with their own auditor keys: every proof is made at once, then the joins are sent one after another...
+[  73s] A payment proof takes 1.7 s here. Opening run 202612 with payday in 74 s, just after the plan will be signed...
+[  87s] Trying to underpay the last worker by one unit (real proof, submitted to testnet)...
+[ 117s]   the employer and vault keys are dropped; an unrelated account does the rest (signed 31 s before payday)
+[ 143s] Payday is set for 2026-12-26T07:09:27.000Z; the plan can no longer change
 Result: VERIFIED
-[ 171s] Done in 2 min 51 s: VERIFIED
+[ 176s] Done in 2 min 56 s: VERIFIED
 ```
 
-Output is abridged. Tested on macOS and on Ubuntu 24.04.
+Output is abridged. Payday is set from the time the demo measures for one proof on your machine: it only has to come after the employer signs the plan. `pnpm demo --leave-for-agent` stops once payday is set, for an agent to pay.
+
+In the web app, a payroll with temporary accounts (three workers) went from start to paid in [TO FILL AT RELEASE: measured web time] in our browser tests; a wallet payroll offers payday "in about 4 minutes", because people need time to approve each step.
 
 ## Verify a payroll
 
@@ -110,9 +121,12 @@ flowchart LR
 
 1. **Agree.** The employer offers a hidden salary. The worker opens it, checks it and signs the same commitment.
 2. **Open.** The vault lists every worker with an accepted agreement. The employer cannot leave anyone out.
-3. **Fund.** The employer locks the exact sum of the salaries. The vault checks the sum without seeing any salary.
-4. **Pay.** The vault makes each confidential payment itself, and only if it matches the signed salary.
-5. **Settle.** The run becomes `Settled` when every worker on the list is paid. No function sets that status directly.
+3. **Fund.** The employer locks the exact sum of the salaries, from Stellar or from another chain. The vault checks the sum without seeing any salary.
+4. **Prepare.** The employer's browser makes every payment and the employer signs the plan once. Anyone uploads and checks the payments; when all pass, the plan is armed and can't change.
+5. **Pay.** On payday anyone submits the payments, in order. The vault makes each confidential payment itself, and only if it matches the signed salary.
+6. **Settle.** The run becomes `Settled` when every worker on the list is paid. No function sets that status directly.
+
+A month can also be paid the ordinary way, one payment at a time signed by the employer, for example when a worker gave up their pay. The contract functions and errors of 0.2 are in [docs/CONTRACTS-0.2.md](docs/CONTRACTS-0.2.md).
 
 ### The match check
 
@@ -139,8 +153,36 @@ This holds only when `v' = v`, unless someone can break discrete logarithms on t
 | Each payment amount | The payroll total of each run |
 | The vault's balance during a payout | The number of workers |
 | A worker's confidential balance | Any amount withdrawn from the token |
+| The amount of a private send | Who sent to whom, and when |
+| Prepared payments (same hidden data as a normal payment) | That a plan exists, its order and count, before payday |
 
 [docs/PRIVACY.md](docs/PRIVACY.md) lists who can decrypt what.
+
+## Fund from another chain
+
+The Money step can lock USDC from an EVM testnet over [Circle CCTP V2](https://developers.circle.com/cctp). The employer commits the exact total on Stellar, then approves and burns that amount on the EVM chain with a hook that names the vault. Any Stellar account (the page's fee account) delivers it with Circle's forwarder and locks it with `fund_from_balance`. Fast transfers are used where a chain offers them; a standard transfer has no fee but waits for the chain's finality.
+
+Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer.
+
+- 23 routes are available: `pnpm payday routes` or `pnpm exec tsx scripts/cctp-routes.ts` checks every one on chain, read-only, and writes [`docs/cctp-routes.json`](docs/cctp-routes.json). Circle lists EDGE and Injective, but they are not offered. For Arc, the burn could not be simulated, so only its contracts were checked.
+- A reload at any point (after the approval, after the burn, while Circle confirms, after the money arrived) continues from what the chains say; nothing is burned, delivered or locked twice. Tested with a real Base Sepolia transfer: [TO FILL AT RELEASE: burn and delivery links from the reload test].
+- From the CLI: `pnpm payday fund <vault> <period> --from <chain> --evm-key <file>`.
+
+## Let an AI agent run payday
+
+```sh
+claude mcp add private-payday -- pnpm --silent mcp
+```
+
+The MCP server in `packages/mcp` has four tools: `payroll_status`, `verify_payroll`, `check_plan` and `pay_team`. Paying uses a testnet account that only pays fees. No tool accepts an amount, a recipient, a key or a free-form transaction, so an agent can start payday but can't change who is paid, how much, or pay early: the contract fixes all three. Text from the chain, such as a company name, is cut and marked as data. [docs/AGENT-TEST.md](docs/AGENT-TEST.md) shows a run where an agent paid a team with these tools.
+
+## Wallets
+
+"Connect wallet" opens the Stellar Wallets Kit's own picker. It offers every Kit wallet whose module signs both transactions and messages, passes the network to the wallet, and needs no outside project id or relay: Varial, xBull (with its browser extension), Hana, Bitget, Cactus Link, D'CENT, Fordefi, Klever, OneKey and Scopuly. Left out: WalletConnect (an outside project id and relay), Ledger and Trezor (no message signing), HOT and MetaMask (outside SDKs), Albedo and Rabet (no message signing), LOBSTR (its module drops the network, so it can't be told to use testnet) and GHOSTSIG (a popup only, which this page's cross-origin isolation cuts off).
+
+Tested with a real wallet: [TO FILL AT RELEASE: the wallets confirmed by hand]. The others are offered because their modules meet the rules above, not because they were tested.
+
+The wallet signs each step that needs its permission, and one fixed message, signed twice the first time, creates the keys that hide amounts. The keys stay in the page's memory: after a refresh the page shows what it can and asks for the message once, only when needed. A wallet that signs the message differently each time can't make the same keys again, and the page says so.
 
 ## Use the library
 
@@ -176,7 +218,18 @@ pnpm --filter @payday/core exec tsx examples/match-check.ts
 
 ## Contracts
 
-Deployed on Stellar testnet on 24 December 2026. Code hashes are in [`deployments/testnet-demo.json`](deployments/testnet-demo.json), and `pnpm check:wasm` compares them with the committed builds.
+0.2 was deployed on Stellar testnet on 25 December 2026, with the test dollar and with Circle testnet USDC. Code hashes are in the deployment files, and `pnpm check:wasm` compares them with the committed builds.
+
+| 0.2 contract | Test dollar | Circle testnet USDC |
+|---|---|---|
+| Payday factory | [`CD4WEQVM…`](https://stellar.expert/explorer/testnet/contract/CD4WEQVMNHGKXMCG6OKLDAZ5KAKDQHR3KJ5LG4UNQ63CCQOGML4TXR5Q) | [`CBPEAZSP…`](https://stellar.expert/explorer/testnet/contract/CBPEAZSP3BKDOWY5OJSMTDYY3XWAG3YU3NNVS523H4O3QZWI4YDCRM57) |
+| Confidential token | [`CCIJOEIA…`](https://stellar.expert/explorer/testnet/contract/CCIJOEIAR55F2KS4C46PHM7GMZ3LGPYVAT7X57W7TE3E5G3JNSC2CJL3) | [`CDYGYUKH…`](https://stellar.expert/explorer/testnet/contract/CDYGYUKH2TAQWQZIZBQV34VHLLOS4FKUPNVWA62BFW74NTJF422RTW2G) |
+| Underlying | Test dollar [`CA57XZGL…`](https://stellar.expert/explorer/testnet/contract/CA57XZGLMEWEPBSQORDZSJYBS4AU3UVWQNYM27DH4EBYFC4QLGYNVQWI) | Circle testnet USDC [`CBIELTK6…`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
+| All addresses | [`deployments/testnet-demo-v02.json`](deployments/testnet-demo-v02.json) | [`deployments/testnet-circle-v02.json`](deployments/testnet-circle-v02.json) |
+
+Official 0.2 run: [TO FILL AT RELEASE: vault, month, check link and transactions of the official test dollar run, prepared and paid by an unrelated account, with the refused underpayment].
+
+The 0.1 deployments stay on testnet and their check links keep working:
 
 | Contract | Address |
 |---|---|
@@ -191,7 +244,11 @@ Transactions from the official run: [open](https://stellar.expert/explorer/testn
 
 ## Circle testnet USDC
 
-The same contracts also run over Circle testnet USDC. One company paid Circle testnet USDC for two months: three workers in December 2026; then one worker left, one joined, and January 2027's roster, built by the contract, left out the leaver and included the newcomer. One worker withdrew 1 Circle testnet USDC to their own account.
+The same contracts also run over Circle testnet USDC.
+
+**0.2:** [TO FILL AT RELEASE: two months with a leaver and a joiner, one month funded from Base Sepolia over CCTP; check links and transactions]. The 0.2 Circle employer is `GDMCWGVKITOZMILNRUL6UXQQK3H2ITCLXIG2GFLOUZPZTTQZ3U75Q77V`.
+
+**0.1:** One company paid Circle testnet USDC for two months: three workers in December 2026; then one worker left, one joined, and January 2027's roster, built by the contract, left out the leaver and included the newcomer. One worker withdrew 1 Circle testnet USDC to their own account.
 
 - [Check December 2026](https://private-payday.pages.dev/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202612) and [January 2027](https://private-payday.pages.dev/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202701), or `pnpm verify CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G 202612`.
 - Circle testnet USDC: [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA), the asset contract of USDC from Circle's testnet issuer. Factory [`CC2TLOSC…`](https://stellar.expert/explorer/testnet/contract/CC2TLOSCDMU4H5US2M3QQQQOMFR6KEWXYCSBCPRWH4CC4B5C6FT44EUG), confidential token [`CBMWM2X7…`](https://stellar.expert/explorer/testnet/contract/CBMWM2X7K3ZRABZNJ5NIDMXG4POKOT5PLJ4K66FC2QVVZFSHTG6UZT5T), vault [`CAZDRR62…`](https://stellar.expert/explorer/testnet/contract/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G); all addresses are in [`deployments/testnet-circle.json`](deployments/testnet-circle.json).
@@ -217,7 +274,8 @@ GITHUB_TOKEN=$(gh auth token) pnpm check:build
 ```
 contracts/      payroll vault, factory, confidential token, test dollar (Rust)
 packages/core   cryptography, contract clients, payments, verification (TypeScript)
-packages/cli    payday verify, payday proof, payday demo
+packages/cli    payday verify, proof, demo, prepare, check, pay, send, fund, routes
+packages/mcp    the MCP server for an AI agent (four tools)
 apps/web        static web app (React, Vite)
 scripts/        deployment and testnet scripts
 deployments/    addresses, built contracts, saved runs
@@ -278,6 +336,7 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 
 ## Related work
 
+- [Lucent](https://github.com/ToluLabs/Lucent): confidential payments on Stellar, including payroll, escrow and selective disclosure. Its payroll contract pays an employer-chosen list in one atomic run.
 - [Opal](https://github.com/eugenennamdi/Opal): confidential payroll and invoicing with auditor view keys.
 - [Ledgerline](https://github.com/growthmindsetgg/ledgerline): confidential payroll and expenses, where the auditor matches decrypted amounts against the books.
 - [Tally](https://github.com/Tally-Network/Tally): confidential payouts whose total can be proved to a donor or auditor.
