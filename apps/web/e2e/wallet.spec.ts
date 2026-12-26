@@ -154,11 +154,13 @@ test.describe("wallet", () => {
     await ctx.close();
   });
 
-  test("a payroll with invited workers: sign and decline, wallet and temporary account, storage blocked, a reload at every step", async ({ browser }) => {
+  test("a payroll with invited workers: sign and decline, wallet and temporary account, storage blocked, a reload at every step", async ({ browser, browserName }) => {
+    // Only Chromium can grant clipboard reading; elsewhere the links come from the page's own data.
+    const clip = browserName === "chromium";
     test.setTimeout(1_800_000);
     const t0 = Date.now();
     const mark = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
-    const emp = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"], ...video });
+    const emp = await browser.newContext({ ...(clip ? { permissions: ["clipboard-read", "clipboard-write"] } : {}), ...video });
     await withWallet(emp, { secret: Keypair.random().secret() });
     const ep = await emp.newPage();
     await start(ep);
@@ -182,8 +184,15 @@ test.describe("wallet", () => {
     }
     const links: string[] = [];
     for (let i = 0; i < names.length; i++) {
-      await ep.getByTestId("copy-invite").nth(i).click();
-      links.push(await ep.evaluate(() => navigator.clipboard.readText()));
+      if (clip) {
+        await ep.getByTestId("copy-invite").nth(i).click();
+        links.push(await ep.evaluate(() => navigator.clipboard.readText()));
+      } else {
+        links.push(await ep.evaluate((n) => {
+          const b = JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; team: { invite: string }[] };
+          return `${location.origin}/join#v=${b.company.vault}&i=${b.team[n]!.invite}`;
+        }, i));
+      }
     }
     expect(new Set(links).size).toBe(4);
     for (const l of links) {
