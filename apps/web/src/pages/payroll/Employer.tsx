@@ -557,8 +557,9 @@ export function EmployerView() {
   }, [book.company, book.period]);
   // The month comes from the contract: the month after the last opened run, or the earliest active start for the first.
   useEffect(() => {
-    if (chain && !chain.run && chain.nextPeriod && book.period !== chain.nextPeriod) updateBook((b) => (b.period = chain.nextPeriod));
-  }, [chain, book.period]);
+    // Never away from a month this page opened: a read can see the new next month before it sees that run.
+    if (chain && !chain.run && chain.nextPeriod && book.period !== chain.nextPeriod && !(book.months ?? []).includes(book.period ?? 0)) updateBook((b) => (b.period = chain.nextPeriod));
+  }, [chain, book.period, book.months]);
   // Before the first chain read: the Team step if no offer was sent yet (it needs no chain data), else a skeleton.
   const guess = book.team.some((m) => m.agreementId) ? (book.autoPrepare || book.plan ? 2 : 1) : 0;
   const loading = !!book.company && !chain && guess > 0;
