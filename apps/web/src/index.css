@@ -548,3 +548,15 @@ main { min-height: 100vh; }
 /* The offer and My pay replace each other in the same place: the area keeps one height, so nothing below moves. */
 .pay-area { min-height: 600px; }
 @media (max-width: 640px) { .pay-area { min-height: 760px; } }
+.row.between { justify-content: space-between; align-items: baseline; }
+.backup { display: inline-grid; justify-items: end; gap: 2px; }
+.backup-note { min-height: 1.5em; text-align: right; max-width: 52ch; }
+/* Fixed column widths: data replacing a skeleton never moves a column. */
+.fixed-t { table-layout: fixed; }
+.fixed-t td, .fixed-t th { overflow: hidden; text-overflow: ellipsis; }
+.pay-t th:nth-child(1) { width: 20%; } .pay-t th:nth-child(2) { width: 20%; } .pay-t th:nth-child(3) { width: 24%; } .pay-t th:nth-child(4) { width: 20%; }
+@media (max-width: 640px) { .pay-t th:nth-child(1) { width: 26%; } .pay-t th:nth-child(2) { width: 22%; } .pay-t th:nth-child(3) { width: 22%; } .pay-t th:nth-child(4) { width: 18%; } .backup { justify-items: start; } .backup-note { text-align: left; } }
+.under { margin-top: -16px; margin-bottom: 24px; }
+.month-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: inherit; }
+.month-menu .menu-list { left: 0; right: auto; }
+.paid-t th:nth-child(1) { width: 30%; } .paid-t th:nth-child(2) { width: 26%; } .paid-t th:nth-child(3) { width: 20%; }

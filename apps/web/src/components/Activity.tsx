@@ -35,6 +35,52 @@ function fromEvents(evs: Awaited<ReturnType<typeof fetchContractEvents>>, vault:
   return rows;
 }
 
+/** A worker's own Activity: what this browser sent for the vault, and the worker's payments on chain. */
+export function PayActivity({ open, onClose, vault, account }: { open: boolean; onClose: () => void; vault: string; account: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const mine = useActivity(vault, [account]);
+  const [chainRows, setChainRows] = useState<Row[] | null>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void getRpc()
+      .then((rpc) => fetchContractEvents(rpc, [vault]))
+      .then((evs) => live && setChainRows(fromEvents(evs, vault, { [account]: "you" }).filter((r) => r.what.startsWith("you"))), () => live && setChainRows([]));
+    return () => {
+      live = false;
+    };
+  }, [open, vault, account]);
+  const seen = new Set(mine.map((a) => a.hash));
+  const rows: Row[] = [...mine, ...(chainRows ?? []).filter((r) => !seen.has(r.hash)).reverse()];
+  return (
+    <dialog ref={ref} className="drawer" aria-labelledby="pact-title" onClose={onClose} data-testid="activity-drawer">
+      <button type="button" className="dlg-x" aria-label="Close activity" onClick={onClose}>
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" strokeWidth="2.2" /></svg>
+      </button>
+      {open && (
+        <aside className="panel panel-aside act-panel">
+          <div className="panel-body">
+            <h2 id="pact-title" className="h3">Activity</h2>
+            {rows.length === 0 ? <p className="soft">{chainRows === null ? "\u00a0" : "Nothing yet."}</p> : (
+              <ul className="activity">
+                {rows.map((r, i) => (
+                  <li key={`${r.hash}-${i}`}><span>{r.what.replace(/^you/, "You")}<small>Signed by {r.by}</small></span><Tx hash={r.hash} testid="activity-link" /></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+      )}
+    </dialog>
+  );
+}
+
 /** Activity, as a drawer over the page: opening it moves nothing. */
 export function ActivityDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);

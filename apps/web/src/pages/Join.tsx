@@ -3,7 +3,7 @@
 // waits for the offer, sees the salary and signs or declines. A reload keeps
 // the person where they were: a wallet that already joined is recognised from
 // the chain, and asks for its key message only to open amounts.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import { FactoryClient, VaultClient, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
@@ -18,6 +18,8 @@ import { checkExistingAccount, createKeys, heldKeys, onKeys } from "../lib/walle
 import { declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
 import { Btn, Empty, Loading, Panel, Skel, SkelLines } from "../components/kit.tsx";
 import { useTitle } from "../components/ui.tsx";
+import { readBackupFile } from "../components/Backup.tsx";
+import { keepPut } from "../lib/keep.ts";
 import { MyPay, OfferCard, OfferSkeleton } from "./payroll/Worker.tsx";
 
 const KEY = "payday.joiner.v1";
@@ -66,6 +68,7 @@ export function JoinPage() {
   const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
   const [which, setWhich] = useState<"wallet" | "temp" | null>(null);
   const [tick, setTick] = useState(0);
+  const restore = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!inv) return;
@@ -184,6 +187,19 @@ export function JoinPage() {
     }, { long: true });
   }
 
+  /** A temporary account's backup: its test keys and balance state, for this invite's vault. */
+  async function loadTempBackup(f: File) {
+    await job.run("Loading the backup…", async () => {
+      const b = await readBackupFile(await f.text(), null, null);
+      const j = (b.extra as { joiner?: Joiner } | undefined)?.joiner;
+      if (!j || j.vault !== inv!.vault || !j.joined) throw new Error("This backup is not for a temporary account of this payroll.");
+      write("session", KEY, JSON.stringify(j));
+      await keepPut(b.label, b.data, null);
+      const kp = Keypair.fromSecret(j.secret);
+      setMe({ who: { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" }, keys: newAccountKeys(company!.token, big(j.root)), temp: true });
+    });
+  }
+
   async function unlock() {
     await unlockJob.run("Approve the key message in your wallet…", async () => {
       const c = getConnection();
@@ -209,6 +225,8 @@ export function JoinPage() {
         >
           <p className="lead soft">Join first. Then {company.name} can send you a private salary offer.</p>
           <p className="soft small">With a wallet: one key message (twice the first time) and one approval to join.</p>
+          <p className="small">Joined before with a temporary account? <Btn kind="link" onClick={() => restore.current?.click()} testid="join-load-backup">Load its backup</Btn></p>
+          <input ref={restore} type="file" accept="application/json,.json" className="vh" tabIndex={-1} aria-hidden="true" data-testid="join-backup-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void loadTempBackup(f); }} />
         </Panel>
       </div>
     );
@@ -246,7 +264,7 @@ export function JoinPage() {
       ) : (
         <>
           <h1 className="h1">My pay</h1>
-          <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} />
+          <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} wallet={me.temp ? undefined : heldKeys(me.who.address, company.token)} backupExtra={me.temp ? { joiner: readJson<Joiner>("session", KEY) } : undefined} />
         </>
       )}
     </div>

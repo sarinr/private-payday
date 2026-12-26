@@ -62,6 +62,10 @@ export interface Book {
   invite?: string;
   /** Temporary accounts: the month whose payday is prepared right after the money is locked. */
   autoPrepare?: number;
+  /** Months this payroll opened, oldest first (for the month menu). */
+  months?: number[];
+  /** Temporary accounts: the vault's kept opening (JSON), so later months work after RPC drops old events. */
+  vaultKept?: string;
   /** "Get paid": the demo company's stage, so a reload continues it. */
   demo?: { done?: boolean };
   /** Unused since 0.2 activity moved to its own store; kept so older tabs still load. */
@@ -84,7 +88,7 @@ function load(): Book | null {
 function persistable(b: Book): Book {
   // Temporary accounts, and the demo company this page runs, keep their test secrets in this tab.
   if (b.mode === "temp" || b.employer.secret) return b;
-  return { ...b, team: b.team.map(({ v: _v, rA: _r, ...m }) => m) };
+  return { ...b, vaultKept: undefined, team: b.team.map(({ v: _v, rA: _r, ...m }) => m) };
 }
 
 export function getBook(): Book | null {

@@ -26,6 +26,8 @@ export interface Actors {
   /** Asks for the key message ("Unlock my payroll"). */
   unlock?: () => void;
   unlockJob?: Job;
+  /** Wallet mode: the keys from the key message, once unlocked (they encrypt what the browser keeps). */
+  walletKeys?: import("./keys.ts").WalletKeys | null;
 }
 
 const big = (h: string) => BigInt("0x" + h);

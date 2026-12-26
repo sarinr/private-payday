@@ -227,6 +227,8 @@ async function guard(c: Connection) {
 export function walletSigner(c: Connection, onAsk?: () => void): Signer {
   return {
     publicKey: c.address,
+    // A person approves each signature: transactions get more time before they expire.
+    interactive: true,
     async sign(txXdr, passphrase) {
       if (passphrase !== NETWORK_PASSPHRASE) throw new WalletError("This page signs on Stellar testnet only.", "network");
       await guard(c);

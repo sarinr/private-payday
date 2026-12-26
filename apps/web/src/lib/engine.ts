@@ -13,22 +13,21 @@ import {
   computeRunFunding,
   confidentialAccount,
   createAgreementTerms,
-  fetchRunEvents,
   hex,
   keypairSigner,
   newAccountKeys,
   offerScVal,
-  opensCommitment,
   planUploadScVal,
   pointFrom,
   preparePlan,
-  recoverVaultState,
+  readVaultState,
   reviewOffer,
   sc,
   scValToNative,
   toBytes32,
   uploadBatches,
   type Opening,
+  type SavedVaultState,
   type PlanPayment,
   type Rpc,
   type Signer,
@@ -40,6 +39,7 @@ import { timings, workerProvers } from "../prover/client.ts";
 import { getBook, setBook, updateBook, type Book, type Member, type TempWorker } from "./book.ts";
 import { logActivity } from "./activity.ts";
 import { R_MOD, type WalletKeys } from "./keys.ts";
+import { fromJson, toJson } from "./keep.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
 export function dep() {
@@ -361,6 +361,7 @@ export async function openRun(rpc: Rpc, who: Who, period: number, payBy: number)
   updateBook((x) => {
     x.period = period;
     x.payBy = payBy;
+    if (!(x.months ?? []).includes(period)) x.months = [...(x.months ?? []), period].sort();
   });
 }
 
@@ -407,11 +408,37 @@ export async function fundFromBalance(rpc: Rpc, fee: Who, period: number): Promi
 // ---- payday --------------------------------------------------------------
 
 /** The vault's spendable opening, rebuilt from chain and checked. */
+/** Where the vault's opening is kept between visits (the payroll in this tab, or encrypted for a wallet). */
+export interface VaultKept {
+  saved: SavedVaultState | null;
+  /** The opening expected after a prepared payday is fully paid. */
+  afterPlan?: Opening;
+}
+export interface VaultKeeper {
+  get(vault: string): Promise<VaultKept>;
+  put(vault: string, kept: VaultKept): Promise<void>;
+}
+const bookKeeper: VaultKeeper = {
+  async get() {
+    const k = getBook()?.vaultKept;
+    return k ? fromJson<VaultKept>(k) : { saved: null };
+  },
+  async put(_vault, kept) {
+    updateBook((b) => (b.vaultKept = toJson(kept)));
+  },
+};
+let keeper: VaultKeeper = bookKeeper;
+/** A wallet employer keeps the vault state encrypted; null goes back to the payroll in this tab. */
+export function setVaultKeeper(k: VaultKeeper | null) {
+  keeper = k ?? bookKeeper;
+}
+
+/** The vault's spendable opening: from the kept state and the events since it, checked against chain, and kept again. */
 async function vaultState(rpc: Rpc, vault: string, vk: KeyPair): Promise<Opening> {
-  const acct = await confidentialAccount(rpc, C().token, vault);
-  const st = recoverVaultState(await fetchRunEvents(rpc, vault, C().token), C().token, vault, vk.vk);
-  if (!opensCommitment(st, acct.spendable)) throw new Error("the vault balance on chain does not match what this browser can rebuild (Stellar RPC keeps about 7 days of events)");
-  return st;
+  const kept = await keeper.get(vault);
+  const s = await readVaultState(rpc, C().token, vault, vk.vk, kept.saved, kept.afterPlan ? [kept.afterPlan] : []);
+  await keeper.put(vault, { saved: s, afterPlan: kept.afterPlan });
+  return s.state;
 }
 
 /** Prepares every payment in the browser and signs the plan once (one approval). */
@@ -440,6 +467,9 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   updateBook((x) => {
     x.plan = { ids: plan.payments.map((p) => p.agreementId), data: plan.payments.map((p) => b64(p.transferData)), deltas: plan.payments.map((p) => hex32(p.delta)) };
   });
+  // Kept so next month can open the vault after RPC drops these events.
+  const kept = await keeper.get(vault);
+  await keeper.put(vault, { ...kept, afterPlan: plan.end });
   onStep("Signing the plan…");
   const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan");
   note(who, "Payday prepared and signed", sent.hash);
@@ -530,6 +560,7 @@ export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period
     const sent = await rpc.send(who.signer, vc.settleOp(period, it.agreement_id, p.transferData, p.delta), "settle");
     note(who, `${m.name} paid`, sent.hash);
     state = p.next;
+    await keeper.put(vault, { saved: { state, ledger: sent.ledger }, afterPlan: undefined });
   }
 }
 
