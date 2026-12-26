@@ -87,10 +87,10 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
       <form className="field-row" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <label htmlFor="target">Payroll link or vault address</label>
         <div>
-          <input id="target" className="inp" value={input} onChange={(e) => setInput(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={bad} aria-describedby={bad ? "target-err" : undefined} data-testid="check-input" />
+          <input id="target" className="inp" value={input} onChange={(e) => { setInput(e.target.value); setBad(false); }} spellCheck={false} autoComplete="off" aria-invalid={bad} aria-describedby={bad ? "target-err" : undefined} data-testid="check-input" />
           <Btn type="submit" testid="check-go">Check</Btn>
         </div>
-        {bad && <p id="target-err" className="err">That is not a payroll link or a vault address (C…).</p>}
+        <p id="target-err" className="err" role={bad ? "alert" : undefined}>{bad ? "That is not a payroll link or a vault address (C…)." : "\u00a0"}</p>
       </form>
       <p><Go to="/proof">Check a salary proof instead</Go></p>
       {target && (
