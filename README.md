@@ -258,7 +258,23 @@ Contract interfaces, state machines, error codes, invariants and deployment are 
 - A salary proof reveals the salary for every month of the agreement to whoever gets the file, and can be forwarded. It does not prove who is showing it.
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run, and web app users need their wallet backup to read older payments.
 - In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened twice more on 24 Dec 2026, once in a live run with five payrolls proving in parallel and once in the first attempt of the CI testnet-demo run (the rerun passed). In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. Details are in [EVIDENCE.md](docs/EVIDENCE.md).
-- Many companies created at the same moment can conflict. The client retries up to 3 times; after that, the employer has to try again.
+- Many companies created, or many workers joining, at the same moment can conflict over the shared auditor id. The client retries up to 8 times with random delays; after that, the person has to try again. Five joins at once succeeded in three rounds of `scripts/join-race.ts --workers 5 --rounds 3`.
+
+**Prepared payday and funding (0.2)**
+
+- A prepared payday covers only a month that is already funded, and it can't be cancelled or changed once armed.
+- Someone must submit payday and pay a small network fee: it does not run by itself. The employer can also choose not to prepare one.
+- One prepared payday per vault at a time: next month can't be funded until this month's is paid.
+- If a worker gave up their pay, or anyone in the month was already paid or reclaimed, that month is paid the ordinary way.
+- Prepared payments are public before payday: the same hidden data as a normal payment, not the amounts.
+- Storing a prepared payday costs rent, paid by whoever uploads it: about 0.022 testnet XLM per worker per day until payday plus 7 days.
+- Funding from another chain depends on Circle. Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer.
+- Join requests, addresses and payroll totals are public.
+
+**Wallets (0.2)**
+
+- Hidden-amount keys are made and used in the web page, so you trust the page for that. Signing the key message on another site would give that site the keys; the page says to sign it only on private-payday.pages.dev.
+- Wallets that sign the key message differently each time can't be used; the page checks this the first time and explains it.
 
 ## Related work
 

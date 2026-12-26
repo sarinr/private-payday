@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { restoreWallet } from "./lib/wallet.ts";
 import { usePath } from "./lib/router.ts";
 import { HowItWorks } from "./components/HowItWorks.tsx";
 import { ProverCheck } from "./pages/ProverCheck.tsx";
@@ -24,8 +25,12 @@ export function App() {
   const path = usePath();
   const verify = /^\/verify\/([A-Z0-9]{56})\/(\d{6})\/?$/.exec(path);
   useEffect(() => {
+    // Old /how#limits links open How it works at the top.
     scrollTo(0, 0);
   }, [path]);
+  useEffect(() => {
+    void restoreWallet();
+  }, []);
   const page = verify ? (
     <CheckPage key={`${verify[1]}-${verify[2]}`} vault={verify[1]!} period={Number(verify[2])} />
   ) : path === "/" || path === "" ? (
@@ -51,10 +56,9 @@ export function App() {
       <Header path={path} />
       <main id="main" tabIndex={-1}>{page}</main>
       <footer className="wrap foot2">
-        <p>Test money only. Unaudited code. The proofs are not zero-knowledge.</p>
+        <p>Test money only. Unaudited code.</p>
         <nav aria-label="More">
           <Go to="/how">How it works</Go>
-          <Go to="/how#limits">Limits</Go>
           <Go to="/prover-check">Prover check</Go>
           <Out href="https://github.com/sarinr/private-payday">Source code</Out>
         </nav>

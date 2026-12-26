@@ -33,7 +33,8 @@ Auditor keys can read but cannot move money.
 
 - A wallet signs one fixed message, which names the app, network, token contract, purpose and version. HKDF-SHA256 turns the signature into separate keys by label: the account, the auditor, the company salt, the vault, the company auditor, and each salary's `r_a`.
 - The signature and the keys stay in the page's memory. They are never stored, logged or sent. The first time, the message is signed twice and compared; after that the page remembers only that this wallet passed.
-- Salaries are not stored by the page. In a new browser the employer types them again, and the page checks each one against the commitment on chain using the `r_a` it derives.
+- A wallet employer's salaries are kept in that browser only encrypted (AES-GCM), with a key derived from the wallet signature (label `salary-store:<vault>`). The stored text opens nothing without that signature, and it is never sent. After a reload, "Unlock my payroll" asks for the key message once and opens them again. In another browser the employer types them again, and the page checks each one against the commitment on chain using the `r_a` it derives.
+- Which wallet and address were connected is kept by the Stellar Wallets Kit in browser storage, so a reload shows the same wallet without asking it. Disconnecting clears it and the keys.
 - The page creates and uses these keys, so you trust the page for that. Signing the key message on another site would give that site the keys: the page says to sign it only on private-payday.pages.dev.
 
 ## Salary proofs
@@ -54,3 +55,12 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 - In a small team, the public total can reveal salaries: with two workers, either one's salary gives away the other's.
 - A withdrawal from the token is public. A worker who withdraws a whole salary reveals it; the web app warns before every withdrawal.
 - Anyone who learns `r_t` for one payment can compute `r_a`, and so the salary. Only the payer, the worker and the worker's auditor can derive `r_t`.
+
+## What the web app keeps in the browser (0.2)
+
+- **Activity**: the transaction hashes this browser sent for a vault, with a short label and the signing account, per vault. No amounts.
+- **A signed withdrawal or private send** whose result the page has not seen yet: its transaction hash and the last second it can be included, until the chain answers. No amount. Before the same action can run again, the page asks the chain whether the first one went through, so nothing is sent twice.
+- **A cross-chain transfer** in progress: the EVM account, its nonce and block before the burn, and the burn and delivery hashes. No key.
+- **Temporary accounts** (this tab only, sessionStorage): their test keys, as before.
+- When storage is blocked or full, the page keeps these in its memory instead and still reports every confirmed transaction as done; only staying connected after a refresh needs storage.
+

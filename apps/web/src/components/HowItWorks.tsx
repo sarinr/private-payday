@@ -1,4 +1,4 @@
-import { Cover, Go, OZ_ZK_LINK, Out, useTitle } from "./ui.tsx";
+import { Cover, Go, useTitle } from "./ui.tsx";
 
 export function HowItWorks() {
   useTitle("How it works");
@@ -55,25 +55,6 @@ export function HowItWorks() {
         </details>
       </section>
 
-      <section id="limits" aria-labelledby="limits-title">
-        <h2 id="limits-title">Limits</h2>
-        <ul className="prose limits">
-          <li>A prepared payday covers only a month that is already funded, and it can't be undone once armed.</li>
-          <li>Someone must submit payday and pay a small network fee. The employer can also choose not to prepare one.</li>
-          <li>One prepared payday per vault at a time: next month can't be funded until this month's is paid.</li>
-          <li>If a worker gave up their pay, or anyone in the month was already paid or reclaimed, that month is paid the ordinary way.</li>
-          <li>Prepared payments are public before payday: the same hidden data as a normal payment, not the amounts.</li>
-          <li>Circle can freeze its USDC. Funding from another chain depends on Circle. Only Base Sepolia had real transfers; the other routes use the same Circle contracts and were checked on chain, without a transfer.</li>
-          <li>Hidden-amount keys are made and used in this page, so you trust the page for that. Signing the key message on a fake site would expose those keys.</li>
-          <li>Addresses, joins and payroll totals are public. In a small team the total can reveal salaries.</li>
-          <li>
-            The proofs are not zero-knowledge and may leak information about amounts.{" "}
-            <Out href={OZ_ZK_LINK} data-testid="zk-link-how">Read OpenZeppelin's explanation.</Out>
-          </li>
-          <li>Storing a prepared payday costs rent, paid by whoever uploads it: about 0.022 testnet XLM per worker per day until payday plus 7 days.</li>
-          <li>The code is unaudited and runs on testnet only.</li>
-        </ul>
-      </section>
     </div>
   );
 }
