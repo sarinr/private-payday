@@ -162,7 +162,8 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
           await runOnce();
           return;
         } catch (e) {
-          if (attempt >= 3 || !explain(e).retry) throw e;
+          // Payday passing during the signature (#14) is retried too: the next attempt pays the month the ordinary way.
+          if (attempt >= 3 || (!explain(e).retry && !/#14\b/.test(String((e as Error).message)))) throw e;
           step("Stellar testnet was busy. Going on in a few seconds…");
           // A transaction whose result is unknown settles first, so nothing is sent twice.
           const u = (e as { unsettledTx?: { hash: string; until: number } }).unsettledTx;

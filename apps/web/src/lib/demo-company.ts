@@ -9,7 +9,7 @@ import { randomScalar } from "stellar-confidential-token-sdk";
 import { NEW } from "../config.ts";
 import { fundWithFriendbot } from "./cheat.ts";
 import { getBook, setBook, updateBook } from "./book.ts";
-import { PERIOD_NOW, createCompany, joinVault, lockFromStellar, openRun, payTeam, paydayAfterSigning, prepareAndSign, resumeCompany, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
+import { PERIOD_NOW, createCompany, joinVault, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, prepareAndSign, resumeCompany, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
 
 export interface DemoProgress {
   stage: "setup" | "hiring" | "waiting-signature" | "funding" | "preparing" | "waiting-payday" | "paying" | "done";
@@ -96,7 +96,16 @@ export async function runDemoCompany(
   }
 
   // Funding, with payday right after the plan is signed.
+  const now = () => Math.floor(Date.now() / 1000);
+  // Time still needed to sign: the proofs and the signature (as paydayAfterSigning counts them, without opening and locking).
+  const toSign = () => paydayAfterSigning(3) - now() - 30;
   let run = await vc.run(PERIOD_NOW).catch(() => null);
+  if (run && run.status === 0 && now() + toSign() + 30 > Number(run.pay_by)) {
+    // Opened before a reload but not funded, and payday is now too close: open it again later.
+    say("funding", "Payday came too close while the page reloaded, so the month is opened again with a later payday…");
+    await rpc.send(employer.signer, vc.cancelRunOp(PERIOD_NOW), "cancel_run");
+    run = await vc.run(PERIOD_NOW);
+  }
   if (!run || run.status === 1) {
     say("funding", "The company opens the month and locks the money…");
     await openRun(rpc, employer, PERIOD_NOW, paydayAfterSigning(3));
@@ -110,7 +119,16 @@ export async function runDemoCompany(
   });
 
   let plan = await vc.plan();
-  if (!plan && (await vc.run(PERIOD_NOW)).settled === 0) {
+  const r = await vc.run(PERIOD_NOW);
+  if (!plan && r.status === 2 && (r.settled > 0 || now() + toSign() > payBy)) {
+    // Funded, but a plan can no longer be signed before payday (a reload took the time): pay this month the ordinary way.
+    say("paying", "Payday came before the plan could be signed, so the company pays this month the ordinary way…");
+    await payOrdinary(rpc, employer, tempEmployerKeys(getBook()!), PERIOD_NOW, (s) => say("paying", s));
+    updateBook((b) => (b.demo = { done: true }));
+    say("done", "Everyone is paid.");
+    return;
+  }
+  if (!plan && r.settled === 0) {
     say("preparing", "The company prepares payday…");
     await prepareAndSign(rpc, employer, tempEmployerKeys(getBook()!), PERIOD_NOW, (s) => say("preparing", s));
     plan = await vc.plan();
