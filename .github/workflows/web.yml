@@ -38,4 +38,4 @@ jobs:
       - name: Wallet flows with the test-only wallet build
         run: |
           (cd apps/web && DIST=dist-wallet-test PORT=4182 node scripts/serve-dist.mjs &) && sleep 1
-          WALLET_BASE_URL=http://localhost:4182 BASE_URL=http://localhost:4182 pnpm --filter @payday/web exec playwright test e2e/wallet.spec.ts --project chrome
+          WALLET_BASE_URL=http://localhost:4182 BASE_URL=http://localhost:4182 pnpm --filter @payday/web exec playwright test e2e/wallet.spec.ts e2e/history.spec.ts --project chrome
