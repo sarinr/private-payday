@@ -27,8 +27,8 @@ test("fund from Base Sepolia with a reload at every point: one burn, funded once
   const t0 = Date.now();
   const mark = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
   const account = privateKeyToAccount((JSON.parse(readFileSync(KEY_FILE!, "utf8")) as { key: Hex }).key);
-  const pub = createPublicClient({ chain: baseSepolia, transport: http(RPC) });
-  const signer = createWalletClient({ account, chain: baseSepolia, transport: http(RPC) });
+  const pub = createPublicClient({ chain: baseSepolia, transport: http(RPC, { timeout: 30_000, retryCount: 6 }) });
+  const signer = createWalletClient({ account, chain: baseSepolia, transport: http(RPC, { timeout: 30_000, retryCount: 6 }) });
   const usdcBefore = await pub.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [account.address] });
   const startBlock = await pub.getBlockNumber();
   mark(`EVM account ${account.address}: ${Number(usdcBefore) / 1e6} USDC`);
@@ -110,6 +110,8 @@ test("fund from Base Sepolia with a reload at every point: one burn, funded once
   // After the reload: the page sees no burn was sent and says so; the person sends it.
   await expect(ep.getByTestId("error")).toContainText("was not sent before the page reloaded", { timeout: 300_000 });
   mark("after reload 1: no burn was sent");
+  // After a reload the keys are not in memory: one key message, then send.
+  await ep.getByTestId("unlock").click();
   await ep.getByTestId("pay-from").selectOption({ label: "Base Sepolia" });
   await expect(ep.getByTestId("pay-evm")).toBeEnabled({ timeout: 60_000 });
   await ep.getByTestId("pay-evm").click();
