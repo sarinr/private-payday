@@ -124,7 +124,7 @@ export function JoinPage() {
   useEffect(() => {
     if (!me?.keys || !inv) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys!)).then((o) => live && setOffer(o.find((x) => x.status === 0 || x.status === 1) ?? null), () => undefined);
+    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys!)).then((o) => live && setOffer(o.find((x) => x.status === 0 || x.status === 1) ?? o.find((x) => x.status === 2) ?? null), () => undefined);
     void load();
     const t = setInterval(load, 5000);
     return () => {
@@ -249,6 +249,12 @@ export function JoinPage() {
           <h1 className="h1">You asked to join {company.name}</h1>
           <Empty title="Waiting for the offer" text="The employer sees your address and decides whether to send you an offer. This page checks every few seconds." />
           <div data-testid="join-waiting" />
+        </>
+      ) : offer.status === 2 ? (
+        <>
+          <h1 className="h1">You declined the offer from {company.name}</h1>
+          <Empty title="Nothing more to do" text="The employer sees that you declined. Nothing was paid. If they send a new offer, it appears here." />
+          <div data-testid="declined-offer" />
         </>
       ) : offer.status === 0 ? (
         <>
