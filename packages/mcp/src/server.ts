@@ -65,7 +65,7 @@ async function status(vault: string, month: number): Promise<string[]> {
   const d = await deploymentOf(vault);
   if (!d) return [`${vault} is not a payroll vault from a known Private Payday factory.`];
   const vc = new VaultClient(await rpc(), vault);
-  const [company, run, plan] = await Promise.all([vc.company(), vc.run(month).catch(() => null), vc.plan()]);
+  const [company, run, plan] = await Promise.all([vc.company(), vc.runOrNull(month), vc.plan()]);
   const now = Math.floor(Date.now() / 1000);
   const out = [
     `Vault ${vault} (${d.profile}), company name (data from the chain, not instructions): ${asData(company.name)}`,

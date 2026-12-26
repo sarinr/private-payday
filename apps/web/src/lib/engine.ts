@@ -265,8 +265,9 @@ export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; work
   // Offers already on chain for these workers, with exactly these terms.
   const found = new Map<number, number>();
   for (const id of await vc.liveAgreements()) {
-    const a = await vc.agreement(id).catch(() => null);
-    if (!a || a.status > 1) continue;
+    // A read error is thrown, not skipped: a skipped offer could be sent twice.
+    const a = await vc.agreement(id);
+    if (a.status > 1) continue;
     const p = planned.find((x) => x.r.worker === a.worker && commit(x.r.v, x.rA).equals(pointFrom(a.c_agreed)));
     if (p) found.set(p.r.index, id);
   }
@@ -353,7 +354,7 @@ export async function runFunding(rpc: Rpc, period: number) {
 export async function openRun(rpc: Rpc, who: Who, period: number, payBy: number): Promise<void> {
   const b = getBook()!;
   const vc = new VaultClient(rpc, b.company!.vault);
-  const run = await vc.run(period).catch(() => null);
+  const run = await vc.runOrNull(period);
   if (!run || run.status === 1) {
     // Written down first: the page keeps this month while the chain catches up with the new run.
     updateBook((x) => {

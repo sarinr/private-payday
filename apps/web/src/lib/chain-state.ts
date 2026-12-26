@@ -27,7 +27,7 @@ export async function readChain(vault: string, period: number | undefined, agree
     const a = await vc.agreement(id).catch(() => null);
     if (a) agreements[id] = a;
   }));
-  const run = period ? await vc.run(period).catch(() => null) : null;
+  const run = period ? await vc.runOrNull(period) : null;
   const items = run ? await vc.items(period!) : [];
   const [plan, commitment, surplus, next] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus().catch(() => 0n), vc.nextPeriod().catch(() => 0)]);
   const starts = Object.values(agreements).filter((a) => a.status === 1).map((a) => Number(a.start_period));

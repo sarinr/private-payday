@@ -99,6 +99,12 @@ export class VaultClient {
   agreement = (id: number) => this.rpc.view<Agreement>(this.id, "get_agreement", [sc.u32(id)]);
   sealedTerms = async (id: number) => sealedTermsFromNative(await this.rpc.view(this.id, "get_sealed_terms", [sc.u32(id)]));
   run = (period: number) => this.rpc.view<Run>(this.id, "get_run", [sc.u32(period)]);
+  /** The run, or null only when the vault confirms it has none (RunNotFound, #15); any other read error is thrown. */
+  runOrNull = (period: number): Promise<Run | null> =>
+    this.run(period).catch((e) => {
+      if (e instanceof TxFailed && e.contractError === 15) return null;
+      throw e;
+    });
   items = (period: number) => this.rpc.view<Item[]>(this.id, "get_items", [sc.u32(period)]);
   nextPeriod = () => this.rpc.view<number>(this.id, "next_period");
   liveAgreements = () => this.rpc.view<number[]>(this.id, "live_agreements");
