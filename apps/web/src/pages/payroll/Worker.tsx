@@ -153,6 +153,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
   const job = useJob("mypay");
   const [done, setDone] = useState<{ what: string; hash: string } | null>(null);
   const [activity, setActivity] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [pay, setPay] = useState<Pay | null>(null);
   const [hide, setHide] = useState(false);
   const [mode, setMode] = useState<Mode>(null);
@@ -163,7 +164,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
   useEffect(() => {
     if (!keys) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => readPay(rpc, who.address, keys, vault, wallet)).then((p) => live && setPay(p), () => undefined);
+    const load = () => getRpc().then((rpc) => readPay(rpc, who.address, keys, vault, wallet)).then((p) => { if (live) { setPay(p); setReadFailed(false); } }, () => live && setReadFailed(true));
     void load();
     const t = setInterval(load, 8000);
     return () => {
@@ -239,7 +240,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
       <Panel
         testid="my-pay"
         job={mode ? undefined : job}
-        foot={pay?.balance === null ? <span className="err" data-testid="balance-unknown">This browser can't open your balance: Stellar RPC no longer keeps the older payments, and no saved state opens it. Load your backup.</span> : done ? <span data-testid="done-note">{done.what} <Tx hash={done.hash} /></span> : "Private balance. Other people see only a covered amount."}
+        foot={pay === null && readFailed ? "Stellar testnet did not answer. The page keeps trying." : pay?.balance === null ? <span className="err" data-testid="balance-unknown">This browser can't open your balance: Stellar RPC no longer keeps the older payments, and no saved state opens it. Load your backup.</span> : done ? <span data-testid="done-note">{done.what} <Tx hash={done.hash} /></span> : "Private balance. Other people see only a covered amount."}
         action={<button type="button" className="hbtn" onClick={() => setActivity(true)} data-testid="activity-toggle">Activity</button>}
       >
         <div className="bal">
