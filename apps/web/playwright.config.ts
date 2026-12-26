@@ -11,7 +11,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   // No action waits for the whole test: a missing element fails within a minute, with the page text.
-  use: { baseURL: base, trace: "retain-on-failure", actionTimeout: 60_000 },
+  // VIDEO=1 records every page (for reviewing jumps and flashes; recordings are not committed).
+  use: { baseURL: base, trace: "retain-on-failure", actionTimeout: 60_000, video: process.env.VIDEO ? { mode: "on", size: { width: 1280, height: 800 } } : "off" },
   webServer: process.env.BASE_URL
     ? undefined
     : { command: "node scripts/serve-dist.mjs", url: base, reuseExistingServer: false, timeout: 60_000 },

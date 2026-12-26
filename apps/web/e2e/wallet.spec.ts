@@ -10,6 +10,8 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 
 const BASE = process.env.WALLET_BASE_URL;
+/** VIDEO=<dir> records every context here (for review; recordings are not committed). */
+const video = process.env.VIDEO_DIR ? { recordVideo: { dir: process.env.VIDEO_DIR, size: { width: 1280, height: 800 } } } : {};
 const TESTNET = "Test SDF Network ; September 2015";
 
 async function withWallet(ctx: BrowserContext, cfg: { secret: string; network?: string; signsMessages?: boolean; rejectNext?: number; locked?: boolean }) {
@@ -57,7 +59,7 @@ async function expectOrError(page: Page, want: string, timeout: number) {
 }
 
 async function invitedWorker(browser: Browser, link: string, kind: "wallet" | "temp", opts: { blocked?: boolean } = {}) {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext(video);
   const secret = Keypair.random().secret();
   if (kind === "wallet") await withWallet(ctx, { secret });
   if (opts.blocked) await blockStorage(ctx);
@@ -80,7 +82,7 @@ test.describe("wallet", () => {
   });
 
   test("a wallet that cannot sign messages gets a clear explanation", async ({ browser }) => {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(video);
     await withWallet(ctx, { secret: Keypair.random().secret(), signsMessages: false });
     const page = await ctx.newPage();
     await start(page);
@@ -92,7 +94,7 @@ test.describe("wallet", () => {
   });
 
   test("the wrong network is refused at connect", async ({ browser }) => {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(video);
     await withWallet(ctx, { secret: Keypair.random().secret(), network: "Public Global Stellar Network ; September 2015" });
     const page = await ctx.newPage();
     await start(page);
@@ -102,7 +104,7 @@ test.describe("wallet", () => {
 
   test("declining sends nothing, the note closes, it can be tried again; an account change stops the flow", async ({ browser }) => {
     test.setTimeout(300_000);
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(video);
     await withWallet(ctx, { secret: Keypair.random().secret(), rejectNext: 1 });
     const page = await ctx.newPage();
     await start(page);
@@ -127,7 +129,7 @@ test.describe("wallet", () => {
   });
 
   test("after a reload the wallet shows at once, with no popup; a locked wallet says so", async ({ browser }) => {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(video);
     await withWallet(ctx, { secret: Keypair.random().secret() });
     const page = await ctx.newPage();
     await start(page);
@@ -156,7 +158,7 @@ test.describe("wallet", () => {
     test.setTimeout(1_800_000);
     const t0 = Date.now();
     const mark = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);
-    const emp = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+    const emp = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"], ...video });
     await withWallet(emp, { secret: Keypair.random().secret() });
     const ep = await emp.newPage();
     await start(ep);
@@ -284,7 +286,7 @@ test.describe("wallet", () => {
 
   test("get paid with a wallet: a reload at every step continues the demo company", async ({ browser }) => {
     test.setTimeout(1_200_000);
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(video);
     await withWallet(ctx, { secret: Keypair.random().secret() });
     const page = await ctx.newPage();
     await start(page, "paid");
