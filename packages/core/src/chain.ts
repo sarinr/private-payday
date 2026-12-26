@@ -20,6 +20,8 @@ const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /** Signs transactions for one Stellar account. */
 export interface Signer {
   publicKey: string;
+  /** A person approves each signature (a wallet): give transactions more time before they expire. */
+  interactive?: boolean;
   /** Signs a base64 transaction envelope and returns the signed envelope. */
   sign(txXdr: string, passphrase: string): Promise<string>;
 }
@@ -273,6 +275,15 @@ export class Rpc {
       sorobanData: env.v1?.tx?.ext?.sorobanData,
       envelopeBytes,
     };
+  }
+
+  /**
+   * Whether a transaction was included, and since when RPC keeps transactions:
+   * NOT_FOUND for one whose deadline is older than `oldestTime` proves nothing.
+   */
+  async txInfo(hash: string): Promise<{ status: "SUCCESS" | "FAILED" | "NOT_FOUND"; oldestTime: number }> {
+    const r = (await withRetry("getTransaction", () => this.server.getTransaction(hash))) as { status: string; oldestLedgerCloseTime?: number | string };
+    return { status: r.status === "SUCCESS" ? "SUCCESS" : r.status === "FAILED" ? "FAILED" : "NOT_FOUND", oldestTime: Number(r.oldestLedgerCloseTime ?? 0) };
   }
 
   /** Whether a transaction was included: SUCCESS, FAILED, or NOT_FOUND (not included, or older than RPC keeps). */

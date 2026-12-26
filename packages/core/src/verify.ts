@@ -416,7 +416,12 @@ export async function fetchSettlementEvents(r: Rpc, vault: string, token: string
   );
 }
 
-type EventFilter = { type: "contract"; contractIds: string[]; topics?: string[][] };
+export type EventFilter = { type: "contract"; contractIds: string[]; topics?: string[][] };
+
+/** Events matching `filters` (contract ids and topic patterns), from `startLedger`. */
+export function fetchFilteredEvents(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+  return fetchFiltered(r, filters, startLedger, endLedger);
+}
 
 async function fetchFiltered(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   try {
