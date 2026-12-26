@@ -4,10 +4,10 @@ import { useState } from "react";
 import { CHEAT } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { tryToCheat, type CheatResult, type CheatStep } from "../lib/cheat.ts";
-import { explain, type Problem } from "../lib/errors.ts";
+import { useJob } from "../lib/job.ts";
 import { useConnection, walletSigner } from "../lib/wallet.ts";
-import { Btn, Tx, Wait, short } from "./kit.tsx";
-import { Cover, Go, ProblemBox } from "./ui.tsx";
+import { Btn, Tx, short } from "./kit.tsx";
+import { Cover, Go, ProblemSlot } from "./ui.tsx";
 
 const STEP: Record<CheatStep, string> = {
   account: "Getting test XLM for the fee…",
@@ -17,20 +17,13 @@ const STEP: Record<CheatStep, string> = {
 
 export function Underpay() {
   const conn = useConnection();
-  const [step, setStep] = useState<CheatStep | null>(null);
+  const job = useJob("underpay");
   const [result, setResult] = useState<CheatResult | null>(null);
-  const [error, setError] = useState<Problem | null>(null);
-  async function run() {
-    setResult(null);
-    setError(null);
-    try {
-      setResult(await tryToCheat(await getRpc(), setStep, conn ? walletSigner(conn) : undefined));
-    } catch (e) {
-      setError(explain(e));
-    } finally {
-      setStep(null);
-    }
-  }
+  const run = () =>
+    job.run(STEP.account, async (step) => {
+      setResult(null);
+      setResult(await tryToCheat(await getRpc(), (s: CheatStep) => step(STEP[s]), conn ? walletSigner(conn) : undefined));
+    }, { long: true });
   return (
     <section className="band2" id="underpay" aria-labelledby="underpay-title" data-testid="cheat">
       <div className="wrap two">
@@ -43,12 +36,12 @@ export function Underpay() {
               : "A temporary account signs it. Its key is forgotten when you leave."}{" "}
             <Go to={`/verify/${CHEAT.vault}/${CHEAT.period}`}>The payroll it targets</Go>
           </p>
-          <Btn kind="stop" onClick={run} disabled={step !== null} testid="underpay-send">{step ? "Sending…" : "Send the short payment"}</Btn>
+          <Btn kind="stop" onClick={() => void run()} loading={!!job.busy} wallet={!!conn} testid="underpay-send">Send the short payment</Btn>
         </div>
         <div className="slip2" aria-live="polite">
           <div><span>Signed salary</span><Cover label="Hidden salary" /></div>
           <div><span>Your payment, one unit less</span><Cover label="Hidden payment" /></div>
-          {step && <div className="slip-row"><Wait text={STEP[step]} testid="cheat-step" /></div>}
+          <div className="slip-row slip-step" role="status" data-testid="cheat-step">{job.busy ?? (result ? "\u00a0" : "Not sent yet.")}</div>
           {result?.rejected && (
             <div className="slip-out" data-testid="cheat-result">
               <span>Refused by the contract{result.contractError !== undefined ? ` (error ${result.contractError})` : ""}</span>
@@ -61,7 +54,7 @@ export function Underpay() {
               <Tx hash={result.txHash!}>See the transaction</Tx>
             </div>
           )}
-          {error && <div className="slip-row"><ProblemBox p={error} testid="cheat-error" /></div>}
+          {job.problem && <div className="slip-problem"><ProblemSlot shown={job.problem} testid="cheat-error" /></div>}
         </div>
       </div>
     </section>

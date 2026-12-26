@@ -2,7 +2,8 @@ import { useState } from "react";
 import { SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, type SalaryProofResult } from "@payday/core";
 import { DEPLOYMENTS, accountLink, contractLink } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
-import { Go, Mark, Out, StatusLine, useTitle } from "../components/ui.tsx";
+import { Go, Mark, Out, useTitle } from "../components/ui.tsx";
+import { Loading, Skel, SkelLines } from "../components/kit.tsx";
 
 type Shown = SalaryProofResult | { result: "TOO_BIG" } | null;
 
@@ -66,7 +67,7 @@ export function ProofChecker() {
             />
           </label>
         </div>
-        {busy && <StatusLine text="Reading the payroll from Stellar testnet…" />}
+        {busy && <Loading label="Checking the proof"><div className="act result"><h3><Skel w={140} h={24} /></h3><SkelLines n={4} /></div></Loading>}
         {!busy && shown && <ProofResult r={shown} retry={text ? () => check(text) : undefined} />}
       </section>
     </div>
@@ -108,7 +109,7 @@ function ProofResult({ r, retry }: { r: Exclude<Shown, null>; retry?: () => void
     <div className="act result" data-testid="proof-result" data-result={r.result}>
       <h3><Mark kind={kind} /> {title}</h3>
       <p>{detail.charAt(0).toUpperCase() + detail.slice(1)}</p>
-      {r.result === "COULD_NOT_CHECK" && retry && <button className="btn quiet" onClick={retry}>Try again</button>}
+      {r.result === "COULD_NOT_CHECK" && retry && <button type="button" className="b b-quiet b-small" onClick={retry}>Try again</button>}
     </div>
   );
 }

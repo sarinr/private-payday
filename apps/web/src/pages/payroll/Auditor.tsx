@@ -6,7 +6,7 @@ import { decryptForAuditor, fetchRunEvents, type AuditRow } from "@payday/core";
 import { useBook } from "../../lib/book.ts";
 import { getRpc } from "../../lib/rpc.ts";
 import { C, unit } from "../../lib/engine.ts";
-import { Addr, Btn, Panel, PayrollHead, Tx, Wait, money, monthName } from "../../components/kit.tsx";
+import { Addr, Btn, Panel, PayrollHead, Skel, Tx, money, monthName } from "../../components/kit.tsx";
 import { useTitle } from "../../components/ui.tsx";
 import { download } from "../../lib/session.ts";
 
@@ -43,7 +43,15 @@ export function AuditorView() {
         foot="This key can read salaries. It can't move money."
         action={<Btn kind="quiet" onClick={() => download(`salaries-${book.company!.vault.slice(0, 6)}.csv`, csv(), "text/csv")} disabled={!rows?.length} testid="csv">Download CSV</Btn>}
       >
-        {!rows && !err && <Wait text="Reading the vault's payments with the auditor key…" />}
+        {!rows && !err && (
+          <div className="table-wrap" role="status" aria-label="Loading" data-testid="loading">
+            <table className="t" aria-hidden="true">
+              <thead><tr><th scope="col">Worker</th><th scope="col">Paid, {unit()}</th><th scope="col">Payment</th></tr></thead>
+              <tbody>{book.team.filter((m) => m.agreementId).map((m) => <tr key={m.agreementId}><th scope="row">{m.name}</th><td><Skel w={90} /></td><td><Skel w={40} /></td></tr>)}</tbody>
+              <tfoot><tr><th scope="row">Total</th><td colSpan={2}><Skel w={110} /></td></tr></tfoot>
+            </table>
+          </div>
+        )}
         {err && <p className="err">{err}</p>}
         {rows && rows.length === 0 && <p className="soft">No payments yet.</p>}
         {rows && rows.length > 0 && (

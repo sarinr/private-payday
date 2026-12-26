@@ -4,7 +4,7 @@ import { formatAmount, verifyAnyRun, type Check, type VerificationReport } from 
 import { DEPLOYMENTS, savedRun } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { explain, type Problem } from "../lib/errors.ts";
-import { Addr, Btn, Tx, monthName } from "./kit.tsx";
+import { Addr, Btn, Skel, Tx, monthName } from "./kit.tsx";
 import { Cover, Mark } from "./ui.tsx";
 
 export interface Verification {
@@ -76,8 +76,14 @@ export function RunCard({ v, payments }: { v: Verification; payments?: boolean }
   if (!report) {
     return (
       <section className="card" aria-busy="true" aria-label="Payroll check">
-        <div className="verdict-bar none" data-testid="loading" role="status"><strong>Checking…</strong><span>Reading Stellar testnet in your browser</span></div>
-        <div className="card-pad soft">The verdict appears when all seven checks are done.</div>
+        <div className="verdict-bar none" data-testid="loading" role="status"><strong>Checking…</strong><span><Skel w={180} /></span></div>
+        <div className="table-wrap" aria-hidden="true">
+          <table className="t">
+            <thead><tr><th scope="col">Worker</th><th scope="col">Salary</th><th scope="col">Paid in full</th>{payments && <th scope="col">Payment</th>}</tr></thead>
+            <tbody>{[0, 1, 2, 3, 4].map((i) => <tr key={i}><th scope="row"><Skel w={90} /></th><td><Cover label="Hidden salary" /></td><td><Skel w={40} /></td>{payments && <td><Skel w={40} /></td>}</tr>)}</tbody>
+            <tfoot><tr><th scope="row">Total</th><td colSpan={payments ? 3 : 2}><Skel w={140} /></td></tr></tfoot>
+          </table>
+        </div>
       </section>
     );
   }

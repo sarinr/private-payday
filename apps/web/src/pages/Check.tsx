@@ -99,7 +99,7 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
             <RunCard v={v} payments />
             <ChecksList v={v} />
           </div>
-          {preparedAt && <p className="soft" data-testid="prepared-at">Payday for this month was prepared on {dayMonth(preparedAt)}. This is information, not one of the checks.</p>}
+          <p className="soft" data-testid={preparedAt ? "prepared-at" : undefined}>{preparedAt ? `Payday for this month was prepared on ${dayMonth(preparedAt)}. This is information, not one of the checks.` : "\u00a0"}</p>
           <section className="own" aria-labelledby="own-title">
             <div>
               <h2 id="own-title">Don't take our word for it</h2>
