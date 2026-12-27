@@ -17,19 +17,19 @@
 | The worker | Their own salary (from the sealed terms) and every payment they receive | Their viewing key |
 | The employer | Every salary and payment of the company | The agreements it created, and the vault's key |
 | The company's auditor | Every payment the vault makes, and the vault's balance after each | The company auditor key, registered when the company is created |
-| A worker's own auditor key (0.2) | What that worker receives and what they send privately | A key only the worker holds: registered with `register_auditor` or `join`, one per account, never replaceable |
+| A worker's own auditor key | What that worker receives and what they send privately | A key only the worker holds: registered with `register_auditor` or `join`, one per account, never replaceable |
 | The company's auditor, on a worker's private send | Nothing: a private send is encrypted to the sender's own auditor and the recipient's auditor | Tested on testnet (`scripts/v02-testnet.ts --extras`) |
-| The default worker auditor (id 0) | Payments received by workers registered under it. In 0.2 only accounts registered the 0.1 way use it; new workers join with their own key | The id 0 auditor key, held by the operator of this deployment |
+| The default worker auditor (id 0) | Payments received by workers registered under it, not by workers who joined with their own key | The id 0 auditor key, held by the operator of this deployment |
 | Anyone | The public column above, and whether every worker with an accepted agreement was paid exactly what they agreed | Stellar RPC and `payday verify` |
 
 Auditor keys can read but cannot move money.
 
-## Prepared payday (0.2)
+## Prepared payday
 
 - The employer's browser prepares every payment of a funded month. It signs only their hashes. Anyone can then upload them, so they are public before payday. They carry the same hidden data as a normal payment, not the amounts.
 - The plan reveals the order of payments and their count, which is the roster size and already public.
 
-## Keys from a wallet (0.2)
+## Keys from a wallet
 
 - A wallet signs one fixed message, which names the app, network, token contract, purpose and version. HKDF-SHA256 turns the signature into separate keys by label: the account, the auditor, the company salt, the vault, the company auditor, and each salary's `r_a`.
 - The signature and the keys stay in the page's memory. They are never stored, logged or sent. The first time, the message is signed twice and compared; after that the page remembers only that this wallet passed.
@@ -49,19 +49,19 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 ## Limits
 
 - The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. The token's verifier accepts only non-zero-knowledge UltraHonk proofs, and OpenZeppelin states that it has not established whether parts of such proofs leak private values ([OpenZeppelin's explanation](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting)). This project makes no stronger claim.
-- Workers registered the 0.1 way (auditor id 0) can have their received payments read by the operator's id 0 key. 0.2 workers use their own key.
+- Workers registered under the default auditor (id 0) can have their received payments read by the operator's id 0 key. Workers who join with their own key are not affected.
 - Join requests are public: anyone can see which accounts asked to join which company.
 - If a salary stays the same, observers can see that the same agreement is paid each month, but not the amount.
 - In a small team, the public total can reveal salaries: with two workers, either one's salary gives away the other's.
 - A withdrawal from the token is public. A worker who withdraws a whole salary reveals it; the web app warns before every withdrawal.
 - Anyone who learns `r_t` for one payment can compute `r_a`, and so the salary. Only the payer, the worker and the worker's auditor can derive `r_t`.
 
-## What the web app keeps in the browser (0.2)
+## What the web app keeps in the browser
 
 - **Activity**: the transaction hashes this browser sent for a vault, with a short label and the signing account, per vault. No amounts.
 - **Balances and the vault's state**: the values and blinding values that open them, and the last ledger read, so the money can be opened after Stellar RPC drops old events. For a wallet, encrypted (AES-GCM) with a key from the wallet signature; for temporary accounts, in the tab only. Backups made with "Download backup" are encrypted the same way for wallets; a temporary account's backup holds its test keys in plain text, and the page says so before saving it.
 - **A signed withdrawal or private send** whose result the page has not seen yet: its transaction hash, the last second it can be included, and the public spendable commitments before and after it, until the chain answers. No amount. Before the same action can run again, the page asks the chain whether the first one went through, so nothing is sent twice.
 - **A cross-chain transfer** in progress: the EVM account, its nonce and block before the burn, and the burn and delivery hashes. No key.
-- **Temporary accounts** (this tab only, sessionStorage): their test keys, as before.
+- **Temporary accounts** (this tab only, sessionStorage): their test keys.
 - When storage is blocked or full, the page keeps these in its memory instead and still reports every confirmed transaction as done; only staying connected after a refresh needs storage.
 
