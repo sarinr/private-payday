@@ -8,6 +8,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { forgetBefore, latestLedger } from "./old-rpc.ts";
 
 const BASE = process.env.WALLET_BASE_URL;
 /** VIDEO=<dir> records every context here (for review; recordings are not committed). */
@@ -290,6 +291,27 @@ test.describe("wallet", () => {
     await cy.page.getByTestId("withdraw-confirm").click();
     await expect(cy.page.getByTestId("balance")).toContainText("2,500.00", { timeout: 300_000 });
     mark("sends and withdrawals");
+
+    // Cy's backup (a temporary account: plain text, after a warning) opens the money in a clean browser
+    // whose RPC has dropped every earlier event, and a withdrawal works there.
+    await cy.page.getByTestId("backup-download").click();
+    await expect(cy.page.getByText("anyone with it can spend this test money")).toBeVisible();
+    const [dl] = await Promise.all([cy.page.waitForEvent("download"), cy.page.getByTestId("backup-download").click()]);
+    const backup = (await dl.path())!;
+    const clean = await browser.newContext(video);
+    await forgetBefore(clean, { at: (await latestLedger()) + 1 });
+    const cp = await clean.newPage();
+    await cp.goto(links[1]!.replace(/^https?:\/\/[^/]+/, BASE!));
+    await expect(cp.getByTestId("join-load-backup")).toBeVisible({ timeout: 60_000 });
+    await cp.getByTestId("join-backup-file").setInputFiles(backup);
+    await expect(cp.getByTestId("balance")).toContainText("2,500.00", { timeout: 180_000 });
+    await cp.getByTestId("withdraw-open").click();
+    await cp.getByTestId("withdraw-amount").fill("20");
+    await cp.getByTestId("withdraw-confirm").click();
+    await expect(cp.getByTestId("balance")).toContainText("2,480.00", { timeout: 300_000 });
+    await expect(cp.getByTestId("error")).toHaveCount(0);
+    await clean.close();
+    mark("a temporary account's backup: opened in a clean browser, then withdrew");
 
     // The next month with the same team: prepared payday again; two payments in My pay; both months verified.
     await expect(ep.getByTestId("paid")).toBeVisible();

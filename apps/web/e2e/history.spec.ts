@@ -6,40 +6,10 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { forgetBefore, latestLedger } from "./old-rpc.ts";
 
 const BASE = process.env.WALLET_BASE_URL;
 const TESTNET = "Test SDF Network ; September 2015";
-
-/**
- * Answers from RPC as if it had already deleted every event before the
- * cut-off, once `cut.at` is set. Registered when the context is created:
- * adding interception later waits on the prover's idle worker threads.
- */
-async function forgetBefore(ctx: BrowserContext, cut: { at: number }) {
-  await ctx.route("https://soroban-testnet.stellar.org/**", async (route) => {
-    try {
-      const req = route.request();
-      let body: { method?: string } | null = null;
-      try {
-        body = req.method() === "POST" ? (JSON.parse(req.postData() ?? "") as { method?: string }) : null;
-      } catch {
-        body = null;
-      }
-      if (!cut.at || (body?.method !== "getEvents" && body?.method !== "getHealth")) return await route.continue();
-      const cutoff = cut.at;
-      const res = await route.fetch();
-      const j = (await res.json()) as { result?: { oldestLedger?: number; events?: { ledger: number }[] } };
-      if (j.result) {
-        j.result.oldestLedger = Math.max(Number(j.result.oldestLedger ?? 0), cutoff);
-        if (j.result.events) j.result.events = j.result.events.filter((e) => Number(e.ledger) >= cutoff);
-      }
-      await route.fulfill({ response: res, json: j });
-    } catch {
-      // The request may already be gone (a reload aborted it): never wait on it.
-      void route.continue().catch(() => undefined);
-    }
-  });
-}
 
 async function wallet(ctx: BrowserContext, secret: string) {
   await ctx.addInitScript((c) => ((window as unknown as { __testWallet: unknown }).__testWallet = c), { secret, network: TESTNET, signsMessages: true });
@@ -76,8 +46,7 @@ test("the balance opens after RPC drops old events: from this browser, from a ba
   mark("paid");
 
   // RPC forgets everything up to now.
-  const latest = (await (await fetch("https://soroban-testnet.stellar.org", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) })).json()) as { result: { sequence: number } };
-  const cutoff = latest.result.sequence + 1;
+  const cutoff = (await latestLedger()) + 1;
   mark(`cut-off ledger ${cutoff}`);
   const book = await pa.evaluate(() => JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; invite: string });
   mark("read the payroll from the page");
