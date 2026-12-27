@@ -409,21 +409,21 @@ export function fetchFilteredEvents(r: Rpc, filters: EventFilter[], startLedger?
 
 async function fetchFiltered(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
   try {
-    return await fetchEventsFrom(r, filters, startLedger, endLedger);
+    return await fetchEventsFrom(r, filters, startLedger, endLedger, 0);
   } catch (e) {
-    // RPC prunes its oldest ledgers continuously; a start that fell out of the
-    // window between reading it and asking is refused. Re-read and retry once.
+    // RPC prunes its oldest ledgers continuously; a start that fell out of the window between
+    // reading it and asking is refused. Retry once with a margin, giving up the oldest few minutes.
     if (!/startLedger must be within/i.test(String((e as Error)?.message ?? e))) throw e;
-    return fetchEventsFrom(r, filters, startLedger, endLedger);
+    return fetchEventsFrom(r, filters, startLedger, endLedger, WINDOW_MARGIN);
   }
 }
 
-/** Ledgers kept between the start and RPC's oldest ledger, so the start is not pruned mid-request. */
+/** Ledgers kept between the start and RPC's oldest ledger on a retry, so the start is not pruned mid-request. */
 const WINDOW_MARGIN = 120;
 
-async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger?: number, endLedger?: number): Promise<SavedEvent[]> {
+async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger: number | undefined, endLedger: number | undefined, margin: number): Promise<SavedEvent[]> {
   const health = (await withRetry("getHealth", () => r.server.getHealth())) as { oldestLedger?: number; latestLedger?: number };
-  const oldest = Number(health.oldestLedger ?? 0) + WINDOW_MARGIN;
+  const oldest = Number(health.oldestLedger ?? 0) + margin;
   const start = Math.max(startLedger ?? oldest, oldest);
   // Nothing to read yet (a start after the latest ledger): no events, not an error.
   if (health.latestLedger !== undefined && start > Number(health.latestLedger)) return [];
