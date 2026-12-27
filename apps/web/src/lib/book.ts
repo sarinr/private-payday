@@ -68,8 +68,6 @@ export interface Book {
   vaultKept?: string;
   /** "Get paid": the demo company's stage, so a reload continues it. */
   demo?: { done?: boolean };
-  /** Unused since 0.2 activity moved to its own store; kept so older tabs still load. */
-  activity?: unknown[];
 }
 
 const KEY = "payday.book.v2";

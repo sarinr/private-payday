@@ -123,7 +123,7 @@ export function PayrollPage({ path }: { path: string }) {
   const st = useStart();
   const conn = useConnection();
   void path;
-  if (book && ![NEW.contracts.factory, NEW_CIRCLE?.contracts.factory].includes(book.factory)) return <OldDeployment />;
+  if (book && ![NEW.contracts.factory, NEW_CIRCLE.contracts.factory].includes(book.factory)) return <OldDeployment />;
   // One place per flow: the same component stays mounted from the start choice through the whole flow.
   const flow =
     book?.visitor === "temp" || (!book && st.go === "temp-paid") ? "temp-paid"

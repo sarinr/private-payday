@@ -44,7 +44,7 @@ import { fromJson, toJson } from "./keep.ts";
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
 export function dep() {
   const f = getBook()?.factory;
-  return f && NEW_CIRCLE && f === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW;
+  return f === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW;
 }
 export const C = () => dep().contracts;
 /** The unit of the payroll this tab works on. */
@@ -122,12 +122,11 @@ export async function newTempBook(rpc: Rpc, task: Book["task"], n: number, onSte
     version: 2,
     mode: "temp",
     task,
-    factory: (usdc ? NEW_CIRCLE! : NEW).contracts.factory,
+    factory: (usdc ? NEW_CIRCLE : NEW).contracts.factory,
     employer: { address: employer.publicKey(), secret: employer.secret() },
     fee: { address: fee.publicKey(), secret: fee.secret() },
     workers: workers.map((k) => ({ address: k.publicKey(), secret: k.secret(), root: hex32(randomScalar()), auditor: hex32(randomScalar()), joined: false })),
     team: workers.map((_, i) => ({ name: `Worker ${i + 1}` })),
-    activity: [],
   });
 }
 

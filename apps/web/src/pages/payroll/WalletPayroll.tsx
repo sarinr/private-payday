@@ -76,12 +76,12 @@ function KeysGate({ c, token, job, onUnlock }: { c: Connection; token: string; j
 
 /** Pay a team, step 1: the currency (it fixes the token the keys are made for). */
 function CurrencyChoice({ c }: { c: Connection }) {
-  const [choice, setChoice] = useState<"usdc" | "ptd">(NEW_CIRCLE ? "usdc" : "ptd");
+  const [choice, setChoice] = useState<"usdc" | "ptd">("usdc");
   return (
-    <Panel title="Pay salaries in" testid="currency" foot="The currency can't change once the company exists." action={<Btn onClick={() => setBook(newWalletBook(c.address, "pay", (choice === "usdc" && NEW_CIRCLE ? NEW_CIRCLE : NEW).contracts.factory))} testid="currency-go">Continue</Btn>}>
+    <Panel title="Pay salaries in" testid="currency" foot="The currency can't change once the company exists." action={<Btn onClick={() => setBook(newWalletBook(c.address, "pay", (choice === "usdc" ? NEW_CIRCLE : NEW).contracts.factory))} testid="currency-go">Continue</Btn>}>
       <fieldset className="radios">
         <legend className="vh">Currency</legend>
-        {NEW_CIRCLE && <label><input type="radio" name="cur" checked={choice === "usdc"} onChange={() => setChoice("usdc")} /> Circle testnet USDC: from your wallet, or from another chain</label>}
+        <label><input type="radio" name="cur" checked={choice === "usdc"} onChange={() => setChoice("usdc")} /> Circle testnet USDC: from your wallet, or from another chain</label>
         <label><input type="radio" name="cur" checked={choice === "ptd"} onChange={() => setChoice("ptd")} /> Test dollars from this demo's faucet</label>
       </fieldset>
     </Panel>
@@ -261,7 +261,7 @@ function FundGate({ address, children }: { address: string; children: ReactNode 
 export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: () => void }) {
   const c = useConnection();
   const book = useBook();
-  const token = (book?.factory && book.factory === NEW_CIRCLE?.contracts.factory ? NEW_CIRCLE! : NEW).contracts.token;
+  const token = (book?.factory && book.factory === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW).contracts.token;
   const keys = useHeldKeys(c?.address, token);
   const unlockJob = useJob("unlock");
   const unlock = useCallback(() => {

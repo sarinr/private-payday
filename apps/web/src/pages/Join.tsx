@@ -77,7 +77,7 @@ export function JoinPage() {
       const c = await new VaultClient(rpc, inv.vault).company();
       // The factory that created this vault: only a 0.2 factory can take a join.
       let factory = "";
-      for (const d of [NEW, NEW_CIRCLE]) if (d && !factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
+      for (const d of [NEW, NEW_CIRCLE]) if (!factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
       setCompany({ name: c.name, token: c.token, factory });
     })().catch(() => setCompany({ name: "This company", token: "", factory: "" }));
   }, [inv]);

@@ -16,7 +16,7 @@ const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const RUN_STATUS = ["Open", "Cancelled", "Funded", "Settled", "ClosedIncomplete"];
 
-const DEPLOYMENT_FILES = ["testnet-demo-v02.json", "testnet-circle-v02.json", "testnet-v02-test.json", "testnet-demo.json", "testnet-circle.json"];
+const DEPLOYMENT_FILES = ["testnet-demo-v02.json", "testnet-circle-v02.json", "testnet-demo.json", "testnet-circle.json"];
 const deployments: Deployment[] = DEPLOYMENT_FILES.map((f) => join(ROOT, "deployments", f))
   .filter((p) => existsSync(p))
   .map((p) => JSON.parse(readFileSync(p, "utf8")) as Deployment);
