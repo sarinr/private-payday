@@ -2,7 +2,7 @@
 // or, with temporary accounts, "Viewing as" to switch roles. "Connect wallet"
 // opens the Stellar Wallets Kit's own picker. After a reload the saved wallet
 // shows at once (no flash of "Connect wallet") and is checked without a popup.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Go, ProblemSlot } from "./ui.tsx";
 import { short } from "./kit.tsx";
 import { connectWallet, disconnectWallet, useConnection } from "../lib/wallet.ts";
@@ -20,7 +20,7 @@ interface Item {
   radio?: boolean;
 }
 
-function Menu({ label, items, testid, mark }: { label: string; items: Item[]; testid: string; mark?: "wait" }) {
+function Menu({ label, items, testid, mark }: { label: ReactNode; items: Item[]; testid: string; mark?: "wait" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -96,7 +96,7 @@ export function Header({ path }: { path: string }) {
       ...temp.workers.map((_, i) => ({ key: `worker${i + 1}`, text: `Worker ${i + 1}`, radio: true, on: view === `worker:${i}`, act: () => setView(`worker:${i}`) })),
       { key: "auditor", text: "Auditor", radio: true, on: view === "auditor", act: () => setView("auditor") },
     ];
-    right = <Menu label={`Viewing as ${viewName(view)}`} items={items} testid="viewing-as" />;
+    right = <Menu label={<><span className="lbl-vh">Viewing as </span>{viewName(view)}</>} items={items} testid="viewing-as" />;
   } else if (conn) {
     const items: Item[] = [
       { key: "copy", text: copied ? "Address copied" : "Copy address", act: () => void navigator.clipboard?.writeText(conn.address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => undefined) },
