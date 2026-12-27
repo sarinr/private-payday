@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# The wallet flows join companies on testnet through one shared auditor id: two runs at once
+# (a push and its pull request) slow each other's joins past the retries. One run at a time.
+concurrency:
+  group: web-testnet
+  cancel-in-progress: false
+
 jobs:
   web:
     name: Web app (build, checks, public pages, wallet flows)
