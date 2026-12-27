@@ -64,7 +64,7 @@ export function BackupLinks({ label, account, wallet, extra, onLoaded }: { label
         <Btn kind="link" onClick={() => input.current?.click()} testid="backup-load">Load backup</Btn>
       </span>
       <input ref={input} type="file" accept="application/json,.json" className="vh" tabIndex={-1} aria-hidden="true" data-testid="backup-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void load(f); }} />
-      <span className="small soft backup-note" role="status">{warn ? "This file holds your temporary account's test keys: anyone with it can spend this test money." : note ?? "\u00a0"}</span>
+      <span className="small soft backup-note" role="status">{warn ? (extra ? "This file holds your temporary account's test keys: anyone with it can spend this test money." : "This file holds balances and salaries in plain text. Keep it private.") : note ?? "\u00a0"}</span>
     </span>
   );
 }
