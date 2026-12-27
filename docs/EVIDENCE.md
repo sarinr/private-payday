@@ -2,6 +2,15 @@
 
 Every claim in the README and the docs, with the test or command that checks it and, where there is one, a Stellar testnet transaction. Numbers are measured, with their date. Transactions are on Stellar testnet (protocol 30); links go to stellar.expert.
 
+## Official runs
+
+| Claim | Test or command | Transaction |
+|---|---|---|
+| Test dollars, the official run (27 Dec 2026): five workers join with their own auditor keys; a payment one unit short fails on chain with error 20; the employer prepares and signs payday, and the employer and vault keys are dropped; an unrelated account uploads, checks and, on payday, pays all five; `VERIFIED`, 7 of 7, in 2 min 57 s for 1.82 XLM in fees | `pnpm exec tsx scripts/official-run.ts`; `pnpm verify` | [create company](https://stellar.expert/explorer/testnet/tx/ed020e5ac6e747be396c143e39565d516a16e05b6d2d4ac7b53499c530e324b6), [offers](https://stellar.expert/explorer/testnet/tx/0c722678b22e4acd848d52f5e674374df4925ea263c93c47268e23d9682f4a7b), [fund](https://stellar.expert/explorer/testnet/tx/dc66ee2e84fb19e9dafa51ff65c4538709bf7bec1774ee9178d10a4b4c940f46), [refused underpayment](https://stellar.expert/explorer/testnet/tx/10fa22531558fd444625345e2d6910307e5184c2c9b0f27daccab215177b89b5), [employer signs](https://stellar.expert/explorer/testnet/tx/5e6698e99a693ae552069ab6f3f8355865942425952a4c0cb3fe198b5c339ccd), [upload](https://stellar.expert/explorer/testnet/tx/ef9cf3c40600803da665eaf980595b6ace1ca3b7fb166bafd9bd71b1ba240127), [pay 1–3](https://stellar.expert/explorer/testnet/tx/f2d2554a71ab3cd41b1a5db4d7704c32d05c93238100833f082416999755cc15), [pay 4–5](https://stellar.expert/explorer/testnet/tx/b047f040f9bc5b754332d44609d448fc06ab467c39d93db199276e8913dbe4d8) |
+| Circle testnet USDC, two months on the current contracts (27 Dec 2026): December 2026 funded from Stellar (10.00), worker 1 ended their agreement, worker 4 joined, January 2027's roster built by the contract was agreements 2, 3 and 4, funded from Base Sepolia over CCTP (8.75 delivered for a burn of 8.751138 with a fast fee of 0.001138); worker 2 withdrew 1.00; both months `VERIFIED`, 7 of 7 | `EVM_KEY_FILE=… pnpm exec tsx scripts/circle-run.ts`; `pnpm verify CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F 202612` and `202701` | [fund December](https://stellar.expert/explorer/testnet/tx/0810c4dc59c7019268900b97286f8feebcc0a02951adebeabf6a4e519695504f), [end agreement](https://stellar.expert/explorer/testnet/tx/eec3b9268e18f0b6a679a64cfd9d4165fb1c5d1aa7badd037cf1bb97479ea9a4), [open January](https://stellar.expert/explorer/testnet/tx/a697abd737d12e74e4467e1f44d6cb71a1510470b3d992b665785a03312b1f01), [commit](https://stellar.expert/explorer/testnet/tx/f133fad2a70ed41dbce70cffe2f2167f6881244bd7393d6d9015848ab2437e22), [burn](https://sepolia.basescan.org/tx/0xa41251bbc1d76953bd943c8dd6c31a4581491dfa57bc577291c1736e9ff2274f), [delivery](https://stellar.expert/explorer/testnet/tx/c8482b1f51c9d30f0a2f86f20c524f4c5bf2b02e3b089c6a4b92687463f5a15b), [fund January](https://stellar.expert/explorer/testnet/tx/f74b53dff73d96858295f67e25c87485c3bf1b8245d8b79da9bbd6fba0d6b3e7), [withdrawal](https://stellar.expert/explorer/testnet/tx/4278139bf4530b011e9c3641c75a2bd6920665cee0368187f6968126dbf7200d) |
+| The "Try to underpay someone" target on the current contracts: worker A paid, worker B pending; the saved underpayment for B fails on chain with error 20 (27 Dec 2026) | `pnpm exec tsx scripts/cheat-run.ts`; `deployments/testnet-demo-v02.cheat.json`; `e2e/cheat.spec.ts` | [test submission](https://stellar.expert/explorer/testnet/tx/3e4d58b278ff0a3ba331acea62891afd77005f1d2961f850b20b3c382e0bda04) |
+| Check 6 works from the saved event copies after RPC drops the events | `pnpm test:live`: every official run, test dollars and Circle testnet USDC, current and earlier, is `VERIFIED` live and again with RPC returning no events, check 6 from `deployments/runs` (27 Dec 2026: 29 passed) | |
+
 ## Payments
 
 | Claim | Test or command | Transaction |
@@ -28,9 +37,9 @@ Every claim in the README and the docs, with the test or command that checks it 
 |---|---|---|
 | A worker's balances are rebuilt from token events through payments, a merge, a partial and a full withdrawal, and match the SDK's own openings | `pnpm --filter @payday/core test` (withdraw) | |
 | A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (24 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/facb57bbfbba9c4e3b4d5c617db6fb6f0a8a60093fd9c7066973ff230664a3b1), [partial](https://stellar.expert/explorer/testnet/tx/b586bc771f0b14c3b5cc730549129d5b51b01e25430ed2cfd417aec4a222fcbf), [rest](https://stellar.expert/explorer/testnet/tx/721f1d591aa6005abb29f3b5cfdb52ca317ed7c01ec6ae7c9d967169dc363776) |
-| In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/guest.spec.ts` | |
+| In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/payroll.spec.ts` | |
 
-## 0.2 web app and speed (26 December 2026)
+## Web app flows
 
 | Claim | Test or command | Result |
 |---|---|---|
@@ -44,7 +53,16 @@ Every claim in the README and the docs, with the test or command that checks it 
 | After a reload the saved wallet shows at once with no popup; a locked wallet is reported with a next step; disconnect clears it | `e2e/wallet.spec.ts` | Passed |
 | "Get paid" with a wallet continues the demo company after a reload at every step | `e2e/wallet.spec.ts`, Chrome | Passed, 4.2 minutes. It failed twice in CI before two fixes: a resumed step could reuse an account sequence number (now built again), and a reload while the offers were in flight sent them again (offers are now written down first and adopted from chain) |
 | Every flow in Chromium, Firefox and WebKit, at desktop and phone sizes: the temporary-account payroll, get paid, the wallet employer with invited workers (sign, decline, withdraw, send, storage blocked, reloads), wallet get paid, a wallet that can't sign messages, the wrong network, declining, a locked wallet after a reload; plus underpay, check and salary proof | `e2e/payroll.spec.ts`, `e2e/wallet.spec.ts` (`PAYROLL_BROWSERS`, `WALLET_BASE_URL`), `e2e/cheat.spec.ts`, `e2e/verify.spec.ts`, `e2e/proof.spec.ts`, local production builds | Firefox, phone Firefox, WebKit and phone WebKit: payroll 2 of 2 and wallet 6 of 6 each, 26 Dec 2026, with no prover crash. Chrome and phone Chrome: wallet 6 of 6, payroll 2 of 2 (phone after the layout fix above). Public pages in Firefox and WebKit: 50 passed |
+| The header never overlaps or scrolls sideways at any width from 320 to 1100 px, in steps of 20, with "Connect wallet", a connected address and "Viewing as Employer", also with a visible scrollbar. Before the fix, "Check" and "Connect wallet" overlapped at 500 px | `e2e/header.spec.ts`, Chromium, Firefox and WebKit (27 Dec 2026) | 12 passed locally. In CI on Linux the connected address first dropped below the brand at 320 px (wider fonts); the smallest sizes now leave 36 px spare in Chromium |
+| A temporary account's backup opens its money in a clean browser whose RPC has dropped every earlier event, and a withdrawal works there | `e2e/wallet.spec.ts` (Cy), with `e2e/old-rpc.ts` | Passed in Chrome (27 Dec 2026): 2,500.00 opened from the backup, withdrew 20.00, 2,480.00. Its first run showed "Unknown" after the withdrawal: event reads started 120 ledgers after RPC's oldest ledger, so the withdrawal was never read; reads now start at the oldest ledger |
+| After RPC drops old events, a wallet's balance opens from the state the browser kept, and from a backup in a clean browser; with neither, the page says so | `e2e/history.spec.ts` | Passed (26 Dec 2026): opened 4 s after a reload |
+| "Get paid" from a fresh start sends exactly one join per visitor, with no failed transaction, and one wallet approval per step | `e2e/getpaid-start.spec.ts --repeat-each 10` | 26 Dec 2026: 10 of 10 with temporary accounts and 10 of 10 with the test wallet locally; 5 of 5 on the preview |
+| Two months in a row, with temporary accounts and with a wallet: prepared payday both times, both months 7 of 7, two salaries in My pay | `e2e/payroll.spec.ts`, `e2e/wallet.spec.ts` | Passed in Chromium, Firefox and WebKit, desktop and phone (26 Dec 2026); wallet flows rerun in phone Chrome and phone Firefox on 27 Dec 2026: 12 of 12 passed, both two-month payrolls verified |
 | The production build has only the offered wallet modules, no test wallet, no WalletConnect, Ledger, Trezor or HOT, and nothing remote; the CSP allows exactly what the page uses | `pnpm --filter @payday/web check:bundle`, `check:csp` | Pass |
+
+## Browser proving
+
+In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened twice more on 24 Dec 2026, once in a live run with five payrolls proving in parallel and once in the first attempt of the CI testnet-demo run (the rerun passed). In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. The runs are under [History](#history).
 
 ## Contracts
 
@@ -83,6 +101,8 @@ Every claim in the README and the docs, with the test or command that checks it 
 
 ## Circle testnet USDC
 
+The rows below up to the issuer flags are the earlier deployment's run (24 Dec 2026); the current run is under [Official runs](#official-runs).
+
 | Claim | Test or command | Transaction |
 |---|---|---|
 | Circle lists `USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` for Stellar testnet; its asset contract, derived from code and issuer, is `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`, symbol `USDC`, 7 decimals, not wasm | [Circle's USDC addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) (read 24 Dec 2026); `scripts/deploy.ts --profile testnet-circle` stops on any other address; `pnpm check:build` | |
@@ -100,9 +120,9 @@ Every claim in the README and the docs, with the test or command that checks it 
 | Claim | Test or command |
 |---|---|
 | A worker's proof file is checked against chain data only and gives "Paid" with the worker, company, month and amount; the amount changed by one unit, `r_a` changed, another worker, another agreement, another period, an unpaid item, an unknown factory, a malformed or oversized file, and an RPC failure each give their own result | `packages/core/test/salary-proof.test.ts` (25 tests) |
-| The file holds the network, factory, vault, period, agreement id, worker, `v` and `r_a`, and no key | `packages/core/test/salary-proof.test.ts`; `e2e/guest.spec.ts` checks the downloaded file against every guest key |
+| The file holds the network, factory, vault, period, agreement id, worker, `v` and `r_a`, and no key | `packages/core/test/salary-proof.test.ts`; `e2e/payroll.spec.ts` reads the downloaded file |
 | End to end on testnet: a paid worker opens their sealed terms from chain, writes a proof, and `pnpm payday proof <file>` says Paid; a copy with the amount changed by 10 units does not match | `pnpm run proof:testnet` (24 Dec 2026; the files are deleted after) |
-| In the browser, the worker sees the warning and downloads the file; a separate browser context opens `/proof`, picks it and sees Paid with the salary; a changed copy does not match; neither screen puts the salary or `r_a` in the console, a URL, a request or browser storage | `e2e/guest.spec.ts` |
+| In the browser, the worker sees the warning and downloads the file, which holds the salary; no salary appears in the console or a URL | `e2e/payroll.spec.ts` |
 | `/proof` gives clear messages for broken and oversized files, "could not check" when RPC is down, and sends no file content anywhere | `e2e/proof.spec.ts` |
 
 ## Verification and the CLI
@@ -132,7 +152,9 @@ Every claim in the README and the docs, with the test or command that checks it 
 | On Ubuntu 24.04 (GitHub Actions, no caches) `pnpm install && pnpm demo` ends in `VERIFIED`: 2 min 30 s wall time, peak memory 392 MiB, and after the redesign 2 min 33 s, 400 MiB, with the browser tests passing (23 Dec 2026) | [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781), [testnet-demo after the redesign](https://github.com/sarinr/private-payday/actions/runs/51333371947) (`time.txt` in each artifact) |
 | On the same runner the contract build, tests, clippy and wasm hash check pass, and the web app's browser tests pass in Chromium, Firefox and WebKit | [contracts](https://github.com/sarinr/private-payday/actions/runs/51295374954), [web](https://github.com/sarinr/private-payday/actions/runs/51295374979), [testnet-demo](https://github.com/sarinr/private-payday/actions/runs/51295375781) |
 
-## Web app
+## History
+
+### Earlier web app (before the redesign)
 
 Browser tests run with Playwright against the production build, served with the production headers (`apps/web/scripts/serve-dist.mjs`), and against Stellar testnet: `pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e`.
 
@@ -200,3 +222,24 @@ Proving time in the browser, measured on 23 December 2026 on the development mac
 | Firefox | 1.52 s, 1.15 s | 1.83 s, 2.01 s |
 | WebKit | 1.35 s, 0.96 s | 1.68 s, 1.94 s |
 
+## Earlier deployments
+
+The first deployment (test dollars and Circle testnet USDC) stays on testnet, and its check links keep working: verification asks every known factory, these included. Its code is in `deployments/wasm/v0.1`.
+
+| Contract | Address |
+|---|---|
+| Payday factory | [`CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ`](https://stellar.expert/explorer/testnet/contract/CAD5KLANZ33BRT3W4IE2RJ7YR7MRHCF4TMCUH3HCUMPQTM5JCKBJNBDQ) |
+| Payroll vault, official run | [`CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS`](https://stellar.expert/explorer/testnet/contract/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS) |
+| Confidential token | [`CCRGUXYMZRTHFIC6EO4WBKHODOMWW7AGI6JVIJ5VDNG4CBFRYPPK5FBN`](https://stellar.expert/explorer/testnet/contract/CCRGUXYMZRTHFIC6EO4WBKHODOMWW7AGI6JVIJ5VDNG4CBFRYPPK5FBN) |
+| Proof verifier | [`CA2OCYUQ5XH3O3IQUBRLSDIXNSDYSC64RVMP7WQPCASE35H4MKXQONVE`](https://stellar.expert/explorer/testnet/contract/CA2OCYUQ5XH3O3IQUBRLSDIXNSDYSC64RVMP7WQPCASE35H4MKXQONVE) |
+| Auditor registry | [`CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS`](https://stellar.expert/explorer/testnet/contract/CBTHIRCMGF7HP6L2UWNCDW32BMI6ZSC46LBFVFSQ6EDN4CB2UMFLRVPS) |
+| Test dollar (PTD) | [`CA3HVVUDV7XSKWKHB6V34PWG4QFNTL7P7C6ZLLNU5FHDEX2AGJ3ZDI76`](https://stellar.expert/explorer/testnet/contract/CA3HVVUDV7XSKWKHB6V34PWG4QFNTL7P7C6ZLLNU5FHDEX2AGJ3ZDI76) |
+| Circle testnet USDC factory | [`CC2TLOSCDMU4H5US2M3QQQQOMFR6KEWXYCSBCPRWH4CC4B5C6FT44EUG`](https://stellar.expert/explorer/testnet/contract/CC2TLOSCDMU4H5US2M3QQQQOMFR6KEWXYCSBCPRWH4CC4B5C6FT44EUG) |
+| Circle testnet USDC confidential token | [`CBMWM2X7K3ZRABZNJ5NIDMXG4POKOT5PLJ4K66FC2QVVZFSHTG6UZT5T`](https://stellar.expert/explorer/testnet/contract/CBMWM2X7K3ZRABZNJ5NIDMXG4POKOT5PLJ4K66FC2QVVZFSHTG6UZT5T) |
+| Circle testnet USDC run vault | [`CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G`](https://stellar.expert/explorer/testnet/contract/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G) |
+
+All addresses are in [`deployments/testnet-demo.json`](../deployments/testnet-demo.json) and [`deployments/testnet-circle.json`](../deployments/testnet-circle.json).
+
+- Official run, December 2026: [check](https://private-payday.pages.dev/verify/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS/202612); transactions [open](https://stellar.expert/explorer/testnet/tx/56cdbc9d91e7e16bd9427f53378fbca1b27176de776db4074b55cde9ff1a4c78), [fund](https://stellar.expert/explorer/testnet/tx/c71deed5619eee1b47aae966068932e35ed3fe09e356a8e64f52c6fb57472352), [first payment](https://stellar.expert/explorer/testnet/tx/a1217fabb5801a9558b95d156d1f860adad33aea817057b9fe452c63a09fc0d1), [rejected underpayment](https://stellar.expert/explorer/testnet/tx/6614f103580b033ddeb11106d6b349d2555f6167cb60a505275740aeb60eb4ba).
+- Circle testnet USDC, two months: [December 2026](https://private-payday.pages.dev/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202612) and [January 2027](https://private-payday.pages.dev/verify/CAZDRR62K5EOO2WM5GOYDZZLMAESP5WSGYTELDLKVGEAZPKQQHIKIC4G/202701); transactions [fund December](https://stellar.expert/explorer/testnet/tx/900ab76a6d48e47d1c7f10498164f9db16adb27e4e653f4026b28b88d25d302c), [worker ends agreement](https://stellar.expert/explorer/testnet/tx/49414b887720b0a5914e5eaa818223506b4f63a0d17947298e33b17797b5d8a2), [open January](https://stellar.expert/explorer/testnet/tx/9e4f02328d296adfbbee45881b175757886e97763afb6de39888cd20dcae0d39), [fund January](https://stellar.expert/explorer/testnet/tx/92bf8147d8379aec2bd22b9aea71e351d1d970a7fcdc4fa9c12bacb74bdc6a8e), [withdrawal](https://stellar.expert/explorer/testnet/tx/2a7ae2c4e7ccd417a488291047105ab8e8280c63e4f22ac9cb1b3779b86ad550).
+- The earlier "Try to cheat" target: [`deployments/testnet-demo.cheat.json`](../deployments/testnet-demo.cheat.json).
