@@ -159,7 +159,7 @@ In the Money step, choose an EVM testnet under **Pay from**. The employer commit
 
 ```sh
 pnpm payday fund <vault> <period> --from "Base Sepolia" --evm-key <file>
-pnpm payday routes      # checks all 23 routes on chain, read-only
+pnpm payday routes      # checks every route Circle lists, read-only
 ```
 
 Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer. The results are in [`docs/cctp-routes.json`](docs/cctp-routes.json).
