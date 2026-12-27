@@ -66,5 +66,62 @@
     "auditors: grant manager to factory": "https://stellar.expert/explorer/testnet/tx/f2cd5d2e16374a615c05928abb051ec6034979acd1e8783871dd9e177d16356a",
     "auditors: revoke deployer manager": "https://stellar.expert/explorer/testnet/tx/d850eb28c21012beed3a33458cd04415b38294d2f9e4642f531098de811fced2",
     "auditors: renounce admin": "https://stellar.expert/explorer/testnet/tx/022fe68542519e519e6da7ad0811cc7a6aac072b856de38e13d20ab01c178215"
+  },
+  "runs": {
+    "employer": "GDMCWGVKITOZMILNRUL6UXQQK3H2ITCLXIG2GFLOUZPZTTQZ3U75Q77V",
+    "vault": "CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F",
+    "periods": [
+      202612,
+      202701
+    ],
+    "funding": {
+      "202612": "Stellar",
+      "202701": "Base Sepolia over Circle CCTP V2"
+    },
+    "leaver": {
+      "worker": "GB5PV2QAKVVKH4QPN54BA4Y7DFZX7CST5ASRHXV236DZCSIAWKMIBWLL",
+      "agreement_id": 1,
+      "last_period": 202612
+    },
+    "joiner": {
+      "worker": "GDAF3EWHFOPQ2ZA36TDDM4RFPIIODU2AVYX4LCOAVJ5ZI6GTV2J2PEPJ",
+      "agreement_id": 4,
+      "start_period": 202701
+    },
+    "withdrawal": {
+      "worker": "GDIV3RDCG2QFQ4IGR22BPOAU75K5SQU3YRSSGPJ2P2IDIDG4SKQPO5DL",
+      "amount_units": "10000000",
+      "tx": "https://stellar.expert/explorer/testnet/tx/4278139bf4530b011e9c3641c75a2bd6920665cee0368187f6968126dbf7200d",
+      "merge_tx": "https://stellar.expert/explorer/testnet/tx/201f4e2583c8df79fc135ae25eb30525ab1acf6e4211d153347ef940ba5b2893"
+    },
+    "transactions": {
+      "create company": "https://stellar.expert/explorer/testnet/tx/f4f4a0437110bf6c777f1623bf1c7c3659614a30d497f2496e91620143f96807",
+      "worker 1 joins": "https://stellar.expert/explorer/testnet/tx/e2e9aac53d3035807d4718664b726d046fda4d7b100234500a0780f86f11625d",
+      "worker 2 joins": "https://stellar.expert/explorer/testnet/tx/77a82f275c0f0bd85ad5293f73d54423c72e51449dea7d2d979be4073010a199",
+      "worker 3 joins": "https://stellar.expert/explorer/testnet/tx/bca24a915b7f7ff4f2270535054454863de37ddb6e3cf7a9dd9befe5a4bc4369",
+      "offers (one transaction)": "https://stellar.expert/explorer/testnet/tx/27b199a9bdae754691f38c80d0e8df25e713a552998aa08e14ee4eaac3a1a739",
+      "worker 1 accepts agreement #1": "https://stellar.expert/explorer/testnet/tx/dd1e17ae85e0c2172dd1b674cf1d5ba852fd7958250b6d96319b99a441cb6dd7",
+      "worker 2 accepts agreement #2": "https://stellar.expert/explorer/testnet/tx/2b6644106ef27ccb5d897e0147144ab472f9fd2a86d79e82603267c737afa0e2",
+      "worker 3 accepts agreement #3": "https://stellar.expert/explorer/testnet/tx/16c800764157bf357c98d48d410f2df4a0f7d952bce9bc1dd5a5d5297e830024",
+      "202612 open run": "https://stellar.expert/explorer/testnet/tx/80f6524ffc92d6cf891f679020f54244e56c68359b580ee05f843e88c32e4a03",
+      "202612 fund run from Stellar": "https://stellar.expert/explorer/testnet/tx/0810c4dc59c7019268900b97286f8feebcc0a02951adebeabf6a4e519695504f",
+      "202612 pay worker 1": "https://stellar.expert/explorer/testnet/tx/f1e7fece4b998f969737cf39faa0c4fd0e3035279551be5599175a2dec19f3bb",
+      "202612 pay worker 2": "https://stellar.expert/explorer/testnet/tx/39831bb3248723338f3ff8bc1fdd2eaa936a958d748db1c48df4d83b7c478564",
+      "202612 pay worker 3": "https://stellar.expert/explorer/testnet/tx/01013f176f4bb42d000e21a11061290bd255eee4bc7959c123d68d14231427ec",
+      "worker 1 ends agreement": "https://stellar.expert/explorer/testnet/tx/eec3b9268e18f0b6a679a64cfd9d4165fb1c5d1aa7badd037cf1bb97479ea9a4",
+      "worker 4 joins": "https://stellar.expert/explorer/testnet/tx/cf4c8ed1f059f751f44c939504e9eb65c4f242ce05060582007a96c7ec4dcc18",
+      "worker 4 accepts agreement #4": "https://stellar.expert/explorer/testnet/tx/d8b990d5b9d81410937c23e6ba5cc0a4d73d8d16b4c5b111daf0f504fdcd01fc",
+      "202701 open run": "https://stellar.expert/explorer/testnet/tx/a697abd737d12e74e4467e1f44d6cb71a1510470b3d992b665785a03312b1f01",
+      "202701 commit funding": "https://stellar.expert/explorer/testnet/tx/f133fad2a70ed41dbce70cffe2f2167f6881244bd7393d6d9015848ab2437e22",
+      "202701 Base Sepolia burn": "https://sepolia.basescan.org/tx/0xa41251bbc1d76953bd943c8dd6c31a4581491dfa57bc577291c1736e9ff2274f",
+      "202701 delivery on Stellar": "https://stellar.expert/explorer/testnet/tx/c8482b1f51c9d30f0a2f86f20c524f4c5bf2b02e3b089c6a4b92687463f5a15b",
+      "202701 fund run from the vault balance": "https://stellar.expert/explorer/testnet/tx/f74b53dff73d96858295f67e25c87485c3bf1b8245d8b79da9bbd6fba0d6b3e7",
+      "202701 pay worker 2": "https://stellar.expert/explorer/testnet/tx/f0ef25d20683aef4f0c212518901f40d2d4d958b8f17a308706d640533647d57",
+      "202701 pay worker 3": "https://stellar.expert/explorer/testnet/tx/0bb0915faeac7d5ca73d98e4bd38befaa8f733d08d7f7a40767cf18ef2bee065",
+      "202701 pay worker 4": "https://stellar.expert/explorer/testnet/tx/538f075d4a7d659848a523d396c1b02aaa644b6501fe33944f9dd05a422cb26e",
+      "worker 2 USDC trustline": "https://stellar.expert/explorer/testnet/tx/7a00cb85c3d91b4d73bef9b0ab6bbf69526047f74ffa4c369dd5a04d994c2fa3",
+      "worker 2 merge": "https://stellar.expert/explorer/testnet/tx/201f4e2583c8df79fc135ae25eb30525ab1acf6e4211d153347ef940ba5b2893",
+      "worker 2 withdraws 1 USDC": "https://stellar.expert/explorer/testnet/tx/4278139bf4530b011e9c3641c75a2bd6920665cee0368187f6968126dbf7200d"
+    }
   }
 }
