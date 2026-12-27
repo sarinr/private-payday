@@ -2,7 +2,7 @@
 // The vault must reject it with error 20 (PaymentDoesNotMatchAgreement).
 import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import { TxFailed, keypairSigner, sc, unhex, type Rpc, type Signer } from "@payday/core";
-import { CHEAT, DEPLOYMENT, FRIENDBOT_URL } from "../config.ts";
+import { CHEAT, FRIENDBOT_URL, NEW } from "../config.ts";
 
 export type CheatStep = "account" | "pricing" | "submitting";
 
@@ -33,7 +33,7 @@ export async function fundWithFriendbot(rpc: Rpc, address: string): Promise<void
 
 /** The resource fee of a small state write, priced now by simulation. */
 export async function probeFee(rpc: Rpc, payer: string): Promise<bigint> {
-  const op = new Contract(DEPLOYMENT.contracts.underlying).call("mint", sc.addr(payer), sc.i128(10n));
+  const op = new Contract(NEW.contracts.underlying).call("mint", sc.addr(payer), sc.i128(10n));
   return BigInt((await rpc.simulate(op, payer)).minResourceFee);
 }
 

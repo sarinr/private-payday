@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import { H, randomScalar, scalarMul } from "stellar-confidential-token-sdk";
 import { buildPayment, buildRegistration, newAccountKeys } from "@payday/core";
-import { DEPLOYMENT } from "../config.ts";
+import { NEW } from "../config.ts";
 import { proverInfo, timings, workerProvers, type ProverInfo } from "../prover/client.ts";
 import { useJob } from "../lib/job.ts";
 import { Btn, Panel } from "../components/kit.tsx";
@@ -21,7 +21,7 @@ export function ProverCheck() {
       setDone(null);
       const i = await proverInfo();
       setInfo(i);
-      const keys = newAccountKeys(DEPLOYMENT.contracts.token);
+      const keys = newAccountKeys(NEW.contracts.token);
       step("Making a registration proof (the first one also loads the prover)…");
       const t0 = performance.now();
       await buildRegistration(workerProvers, keys, Keypair.random().publicKey());
