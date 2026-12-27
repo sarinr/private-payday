@@ -26,6 +26,7 @@
     "./payroll": "./src/payroll.ts",
     "./verify": "./src/verify-cmd.ts",
     "./demo": "./src/demo.ts",
-    "./preflight": "./src/preflight.ts"
+    "./preflight": "./src/preflight.ts",
+    "./fund": "./src/plan-cmd.ts"
   }
 }

@@ -195,16 +195,30 @@ export async function fundCommand(argv: string[]): Promise<number> {
   const from = flag(argv, "from");
   const keyPath = flag(argv, "evm-key");
   if (!vault || !p || !from || !keyPath) throw new Error("usage: payday fund <vault> <period> --from <chain> --evm-key <file with { key }, mode 600> [--standard]");
+  const rpc = await new Rpc(process.env.RPC_URL ?? "https://soroban-testnet.stellar.org").init();
+  await fundFromEvm(rpc, vault, Number(p), from, keyPath, { standard: argv.includes("--standard"), log: console.log });
+  return 0;
+}
+
+export interface EvmFunding {
+  burnTx: string;
+  burnLink: string;
+  mintTx: string;
+  fundTx: string;
+}
+
+/** Burns on the EVM testnet, waits for Circle's attestation, delivers on Stellar and funds the committed run. */
+export async function fundFromEvm(rpc: Rpc, vault: string, period: number, from: string, keyPath: string, opts: { standard?: boolean; log?: (s: string) => void } = {}): Promise<EvmFunding> {
+  const log = opts.log ?? (() => undefined);
   const chain = FUNDING_CHAINS.find((c) => c.name.toLowerCase() === from.toLowerCase() || String(c.domain) === from);
   if (!chain) throw new Error(`unknown route ${from}; run payday routes`);
-  const fast = !argv.includes("--standard") && chain.fast;
-  const rpc = await new Rpc(process.env.RPC_URL ?? "https://soroban-testnet.stellar.org").init();
+  const fast = !opts.standard && chain.fast;
   const vc = new VaultClient(rpc, vault);
-  const cm = await vc.commitment(Number(p));
-  if (!cm) throw new Error(`no funding commitment for ${p}: the employer commits the total first`);
+  const cm = await vc.commitment(period);
+  if (!cm) throw new Error(`no funding commitment for ${period}: the employer commits the total first`);
   const bps = fast ? await fetchFeeBps(chain.domain, true) : 0;
   const plan = planBurn(chain, vault, cm.total, bps, fast);
-  console.log(`${chain.name} → Stellar, ${fast ? "fast" : "standard"}: send ${plan.amount} (6 decimals), fee ${plan.fee}, maxFee ${plan.maxFee}`);
+  log(`${chain.name} → Stellar, ${fast ? "fast" : "standard"}: send ${plan.amount} (6 decimals), fee ${plan.fee}, maxFee ${plan.maxFee}`);
   const v = await import("@payday/core/evm");
   const account = v.privateKeyToAccount(readSecretFile<{ key: `0x${string}` }>(keyPath).key);
   const ch = v.defineChain({ id: chain.chainId, name: chain.name, nativeCurrency: { name: "native", symbol: "N", decimals: 18 }, rpcUrls: { default: { http: [chain.rpc] } } });
@@ -214,7 +228,8 @@ export async function fundCommand(argv: string[]): Promise<number> {
   await pub.waitForTransactionReceipt({ hash: appr });
   const burn = await wallet.writeContract({ address: CCTP.tokenMessenger, abi: DEPOSIT_FOR_BURN_WITH_HOOK_ABI, functionName: "depositForBurnWithHook", args: [plan.amount, CCTP.stellarDomain, plan.mintRecipient, chain.usdc, plan.destinationCaller, plan.maxFee, fast ? 1000 : 2000, v.toHex(plan.hookData)] });
   await pub.waitForTransactionReceipt({ hash: burn });
-  console.log(`burn: ${chain.explorer}/tx/${burn}`);
+  const burnLink = `${chain.explorer}/tx/${burn}`;
+  log(`burn: ${burnLink}`);
   let a = await fetchAttestation(chain.domain, burn);
   while (!a) {
     await new Promise((r) => setTimeout(r, 5000));
@@ -222,10 +237,10 @@ export async function fundCommand(argv: string[]): Promise<number> {
   }
   const fee = await feeAccount(rpc);
   const m = await rpc.send(fee, new Contract(CCTP.forwarder).call("mint_and_forward", xdr.ScVal.scvBytes(Buffer.from(a.message.slice(2), "hex")), xdr.ScVal.scvBytes(Buffer.from(a.attestation.slice(2), "hex"))), "mint_and_forward");
-  console.log(`delivered to the vault: ${tx(m.hash)}`);
-  const f = await rpc.send(fee, vc.fundFromBalanceOp(Number(p)), "fund_from_balance");
-  console.log(`run funded from the vault's balance: ${tx(f.hash)}`);
-  return 0;
+  log(`delivered to the vault: ${tx(m.hash)}`);
+  const f = await rpc.send(fee, vc.fundFromBalanceOp(period), "fund_from_balance");
+  log(`run funded from the vault's balance: ${tx(f.hash)}`);
+  return { burnTx: burn, burnLink, mintTx: m.hash, fundTx: f.hash };
 }
 
 /** payday routes: the read-only check of every funding route. */
