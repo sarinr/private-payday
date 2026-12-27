@@ -55,7 +55,7 @@ export function writeSecretFile(path: string, data: unknown) {
 
 async function deploymentOf(rpc: Rpc, vault: string): Promise<Deployment> {
   const { FactoryClient } = await import("@payday/core");
-  for (const f of ["testnet-demo-v02.json", "testnet-circle-v02.json", ...KNOWN_DEPLOYMENTS]) {
+  for (const f of KNOWN_DEPLOYMENTS) {
     const p = join(ROOT, "deployments", f);
     if (!existsSync(p)) continue;
     const d = JSON.parse(readFileSync(p, "utf8")) as Deployment;

@@ -55,7 +55,7 @@ export function formatReport(r: VerificationReport, explorer: string): string {
 }
 
 /** Deployment files the CLI knows, in order: the first is the default. */
-export const KNOWN_DEPLOYMENTS = ["testnet-demo.json", "testnet-circle.json", "testnet-demo-v02.json", "testnet-circle-v02.json"];
+export const KNOWN_DEPLOYMENTS = ["testnet-demo-v02.json", "testnet-circle-v02.json", "testnet-demo.json", "testnet-circle.json"];
 
 export const exitCode = (r: VerificationReport) => EXIT_CODES[r.result];
 
@@ -81,7 +81,7 @@ export async function verifyCommand(argv: string[]): Promise<number> {
     // No arguments: the official run saved in the repo. Reads only.
     vault = dep.official_run.vault;
     periodStr = String(dep.official_run.period);
-    console.log(`Verifying the official demo run (deployments/runs/${vault}-${periodStr}.json)\n`);
+    console.log(`Verifying the official run (deployments/runs/${vault}-${periodStr}.json)\n`);
   }
   if (!vault || !periodStr) {
     console.error("usage: payday verify [<vault> <period>] [--deployment deployments/testnet-demo.json] [--saved file] [--rpc url] [--json]");
