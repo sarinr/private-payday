@@ -62,5 +62,32 @@
     "auditors: grant manager to factory": "https://stellar.expert/explorer/testnet/tx/279981960c5cfed781c0ef912051f5f44257cddc46c491d898e0dfac3fe6a037",
     "auditors: revoke deployer manager": "https://stellar.expert/explorer/testnet/tx/213139f93b05524b6ec3ec77a7eb0f809687739e4f515bc814b56f002b49d512",
     "auditors: renounce admin": "https://stellar.expert/explorer/testnet/tx/f803432439be193e34dc4ac3be17a38d5355d576145caf9936f1f73019b471ab"
+  },
+  "official_run": {
+    "vault": "CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE",
+    "period": 202612,
+    "transactions": {
+      "create company": "https://stellar.expert/explorer/testnet/tx/ed020e5ac6e747be396c143e39565d516a16e05b6d2d4ac7b53499c530e324b6",
+      "worker 1 joins": "https://stellar.expert/explorer/testnet/tx/0c5d88b5e2f9d1192e480dc2bcd74dbd60da89c8e4c2a7c157c61b4d64d69093",
+      "worker 2 joins": "https://stellar.expert/explorer/testnet/tx/a7367bd58d95bd2d26104cdba1e938200a48755a6480d5fc97eb764b216a9f28",
+      "worker 3 joins": "https://stellar.expert/explorer/testnet/tx/8189609e2902dee3e2b500f8703be24b18160d0ffc926edbdbdbb4cd1e45fc50",
+      "worker 4 joins": "https://stellar.expert/explorer/testnet/tx/22d7fa4761c0acfc56aa1621e0a3827839baa7376e7a094b3b243ed430ddcf90",
+      "worker 5 joins": "https://stellar.expert/explorer/testnet/tx/7b4fc2b5b90fac2d702146be2e2e4a8231a2239108b4ccfd840f77a08db99e32",
+      "offers (one transaction)": "https://stellar.expert/explorer/testnet/tx/0c722678b22e4acd848d52f5e674374df4925ea263c93c47268e23d9682f4a7b",
+      "worker 1 accepts agreement #1": "https://stellar.expert/explorer/testnet/tx/b4fb8f721e1bad02fd369820741b90ea0bc4e80a4766ee0a981b6a422c857376",
+      "worker 2 accepts agreement #2": "https://stellar.expert/explorer/testnet/tx/43081e3896ad44c728a78d6eb4c06f4304b865ced5d73cc57282c3051fd5f773",
+      "worker 3 accepts agreement #3": "https://stellar.expert/explorer/testnet/tx/1928d7ef63e4a8af3e07388b89eee8a8a8e06aeda847a94d6f6761742198de49",
+      "worker 4 accepts agreement #4": "https://stellar.expert/explorer/testnet/tx/9bb1c1c248623b3833e16835b8c1e6077bdb8eefa11719606c2cff5d0693c591",
+      "worker 5 accepts agreement #5": "https://stellar.expert/explorer/testnet/tx/bf061bf8724851975df4d64112794d8dee431d4edf5b89922f18a79f16b03fbe",
+      "open run": "https://stellar.expert/explorer/testnet/tx/615ca58c6ab90f2ee83bd168281813963cae36650df82a384c8a03e3bb66828a",
+      "fund run": "https://stellar.expert/explorer/testnet/tx/dc66ee2e84fb19e9dafa51ff65c4538709bf7bec1774ee9178d10a4b4c940f46",
+      "rejected underpayment": "https://stellar.expert/explorer/testnet/tx/10fa22531558fd444625345e2d6910307e5184c2c9b0f27daccab215177b89b5",
+      "employer signs the plan": "https://stellar.expert/explorer/testnet/tx/5e6698e99a693ae552069ab6f3f8355865942425952a4c0cb3fe198b5c339ccd",
+      "upload payments 1-5": "https://stellar.expert/explorer/testnet/tx/ef9cf3c40600803da665eaf980595b6ace1ca3b7fb166bafd9bd71b1ba240127",
+      "check payments to #3": "https://stellar.expert/explorer/testnet/tx/fbaedbf6524790b7c36d2aa6eb75bdcbc513f935ee382cc9b4467f1ce7505536",
+      "check payments to #5": "https://stellar.expert/explorer/testnet/tx/9f07c403f798ce5be905c91d2bcb72f1b68c2b280d56b86594c8fdb00699a569",
+      "pay workers 1-3 (unrelated account)": "https://stellar.expert/explorer/testnet/tx/f2d2554a71ab3cd41b1a5db4d7704c32d05c93238100833f082416999755cc15",
+      "pay workers 4-5 (unrelated account)": "https://stellar.expert/explorer/testnet/tx/b047f040f9bc5b754332d44609d448fc06ab467c39d93db199276e8913dbe4d8"
+    }
   }
 }
