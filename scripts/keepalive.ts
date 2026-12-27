@@ -1,5 +1,5 @@
 // Extends the lifetime of everything verification and the underpay target read, in every known deployment;
-// archived entries are restored first. Prints the cost; --yes submits. Usage: pnpm keepalive:testnet [--days 60] [--yes]
+// archived entries are restored first. Prints the cost; --yes submits. Usage: pnpm keepalive:testnet [--days 60] [--only <profiles>] [--yes]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc as rpcNs, xdr } from "@stellar/stellar-sdk";
@@ -31,7 +31,8 @@ const runsDir = join(ROOT, "deployments/runs");
 if (existsSync(runsDir)) {
   for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json"))) saved.push(JSON.parse(readFileSync(join(runsDir, f), "utf8")) as SavedRun);
 }
-const deps = ["testnet-demo-v02", "testnet-circle-v02", "testnet-demo", "testnet-circle"].filter((p) => existsSync(deploymentPath(p))).map((p) => loadDeployment(p));
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]!.split(",") : null;
+const deps = ["testnet-demo-v02", "testnet-circle-v02", "testnet-demo", "testnet-circle"].filter((p) => existsSync(deploymentPath(p)) && (!only || only.includes(p))).map((p) => loadDeployment(p));
 for (const d of deps) {
   const runs = saved.filter((s) => s.token === d.contracts.token).map((s) => ({ vault: s.vault, period: s.period }));
   const cheatPath = join(ROOT, `deployments/${d.profile}.cheat.json`);
@@ -116,6 +117,13 @@ for (const p of plan) {
   console.log(`  ${p.label}: ${(Number(p.fee) / 1e7).toFixed(2)} XLM`);
 }
 console.log(`estimated total: ${(Number(total) / 1e7).toFixed(2)} XLM (resource fees from simulation; 1 XLM = 10^7 stroops)`);
+async function liveUntil(when: string) {
+  const got = await rpc.server.getLedgerEntries(...all);
+  const until = Math.min(...got.entries.map((e) => e.liveUntilLedgerSeq ?? 0));
+  const days = (until - got.latestLedger) / LEDGERS_PER_DAY;
+  console.log(`${when}: earliest live-until ledger ${until}, at least ${days.toFixed(1)} days (${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)} or later)`);
+}
+await liveUntil("now");
 if (!go) {
   console.log("dry run: nothing submitted. Re-run with --yes to pay and submit.");
   process.exit(0);
@@ -127,7 +135,4 @@ for (const p of plan) {
   const got = await rpc.server.pollTransaction(sent.hash, { attempts: 60 });
   console.log(`  ${p.label}: ${got.status} ${link(sent.hash)}`);
 }
-const after = await rpc.server.getLedgerEntries(...all);
-const until = Math.min(...after.entries.map((e) => e.liveUntilLedgerSeq ?? 0));
-const h = await rpc.server.getLatestLedger();
-console.log(`earliest live-until ledger ${until}: at least ${((until - h.sequence) / LEDGERS_PER_DAY).toFixed(1)} days from now (${new Date(Date.now() + ((until - h.sequence) * 86_400_000) / LEDGERS_PER_DAY).toISOString().slice(0, 10)} or later)`);
+await liveUntil("after");
