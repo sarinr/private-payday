@@ -37,7 +37,7 @@ function Menu({ label, items, testid, mark }: { label: ReactNode; items: Item[];
     <div className="menu" ref={ref}>
       <button type="button" className="hbtn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testid}>
         {mark && <span className="dot wait" aria-hidden="true" />}
-        {label} <span aria-hidden="true">▾</span>
+        {label} <span className="caret" aria-hidden="true">▾</span>
       </button>
       {open && (
         <ul className="menu-list" role="menu">
