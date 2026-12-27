@@ -1,5 +1,4 @@
-// Test-only wallet for the browser tests (vite --mode wallet-test). It has the
-// same interface as the real one and is never part of the production build.
+// Test-only wallet (vite --mode wallet-test), never in the production build.
 // The test sets window.__testWallet before the page loads.
 import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import { WalletError, type SavedWallet, type WalletAdapter } from "./wallet.ts";

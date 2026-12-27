@@ -1,7 +1,5 @@
-// The production build ships only the Stellar Wallets Kit modules we offer
-// (wallets that sign transactions and messages on testnet with no outside
-// project id or relay), never the test wallet, and nothing loaded from
-// another host: no WalletConnect, Ledger, Trezor, HOT, remote scripts or fonts.
+// The production build ships only the offered Stellar Wallets Kit modules, never the test wallet,
+// and nothing from another host (no WalletConnect, Ledger, Trezor, HOT, remote scripts or fonts).
 import { readdirSync, readFileSync } from "node:fs";
 const dist = process.env.DIST ?? "dist";
 const dir = new URL(`../${dist}/assets/`, import.meta.url);

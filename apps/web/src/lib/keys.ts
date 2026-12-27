@@ -1,6 +1,5 @@
-// Hidden-amount keys from a wallet signature. The wallet signs one fixed
-// message; HKDF-SHA256 turns the signature into separate keys by label. The
-// signature and the keys stay in memory: never stored, logged or sent.
+// Hidden-amount keys from one signed message, split by label with HKDF-SHA256.
+// The signature and the keys stay in memory: never stored, logged or sent.
 import { newAccountKeys } from "@payday/core";
 import type { KeyPair } from "stellar-confidential-token-sdk";
 import { NETWORK_PASSPHRASE } from "./wallet.ts";

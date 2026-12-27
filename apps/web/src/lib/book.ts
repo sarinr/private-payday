@@ -1,7 +1,5 @@
-// The payroll this tab works on (the "book"). With temporary accounts it
-// lives in sessionStorage, keys included (test accounts, this tab only).
-// With a wallet, nothing secret is stored: keys come from the wallet
-// signature, and salaries are kept encrypted with a key from that signature.
+// The payroll this tab works on. Temporary accounts: sessionStorage, test keys included. Wallets: nothing
+// secret is stored; salaries are kept encrypted with a key from the wallet signature.
 import { useSyncExternalStore } from "react";
 import { read, readJson, remove, write } from "./store.ts";
 import { onDisconnect } from "./wallet.ts";

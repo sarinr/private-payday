@@ -1,7 +1,5 @@
-// Layout shift on every public page load and every main button press of the
-// public pages, desktop and phone (Chromium measures it; the payroll flows
-// measure theirs in payroll.spec.ts and wallet.spec.ts). Above 0.02 fails,
-// counting the shifts right after a click too.
+// Layout shift on every public page load and main button press, desktop and phone (Chromium).
+// Above 0.02 fails, counting shifts right after a click too.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 

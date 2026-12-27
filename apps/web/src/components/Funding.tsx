@@ -1,9 +1,5 @@
-// "Pay from": Stellar first, then the EVM testnets Circle CCTP V2 reaches.
-// Fast transfers where a chain supports them; standard only after the user
-// sees the time and chooses it. Linea offers fast only. A reload at any point
-// (after the approval, after the burn, before Circle confirms, or after the
-// money arrived) continues from what the chains say: nothing is burned,
-// delivered or funded twice.
+// "Pay from": Stellar, or an EVM testnet over Circle CCTP V2. A reload at any point continues from what
+// the chains say: nothing is burned, delivered or funded twice.
 import { useEffect, useState } from "react";
 import { FUNDING_CHAINS, VaultClient } from "@payday/core";
 import { getBook, updateBook, useBook } from "../lib/book.ts";

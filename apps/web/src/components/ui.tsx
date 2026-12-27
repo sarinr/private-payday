@@ -23,11 +23,6 @@ export function Out({ href, children, ...rest }: { href: string; children: React
 }
 
 /**
- * The app's one error, over the footer of the panel where the action
- * happened (it does not move the page). It says what happened, whether
- * anything was sent, and one next step; technical text is behind Details.
- */
-/**
  * The app's one error, in the footer note of the panel where the action
  * happened, at the note's reserved height: it covers no button and moves
  * nothing. What happened and the next step, in at most two lines; the

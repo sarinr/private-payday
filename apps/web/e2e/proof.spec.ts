@@ -1,6 +1,5 @@
-// The salary proof page with files that cannot be paid proofs: nothing is
-// uploaded, broken and oversized files get a clear message, and an RPC
-// failure is "could not check". (A real proof is checked in guest.spec.ts.)
+// The salary proof page with files that are not paid proofs: nothing is uploaded, bad files get a clear
+// message, and an RPC failure is "could not check". A real proof is checked in payroll.spec.ts.
 import { expect, test } from "./fixtures.ts";
 
 const VALID_SHAPE = {

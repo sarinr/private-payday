@@ -1,13 +1,10 @@
 #!/bin/sh
-# Checks the committed wasm: each file matches SHA256SUMS, and the deployment
-# file names the same hashes. With --rebuilt, also checks that the freshly
-# built contracts in target/ are byte-identical to the committed files; that
-# comparison runs first, so its result is printed even if the deployment
-# check then fails.
+# The committed wasm matches SHA256SUMS and every deployment file; with --rebuilt, the freshly
+# built contracts in target/ are byte-identical to it (checked first).
 set -eu
 cd "$(dirname "$0")/.."
 (cd deployments/wasm && sha256sum -c SHA256SUMS 2>/dev/null || shasum -a 256 -c SHA256SUMS)
-# The v0.1.0 vault and factory, still running in the v0.1.0 deployments.
+# The vault and factory of the earlier deployments, still running on testnet.
 (cd deployments/wasm/v0.1 && sha256sum -c SHA256SUMS 2>/dev/null || shasum -a 256 -c SHA256SUMS)
 if [ "${1:-}" = "--rebuilt" ]; then
   for c in payday_vault payday_factory confidential_usdc demo_faucet; do
@@ -19,7 +16,7 @@ if [ "${1:-}" = "--rebuilt" ]; then
 fi
 # Each deployment file names the hashes that are on testnet. The test-dollar
 # deployments also run demo_faucet; the Circle testnet USDC ones do not. The
-# v0.1.0 deployments run the vault and factory kept in deployments/wasm/v0.1.
+# earlier deployments run the vault and factory kept in deployments/wasm/v0.1.
 for f in deployments/testnet-demo.json deployments/testnet-circle.json deployments/testnet-demo-v02.json deployments/testnet-circle-v02.json; do
   [ -f "$f" ] || continue
   F="$f" node -e '

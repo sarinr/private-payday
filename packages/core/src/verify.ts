@@ -101,9 +101,9 @@ export interface Snapshot {
     verifier: unknown;
     auditor: unknown;
     underlying: unknown;
-    /** The token's stored address field (0.2 checks compare it with the vault's). */
+    /** The token's stored address field, compared with the one in the vault's plan checks. */
     addrF?: unknown;
-    /** The vault's plan checks (`get_checks`); "none" for a vault without them (0.1). */
+    /** The vault's plan checks (`get_checks`); "none" for an earlier vault without them. */
     planChecks?: { verifier: string; auditors: string; addr_f: Uint8Array } | "none";
   };
   verifier: { wasmHash: string | null; admin: unknown; managerCount: number; vkSha256: Record<string, string | null> };
@@ -127,10 +127,6 @@ export const CIRCUIT_IDS: Record<string, number> = {
 
 const DEMO_RECLAIM_DELAY_SECS = 300;
 
-// ---------------------------------------------------------------------------
-// Evaluation
-// ---------------------------------------------------------------------------
-
 const eqBytes = (a?: Uint8Array | null, b?: Uint8Array | null) => !!a && !!b && hex(a) === hex(b);
 const isFundedStatus = (s: number) => s === RunStatus.Funded || s === RunStatus.Settled || s === RunStatus.ClosedIncomplete;
 
@@ -146,7 +142,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     return finish(s, checks, [], dep);
   }
 
-  // 1. Reviewed code, made by our factory.
   {
     const codeOk = s.vaultWasmHash === dep.wasm_hashes.payday_vault;
     const why = [
@@ -156,7 +151,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     push(1, "Vault runs the reviewed code", codeOk && s.isCompany ? "passed" : "failed", why.join("; "));
   }
 
-  // 2. Proofs are checked by the right contracts.
   {
     const c = dep.contracts;
     const problems: string[] = [];
@@ -172,7 +166,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     for (const [name, want] of Object.entries(dep.verification_keys_sha256)) {
       if (s.verifier.vkSha256[name] !== want) problems.push(`verification key ${name} differs`);
     }
-    // 0.2: the vault checks payday plans with the token's own verifier, registry and address field.
     const pc = s.token.planChecks;
     if (pc && pc !== "none") {
       if (pc.verifier !== s.token.verifier) problems.push("vault checks plans with another verifier than the token's");
@@ -185,7 +178,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
 
   if (!run) return finish(s, checks, [], dep);
 
-  // 3. Every roster agreement was accepted by its worker.
   {
     const bad: number[] = [];
     for (const it of s.items) {
@@ -197,7 +189,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
       bad.length ? `not accepted by the worker: agreements ${bad.join(", ")}` : `${s.items.length}/${run.roster_len} agreements accepted by their workers`);
   }
 
-  // 4. Fully funded, nobody left out of the sum.
   {
     const sum = sumPoints(s.items.map((i) => pointFrom(i.c_agreed)));
     const cSum = pointFrom(run.c_sum);
@@ -216,7 +207,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     }
   }
 
-  // 5. Paid equals agreed, for every settled or reclaimed item.
   const rows: ItemRow[] = s.items.map((it) => {
     const paid = it.status === ItemStatus.Settled || it.status === ItemStatus.Reclaimed;
     const match = paid && it.c_transfer && it.delta
@@ -239,7 +229,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
       bad.length ? `payment does not match the agreement: ${bad.map((r) => r.agreementId).join(", ")}` : `${paid.length}/${run.roster_len} payments match their agreements`);
   }
 
-  // 6. Money really moved: a token transfer vault → worker in the settling transaction.
   {
     const settled = s.items.filter((i) => i.status === ItemStatus.Settled);
     const missing = settled.filter((i) => !s.transfers[i.agreement_id]);
@@ -256,7 +245,6 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
     }
   }
 
-  // 7. Complete.
   {
     const settledItems = s.items.filter((i) => i.status === ItemStatus.Settled).length;
     if (settledItems !== run.settled) {
@@ -342,10 +330,6 @@ export function monthName(period: number): string {
   return `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]} ${y}`;
 }
 
-// ---------------------------------------------------------------------------
-// Collection
-// ---------------------------------------------------------------------------
-
 /** One contract event, portable: topics and data as base64 XDR. */
 export interface SavedEvent {
   txHash: string;
@@ -355,7 +339,7 @@ export interface SavedEvent {
   data: string;
 }
 
-/** A saved copy of a run's events, committed with official demo runs. */
+/** A saved copy of a run's events, committed with official runs. */
 export interface SavedRun {
   kind: "payday-saved-run";
   network: string;
@@ -629,9 +613,8 @@ export async function collectSnapshot(
   // Settled promises that are never awaited must not be reported as unhandled.
   early.token.catch(() => {});
   early.verifier.catch(() => {});
-  // A 0.1 vault has no plan checks (error 36); any other failure is a read error.
-  // A 0.1 vault has no get_checks (a missing function reads as not found);
-  // a 0.2 vault without them answers error 36. Any other failure is a read error.
+  // An earlier vault has no get_checks (reads as not found); a vault without checks
+  // answers error 36. Any other failure is a read error.
   const pPlanChecks = read("the vault's plan checks", async () => {
     try {
       return await v.checks();

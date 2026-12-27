@@ -1,9 +1,4 @@
-// Read-only check of every funding route in packages/core/src/cctp.ts: no
-// wallet, no cost. For each chain: chain id, code at both Circle contracts,
-// local domain, USDC symbol and decimals, Stellar (domain 27) registered as a
-// destination, Circle's fee quote, and a simulated depositForBurnWithHook
-// (eth_call with a temporary USDC balance and allowance, where the RPC allows
-// state overrides). Writes docs/cctp-routes.json.
+// Read-only check of every funding route, no wallet and no cost; writes docs/cctp-routes.json.
 // Usage: pnpm exec tsx scripts/cctp-routes.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

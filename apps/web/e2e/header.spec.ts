@@ -1,7 +1,5 @@
-// The header at every width from 320 to 1100 px, in steps of 20, in its three
-// states: no items overlap, none leave the window, and the page never scrolls
-// sideways, and the right side stays beside the brand. Chromium runs it again
-// with a classic, space-taking scrollbar.
+// The header every 20 px from 320 to 1100, in its three states: no overlap, nothing outside the window,
+// no sideways scroll, the right side beside the brand. Chromium repeats it with a visible scrollbar.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 

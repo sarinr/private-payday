@@ -1,8 +1,5 @@
-// Payroll with the visitor's own wallet: Pay a team (the wallet is the
-// employer), or Get paid (a demo company run by this page hires the wallet).
-// The hidden-amount keys come from one key message and stay in memory: after
-// a reload, the page shows what it can and asks for the message once, only
-// when a step needs it ("Unlock my payroll" or "Unlock my pay").
+// Payroll with the visitor's own wallet: Pay a team, or Get paid. The hidden-amount keys come from one
+// key message and stay in memory; after a reload the page asks once, only when a step needs them.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FactoryClient, VaultClient, newAccountKeys } from "@payday/core";
 import { Keypair } from "@stellar/stellar-sdk";

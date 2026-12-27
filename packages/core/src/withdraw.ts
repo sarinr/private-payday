@@ -1,7 +1,5 @@
-// A worker moves part or all of their confidential balance to their own
-// public account: `merge` folds the receiving balance into the spendable one,
-// then `withdraw` debits a public amount with a real proof. The withdrawn
-// amount is public on chain; withdrawing a whole salary reveals it.
+// Withdrawal to the worker's own public account: merge, then withdraw with a real proof.
+// The withdrawn amount is public; withdrawing a whole salary reveals it.
 import { Contract, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
   DOMAIN,

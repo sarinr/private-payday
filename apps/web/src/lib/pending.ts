@@ -1,8 +1,5 @@
-// A withdrawal or private send that was signed but whose result this page
-// has not seen (a reload, a lost connection). Before the same action can run
-// again, the chain says whether the first one went through, so nothing is
-// sent twice. Kept: the transaction hash, its deadline, and the public
-// spendable commitments before and after it. No amount.
+// A signed withdrawal or send whose result this page has not seen. The chain settles it before the action
+// can run again. Kept: hash, deadline, and the public commitments before and after. No amount.
 import { confidentialAccount, pointBytes, type Rpc } from "@payday/core";
 import { readJson, remove, write } from "./store.ts";
 

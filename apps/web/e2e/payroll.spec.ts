@@ -1,8 +1,5 @@
-// The full temporary-account payroll in the browser, on testnet: start →
-// company → workers join → offers → each worker signs (Viewing as) → lock →
-// prepare payday (armed) → reload → pay the team → paid. Then the auditor,
-// a private send from Worker 1 to Worker 2, a withdrawal, a salary proof,
-// the Activity links, the public check, and no salary or key leaks.
+// The full temporary-account payroll on testnet, two months: offers, prepared payday, reloads, auditor,
+// private send, withdrawal, salary proof, Activity, public check, and no salary or key in logs or URLs.
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
@@ -19,7 +16,7 @@ async function axe(page: Page, where: string) {
   expect(r.violations.map((v) => `${where}: ${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
 }
 
-/** With SHOTS_DIR set, saves a full-page screenshot of each screen for the design comparison. */
+/** With SHOTS_DIR set, saves a full-page screenshot of each screen. */
 async function shot(page: Page, name: string, project: string) {
   if (!process.env.SHOTS_DIR) return;
   await page.waitForTimeout(800);

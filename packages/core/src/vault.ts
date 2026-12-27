@@ -94,7 +94,6 @@ export class VaultClient {
     return new Contract(this.id).call(fn, ...args);
   }
 
-  // Views
   company = () => this.rpc.view<Company>(this.id, "get_company");
   agreement = (id: number) => this.rpc.view<Agreement>(this.id, "get_agreement", [sc.u32(id)]);
   sealedTerms = async (id: number) => sealedTermsFromNative(await this.rpc.view(this.id, "get_sealed_terms", [sc.u32(id)]));
@@ -109,7 +108,6 @@ export class VaultClient {
   nextPeriod = () => this.rpc.view<number>(this.id, "next_period");
   liveAgreements = () => this.rpc.view<number[]>(this.id, "live_agreements");
 
-  // Calls
   offerOp = (worker: string, cAgreed: Point, sealed: SealedTerms, start: number) =>
     this.op("offer_agreement", [sc.addr(worker), sc.bytes(pointBytes(cAgreed)), sealedTermsScVal(sealed), sc.u32(start)]);
   acceptOp = (id: number, cAgreed: Point) => this.op("accept_agreement", [sc.u32(id), sc.bytes(pointBytes(cAgreed))]);
@@ -124,7 +122,6 @@ export class VaultClient {
   endAgreementOp = (caller: string, id: number, lastPeriod: number) => this.op("end_agreement", [sc.addr(caller), sc.u32(id), sc.u32(lastPeriod)]);
   declineOp = (id: number) => this.op("decline_agreement", [sc.u32(id)]);
 
-  // v0.2: plans, funding from balance, joins, several offers.
   signPlanOp = (period: number, ids: number[], hashes: Uint8Array[]) =>
     this.op("sign_plan", [sc.u32(period), xdr.ScVal.scvVec(ids.map((i) => sc.u32(i))), xdr.ScVal.scvVec(hashes.map((h) => sc.bytes(h)))]);
   uploadPlanOp = (uploads: xdr.ScVal[]) => this.op("upload_plan", [xdr.ScVal.scvVec(uploads)]);
@@ -142,7 +139,7 @@ export class VaultClient {
     try {
       return await this.rpc.view<import("./plan.ts").Plan>(this.id, "get_plan");
     } catch (e) {
-      // #24: no plan. MissingValue: a 0.1 vault, which has no plans at all.
+      // #24: no plan. MissingValue: an earlier vault, which has no plans at all.
       if (/Error\(Contract, #24\)|MissingValue/.test(String((e as Error).message))) return null;
       throw e;
     }

@@ -1,7 +1,5 @@
-// Payroll actions for the 0.2 app, the same for temporary accounts and
-// wallets. Only steps that need a person's permission are signed by that
-// person; uploading, checking, delivering, funding from balance and paying
-// use the page's fee account. Nothing here logs a salary, a blinding value or a key.
+// Payroll actions. Only steps that need a person's permission are signed by that person; the rest use
+// the page's fee account. Nothing here logs a salary, a blinding value or a key.
 import { Contract, Keypair } from "@stellar/stellar-sdk";
 import {
   FactoryClient,

@@ -1,10 +1,5 @@
-// Wallet flows with the test-only wallet (vite --mode wallet-test, served on
-// WALLET_BASE_URL). It has the same interface as the real one and is never in
-// the production build (scripts/check-bundle.mjs). Covers: a wallet that
-// cannot sign messages, a declined signature, the wrong network, an account
-// change mid-flow, a locked wallet after a reload, and a full payroll with
-// invited workers (wallets and temporary accounts, one with storage blocked):
-// sign, decline, withdraw and send, with a reload at every step.
+// Wallet flows with the test-only wallet build (WALLET_BASE_URL), which has the real wallet's interface
+// and is never in the production build. A reload at every step.
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";

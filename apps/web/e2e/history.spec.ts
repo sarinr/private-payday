@@ -1,7 +1,5 @@
-// After Stellar RPC has dropped the old events (about 7 days), the money can
-// still be opened: from the state this browser kept, or from a backup file in
-// a clean browser; with neither, the page says so. The "old" RPC is the real
-// one, with every event before a cut-off ledger removed from its answers.
+// After Stellar RPC drops old events (about 7 days) the balance still opens: from this browser's kept
+// state, or from a backup in a clean browser; with neither, the page says so.
 import { Keypair } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";

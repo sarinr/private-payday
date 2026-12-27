@@ -1,7 +1,5 @@
-// Activity: every transaction of this payroll, newest first: what happened,
-// who signed it, and a Stellar Expert link. Transactions this page sent are
-// recorded as they land; the vault's events add what others did (joins and
-// signatures from other devices, payments anyone made).
+// Every transaction of this payroll, newest first, with who signed it and a Stellar Expert link:
+// what this page sent, plus what the vault's events show others did.
 import { useEffect, useRef, useState } from "react";
 import { fetchContractEvents, scValToNative, xdr } from "@payday/core";
 import { getRpc } from "../lib/rpc.ts";

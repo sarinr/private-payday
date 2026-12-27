@@ -1,7 +1,5 @@
-// The vault checks payday plans with the verifier, auditor registry and token
-// address field the factory was given. The token uses its own stored ones and
-// has no getter, so they are read from its ledger entry and compared: if they
-// differed, a plan could be armed and then never be payable.
+// The vault checks plans with the verifier, registry and address field the factory gave it; the token
+// uses its own. If they differed, a plan could be armed and never paid, so both are read and compared.
 import { FactoryClient } from "./vault.ts";
 import { hex } from "./curve.ts";
 import type { Rpc } from "./chain.ts";
@@ -25,7 +23,7 @@ export async function readTokenWiring(rpc: Pick<Rpc, "instanceStorage">, token: 
   };
 }
 
-/** Problems between a 0.2 factory and its token; empty when they match. */
+/** Problems between a factory and its token; empty when they match. */
 export function wiringProblems(
   token: TokenWiring,
   factory: { config: { token: string; usdc: string; auditors: string }; checks: { verifier: string; addr_f: Uint8Array } },

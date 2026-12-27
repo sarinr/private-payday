@@ -1,7 +1,5 @@
-// One run per key in this tab, whatever mounts or remounts: a second start
-// of the same work attaches to the running one and follows its progress.
-// Work that outlives its component (a page change, a remount) keeps running
-// here and is never started twice.
+// One run per key in this tab: a second start of the same work, or a remount, attaches to the running
+// one. Work that outlives its component is never started twice.
 type Step = (s: string) => void;
 interface Flight {
   promise: Promise<void>;

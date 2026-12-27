@@ -1,9 +1,5 @@
-// Funding from EVM testnets over Circle CCTP V2: one table, one flow.
-// Addresses: developers.circle.com/cctp/references/contract-addresses
-// (testnet, the same on every chain), USDC from
-// developers.circle.com/stablecoins/usdc-contract-addresses, domains from
-// developers.circle.com/cctp/concepts/supported-chains-and-domains, the
-// Stellar forwarder and hook format from developers.circle.com/cctp/references/stellar.
+// Funding from EVM testnets over Circle CCTP V2. Addresses, domains and the Stellar forwarder's hook
+// format: developers.circle.com/cctp (testnet).
 import { StrKey } from "@stellar/stellar-sdk";
 
 export const CCTP = {

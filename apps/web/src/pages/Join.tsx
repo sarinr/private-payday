@@ -1,8 +1,5 @@
-// An invite link: /join#v=<vault>&i=<invite id>. It holds only the vault and
-// a random invite id. The worker joins with a wallet or a temporary account,
-// waits for the offer, sees the salary and signs or declines. A reload keeps
-// the person where they were: a wallet that already joined is recognised from
-// the chain, and asks for its key message only to open amounts.
+// An invite link, /join#v=<vault>&i=<invite id>: only the vault and a random id. The worker joins,
+// signs or declines the offer; a reload keeps them where they were.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import { FactoryClient, VaultClient, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
@@ -75,7 +72,7 @@ export function JoinPage() {
     (async () => {
       const rpc = await getRpc();
       const c = await new VaultClient(rpc, inv.vault).company();
-      // The factory that created this vault: only a 0.2 factory can take a join.
+      // Only a current factory takes joins.
       let factory = "";
       for (const d of [NEW, NEW_CIRCLE]) if (!factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
       setCompany({ name: c.name, token: c.token, factory });

@@ -1,6 +1,5 @@
-// payday prepare | check | pay | send | fund | routes
-// Commands that hold a secret read it from a file (mode 600), never from the
-// command line, and never print it.
+// payday prepare | check | pay | send | fund | routes. A secret is read from a file (mode 600),
+// never from the command line, and never printed.
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";

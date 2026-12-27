@@ -1,7 +1,5 @@
-// Header: brand, Payroll and Check, the network, and either the wallet button
-// or, with temporary accounts, "Viewing as" to switch roles. "Connect wallet"
-// opens the Stellar Wallets Kit's own picker. After a reload the saved wallet
-// shows at once (no flash of "Connect wallet") and is checked without a popup.
+// The saved wallet shows at once after a reload (no flash of "Connect wallet") and is checked without
+// a popup. With temporary accounts, "Viewing as" switches roles.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Go, ProblemSlot } from "./ui.tsx";
 import { short } from "./kit.tsx";

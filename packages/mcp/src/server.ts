@@ -1,8 +1,5 @@
-// Private Payday MCP server (stdio). An agent can read a payroll, verify it,
-// check a prepared plan and start payday. No tool takes an amount, a
-// recipient, a key or a transaction: the contract fixes who is paid and how
-// much, and pay_plan refuses before pay_by. The agent's only account is a
-// testnet fee account; it can pay fees, not salaries.
+// MCP server (stdio). No tool takes an amount, recipient, key or transaction: the contract fixes who is
+// paid and how much. The agent's only account is a testnet fee account; it pays fees, not salaries.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

@@ -1,7 +1,5 @@
-// A worker sees only their own pay: the offer to sign, then My pay with
-// Send privately, Withdraw and Prove my salary. A withdrawal or private send
-// that was signed but not seen through (a reload, a lost connection) is
-// checked on chain before the same action can run again: nothing is sent twice.
+// A worker sees only their own pay: the offer, then My pay with Send privately, Withdraw and Prove my
+// salary. A send or withdrawal whose result is unknown is settled on chain before it can run again.
 import { useEffect, useState } from "react";
 import { BalanceUnknown, fetchFilteredEvents, makeSalaryProof, readAccountState, scValToNative, withdrawToSelf, sendPrivately, xdr, type AccountState, type HistoryRow, type Rpc, type SavedAccountState } from "@payday/core";
 import type { KeyPair } from "stellar-confidential-token-sdk";

@@ -1,6 +1,5 @@
-// The payroll actors used by the demo, the measurement and the rejected-payment
-// scripts: employer, workers, a company with its vault. All keys are fresh and
-// held in memory only. Nothing here prints a salary, a blinding value or a key.
+// Employer, workers and company for the demo and the testnet scripts. Keys are fresh and in memory only;
+// nothing here prints a salary, a blinding value or a key.
 import { randomBytes } from "node:crypto";
 import {
   FactoryClient,
@@ -128,7 +127,7 @@ export async function newWorker(ctx: Ctx): Promise<Worker> {
   return { ...a, keys, registerTx: sent.hash };
 }
 
-/** 0.2: a worker joins a vault with one transaction: own auditor key, token account and join request. */
+/** A worker joins a vault with one transaction: own auditor key, token account and join request. */
 export async function joinWorker(ctx: Ctx, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
   return submitJoin(ctx, await prepareJoin(ctx), vault, inviteId);
 }

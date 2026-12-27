@@ -1,6 +1,5 @@
-// One error at a time for the whole app, shown in the panel where the action
-// happened. It clears when any action starts, on close, and when the page,
-// step, role or wallet changes.
+// One error at a time for the whole app, shown where the action happened. It clears when an action
+// starts, on close, and when the page, step, role or wallet changes.
 import { useSyncExternalStore } from "react";
 import type { Problem } from "./errors.ts";
 

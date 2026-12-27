@@ -1,6 +1,5 @@
-// Browser storage that never throws. When storage is blocked or full, values
-// live in this page's memory instead, so a confirmed transaction is never
-// reported as a failure because it could not be written down.
+// Browser storage that never throws: blocked or full storage falls back to this page's memory, so a
+// confirmed transaction is never reported as a failure.
 type Area = "local" | "session";
 const mem = new Map<string, string>();
 

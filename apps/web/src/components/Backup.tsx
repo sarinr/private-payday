@@ -1,8 +1,5 @@
-// "Download backup" and "Load backup": the balance state this browser keeps
-// (values, blinding values, last ledger read), so the money can be opened
-// after Stellar RPC drops old events or in another browser. For a wallet the
-// file is encrypted with a key from the wallet signature; for a temporary
-// account it holds the test keys in plain text, and the page says so first.
+// Download and load the kept balance state (values, blinding values, last ledger read). Wallets: encrypted
+// with a key from the wallet signature. Temporary accounts: plain text, after a warning.
 import { useRef, useState } from "react";
 import { NETWORK_PASSPHRASE } from "../lib/wallet.ts";
 import { fromJson, keepGet, keepPut, seal, toJson, unseal } from "../lib/keep.ts";

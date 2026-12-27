@@ -1,7 +1,5 @@
-// One action at a time per panel: its busy state, its current step (long
-// actions show it in the panel's footer note), and its error (one for the
-// whole app). After a signed transaction whose result is unknown, the chain
-// is asked before any error is shown.
+// One action at a time per panel: busy state, current step and error. After a signed transaction whose
+// result is unknown, the chain is asked before any error is shown.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { explain } from "./errors.ts";
 import { clearProblem, showProblem, useProblem, type Shown } from "./problem.ts";

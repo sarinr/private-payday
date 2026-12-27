@@ -1,12 +1,4 @@
-// v0.2 on testnet with real proofs, for N workers (default 5):
-//   workers join through the factory with their own auditor keys (one
-//   approval each), the employer sends every offer in one transaction, the
-//   run is funded, the employer prepares and signs the plan, then an
-//   unrelated fee account uploads, checks and, on payday, pays it.
-// With --extras it also checks the auditor boundary (the company auditor
-// reads every salary, not a worker's private send), a private send between
-// two workers and a withdrawal after it.
-// Prints transaction links and measured fees; never a salary or a key.
+// Joins, offers, prepared payday and payment by a fee account on testnet, with measured fees.
 // Usage: pnpm exec tsx scripts/v02-testnet.ts [--workers 5] [--extras] [--deployment <file>]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

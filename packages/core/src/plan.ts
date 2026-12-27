@@ -1,7 +1,5 @@
-// Prepared payday (v0.2): the employer prepares every payment of a funded
-// run, signs their hashes once, and anyone uploads, checks and, on payday,
-// pays them. Also funding from the vault's balance, join requests and
-// several offers at once.
+// Prepared payday: the employer prepares every payment of a funded run and signs their hashes once;
+// anyone uploads, checks and, on payday, pays them.
 import { xdr } from "@stellar/stellar-sdk";
 import { pointBytes, toBytes32, type Point } from "./curve.ts";
 import { sc } from "./chain.ts";

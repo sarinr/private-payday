@@ -1,7 +1,5 @@
-// The employer's four steps: Team, Money, Payday, Paid. The step comes from
-// the chain, so a reload continues where the payroll is. With temporary
-// accounts, locking the money also prepares payday at once, and payday is set
-// just after the measured signing time.
+// The employer's steps: Team, Money, Payday, Paid. The step comes from the chain, so a reload
+// continues where the payroll is.
 import { useEffect, useState, type ReactNode } from "react";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";

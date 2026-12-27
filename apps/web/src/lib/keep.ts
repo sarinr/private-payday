@@ -1,7 +1,5 @@
-// What the page keeps for later visits: balances and vault states (values and
-// blinding values). For a wallet, in localStorage, encrypted (AES-GCM) with a
-// key from the wallet signature; for temporary accounts, in this tab only,
-// like their test keys. Never sent anywhere.
+// Balances and vault states kept for later visits. Wallets: localStorage, AES-GCM with a key from the
+// wallet signature. Temporary accounts: this tab only. Never sent anywhere.
 import type { WalletKeys } from "./keys.ts";
 import { read, write } from "./store.ts";
 

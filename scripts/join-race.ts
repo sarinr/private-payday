@@ -1,6 +1,4 @@
-// Workers join the same company at the same moment: every proof is made
-// first, then every join is simulated and sent together, so they compete for
-// the same next auditor id. FactoryClient.join retries the ones that lose.
+// Workers join one company at the same moment and compete for the next auditor id; the losers retry.
 // Usage: pnpm exec tsx scripts/join-race.ts [--workers 5] [--rounds 3] [--deployment <file>]
 import { randomBytes } from "node:crypto";
 import { H, randomScalar, scalarMul } from "stellar-confidential-token-sdk";

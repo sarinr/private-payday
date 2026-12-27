@@ -1,10 +1,5 @@
-// pnpm demo: one fresh payroll run on testnet, end to end, with real proofs.
-//   code check → company → 5 workers register → offers (sealed terms) → each
-//   worker opens and checks the offer from chain, then accepts → open_run →
-//   fund_run → 5 payments, with one underpayment rejected on chain first →
-//   saved copy of the run's events → payday verify → VERIFIED.
-// Needs only Node and pnpm: no Rust, no Stellar CLI, no secrets. All keys are
-// fresh and in memory; no salary, blinding value or key is printed.
+// pnpm demo: a fresh payroll on testnet with real proofs, from the code check to VERIFIED.
+// Needs only Node and pnpm. All keys are fresh and in memory; no salary, blinding value or key is printed.
 import { createHash } from "node:crypto";
 import { H, randomScalar, scalarMul } from "stellar-confidential-token-sdk";
 import { Asset } from "@stellar/stellar-sdk";

@@ -1,9 +1,4 @@
-// payday <command>
-//   verify <vault> <period> [--json] [--saved file] [--deployment file] [--rpc url]
-//   proof <file>
-//   demo
-//   prepare <vault> <period> --keys <file> | check <vault> | pay <vault>
-//   send --keys <file> --to <G…> --amount <units> | fund <vault> <period> --from <chain> --evm-key <file> | routes
+// payday <verify | proof | demo | prepare | check | pay | send | fund | routes>
 import { proofCommand, verifyCommand } from "./verify-cmd.ts";
 
 const [cmd, ...rest] = process.argv.slice(2);

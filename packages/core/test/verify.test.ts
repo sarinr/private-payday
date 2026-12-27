@@ -183,7 +183,7 @@ check("reclaim delay 300 s is labelled a demo setting", good.company?.reclaimDel
   check("run Settled but an item unpaid → FAILED", r.result === "FAILED");
 }
 
-// 0.2: the vault's plan checks must use the token's own verifier, registry and address field.
+// The vault's plan checks must use the token's own verifier, registry and address field.
 {
   const F = new Uint8Array(32).fill(7);
   const with02 = (pc: { verifier: string; auditors: string; addr_f: Uint8Array } | "none") => {

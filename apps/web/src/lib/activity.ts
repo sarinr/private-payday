@@ -1,7 +1,5 @@
-// Activity: the transactions this browser sent for a vault, kept per vault
-// and account, with or without a payroll book (employers, invited workers and
-// temporary accounts alike). Writing a row never throws: it runs after a
-// confirmed transaction and must not turn it into a failure.
+// The transactions this browser sent for a vault, per vault and account. Writing a row never throws:
+// it runs after a confirmed transaction.
 import { useSyncExternalStore } from "react";
 import { readJson, write } from "./store.ts";
 

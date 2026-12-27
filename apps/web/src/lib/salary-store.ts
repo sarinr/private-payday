@@ -1,6 +1,5 @@
-// A wallet employer's salaries, kept in this browser encrypted with a key
-// from their wallet signature (AES-GCM). Without the wallet's signature the
-// stored text opens nothing. Never stored in plaintext.
+// A wallet employer's salaries, kept in this browser with AES-GCM under a key from their wallet
+// signature. Never stored in plaintext.
 import type { WalletKeys } from "./keys.ts";
 import { read, write } from "./store.ts";
 

@@ -1,14 +1,5 @@
-// The employer for the Circle testnet USDC run. Creates a testnet account
-// (friendbot gives XLM for fees), adds a trustline to Circle testnet USDC and
-// stores the secret key in .secrets/testnet-circle-employer.json (mode 600,
-// git-ignored). Prints only the public address and its USDC balance.
-// Run again to see the balance once the account is funded.
-//
-// Funding is manual: open https://faucet.circle.com, choose Stellar testnet,
-// paste the address and pass the captcha. The faucet sends 20 USDC per request.
-// A testnet reset deletes the account, so this step must then be done again.
-// Usage: pnpm exec tsx scripts/circle-employer.ts [--v02]
-// --v02: the employer of the 0.2 Circle runs (.secrets/testnet-circle-v02-employer.json).
+// The Circle run employer: a testnet account with a USDC trustline, key in .secrets (mode 600). Fund it at
+// https://faucet.circle.com (Stellar testnet). Usage: pnpm exec tsx scripts/circle-employer.ts [--v02]
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";

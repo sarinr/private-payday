@@ -58,7 +58,7 @@ export function CheckPage({ vault, period, proof }: { vault?: string; period?: n
   useTitle(proof ? "Check a salary proof" : "Check a payroll");
   const [input, setInput] = useState(vault ?? OFFICIAL.vault);
   const [bad, setBad] = useState(false);
-  // With no payroll named, the page checks the demo payroll.
+  // With no payroll named, the page checks the official run.
   const target = vault && period ? { vault, period } : vault ? null : { vault: OFFICIAL.vault, period: OFFICIAL.period };
   const v = useVerification(target?.vault ?? null, target?.period ?? null);
   const preparedAt = usePreparedAt(target?.vault ?? "", target?.period ?? 0);

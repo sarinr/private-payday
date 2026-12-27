@@ -133,7 +133,7 @@ export function RunCard({ v, payments }: { v: Verification; payments?: boolean }
   );
 }
 
-/** The design's wording for the seven checks. The exact meaning is in docs/VERIFY.md. */
+/** Short names for the seven checks; docs/ARCHITECTURE.md (Verification) gives their exact meaning. */
 export const CHECK_LABEL: Record<number, string> = {
   1: "Runs the published contract",
   2: "Payment proofs are checked on Stellar",

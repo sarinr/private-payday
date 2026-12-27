@@ -1,9 +1,5 @@
-// The connected Stellar wallet, behind one interface. Production uses
-// Stellar Wallets Kit (Creit Tech); the e2e build (vite --mode wallet-test)
-// swaps in a test wallet with the same interface. The page never asks for or
-// sees a secret key from a wallet. Which wallet and address were connected is
-// kept (the Kit saves it), so a reload shows the same wallet at once; the
-// hidden-amount keys are never kept.
+// The connected Stellar wallet behind one interface: Stellar Wallets Kit, or the test wallet in the
+// wallet-test build. The page never asks for a secret key; the hidden-amount keys are never kept.
 import { useSyncExternalStore } from "react";
 import type { Signer } from "@payday/core";
 import { clearProblem } from "./problem.ts";

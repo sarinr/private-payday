@@ -1,7 +1,5 @@
-// "Get paid" from a fresh start, as many times as asked (--repeat-each): the
-// demo company runs once per tab, so each visitor account sends exactly one
-// join transaction and no failed one, and a wallet gets one approval per step.
-// Counted on chain (Horizon) when the offer appears.
+// "Get paid" from a fresh start (--repeat-each): each visitor sends exactly one join and no failed
+// transaction, and a wallet gets one approval per step. Counted on chain with Horizon.
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";

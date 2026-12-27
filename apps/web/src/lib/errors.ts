@@ -1,6 +1,5 @@
-// Plain words for every error the page can meet: what happened, whether
-// anything was sent, and one next step. The technical text goes behind
-// "Details". Declining in the wallet is not an error, only a short note.
+// Plain words for every error: what happened, whether anything was sent, and one next step.
+// Declining in the wallet is a short note, not an error.
 import { SendRefused, TxFailed, isTransient } from "@payday/core";
 import { WalletError } from "./wallet.ts";
 import { KeysRefused } from "./wallet-keys.ts";

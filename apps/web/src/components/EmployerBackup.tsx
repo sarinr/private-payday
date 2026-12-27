@@ -1,7 +1,5 @@
-// The employer's backup: for temporary accounts the whole payroll of this tab
-// (its test keys included, said first); for a wallet, encrypted with a key
-// from the wallet signature, the team (names, invites, salaries) and the
-// vault's kept opening. Loading it brings them back into this browser.
+// The employer's backup: for temporary accounts the whole payroll of this tab, test keys included;
+// for a wallet, the team, salaries and vault state, encrypted with a key from the wallet signature.
 import { useEffect } from "react";
 import { getBook, setBook, updateBook, useBook, type Book } from "../lib/book.ts";
 import { keepGet, keepPut } from "../lib/keep.ts";

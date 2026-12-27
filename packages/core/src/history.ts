@@ -1,6 +1,4 @@
-// Reading a confidential account or a vault from a saved state plus only the
-// events since it. Stellar RPC keeps events for about 7 days; a state saved
-// in the browser (or in a backup file) keeps the balance usable after that.
+// Opening an account or vault from a saved state plus only the events since it (RPC keeps about 7 days).
 // Every result is checked against the commitments on chain before it is used.
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DOMAIN, decryptWithDomain, deriveSpendR, deriveTransferBlind, ecdh, pointFromBytes, type KeyPair } from "stellar-confidential-token-sdk";

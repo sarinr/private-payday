@@ -1,11 +1,4 @@
-// Stellar Wallets Kit 2.8.0 (Creit Tech, MIT): its own wallet picker, in our
-// colours. Offered: every Kit wallet whose module signs both transactions and
-// messages, passes the network to the wallet, and needs no outside project id
-// or relay. Left out: WalletConnect (project id and relay), Ledger and Trezor
-// (no message signing), HOT (outside SDK), MetaMask (outside connect SDK),
-// Albedo and Rabet (no message signing), LOBSTR (its module drops the network,
-// so it can't be told to use testnet), GHOSTSIG (popup only: this page's
-// cross-origin isolation, which the prover's threads need, cuts popups off).
+// Stellar Wallets Kit 2.8.0 (Creit Tech, MIT) with its own picker, in this site's colours.
 import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit/sdk";
 import { KitEventType, Networks } from "@creit.tech/stellar-wallets-kit/types";
 import { closeEvent } from "@creit.tech/stellar-wallets-kit/state";
@@ -56,8 +49,9 @@ function fail(e: unknown): never {
 }
 
 export function kitAdapter(): WalletAdapter {
+  // Kit wallets that sign transactions and messages, pass the network on, and need no outside project id or relay.
+  // Left out: WalletConnect, Ledger, Trezor, HOT, MetaMask, Albedo, Rabet, LOBSTR (drops the network), GHOSTSIG (popup only).
   const modules = [new VarialModule(), new xBullModule(), new HanaModule(), new BitgetModule(), new CactusLinkModule(), new DcentModule(), new FordefiModule(), new KleverModule(), new OneKeyModule(), new ScopulyModule()];
-  // Icons from this site, not from a remote host (the CSP allows images from 'self' only).
   // The Kit's own logos, saved in this site (the CSP allows images from 'self' only).
   for (const m of modules) Object.defineProperty(m, "productIcon", { value: `/wallet-icons/${m.productId.toLowerCase()}.${m.productId === "dcent" ? "svg" : "png"}` });
   // xBull's module falls back to xBull's web wallet in a popup, which this page's

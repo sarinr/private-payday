@@ -1,6 +1,5 @@
-// Funding a vault from an EVM testnet over Circle CCTP V2 in the browser:
-// the employer's EVM wallet approves and burns; any Stellar account (the
-// page's fee account) delivers with Circle's forwarder and funds the run.
+// Funding a vault from an EVM testnet in the browser: the employer's EVM wallet approves and burns;
+// the page's fee account delivers with Circle's forwarder and funds the run.
 import { Contract, xdr } from "@stellar/stellar-sdk";
 import { CCTP, DEPOSIT_FOR_BURN_WITH_HOOK_ABI, FUNDING_CHAINS, assertBurnPlan, fetchAttestation, fetchFeeBps, planBurn, type BurnPlan, type EvmChain, type Rpc } from "@payday/core";
 import { getBook, updateBook } from "./book.ts";

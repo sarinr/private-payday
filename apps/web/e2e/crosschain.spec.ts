@@ -1,10 +1,5 @@
-// A real cross-chain funding from Base Sepolia into a 0.2 Circle testnet USDC
-// vault, with a reload at every point: before the burn (after the approval),
-// right after the burn is sent, while Circle confirms, and after the money
-// arrived but before it is locked. Afterwards: one burn only, the run funded
-// once. The page's EVM wallet is a test-only provider: it signs in this test
-// process with a throwaway Base Sepolia key (EVM_KEY_FILE), which never enters
-// the page. Runs only with WALLET_BASE_URL (the wallet-test build) and EVM_KEY_FILE.
+// A real Base Sepolia transfer into a Circle testnet USDC vault, with a reload at every point: one burn, funded once.
+// Needs WALLET_BASE_URL and EVM_KEY_FILE; the throwaway EVM key signs in this test process and never enters the page.
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { createPublicClient, createWalletClient, defineChain, erc20Abi, http, pad, privateKeyToAccount, toHex, type Hex } from "@payday/core/evm";

@@ -245,7 +245,6 @@ h3 { font-size: 19px; font-weight: 700; }
 .proof-table td { white-space: normal; overflow-wrap: anywhere; text-align: left; padding-right: 0; }
 .proof-table .soft { color: var(--soft); }
 
-/* ---- 0.2 kit: the approved design ---- */
 .soft { color: var(--soft); }
 .addr { font-variant-numeric: tabular-nums; }
 .panel { background: var(--sheet); outline: 1.5px solid var(--ink); margin: 0 0 32px; }
@@ -304,7 +303,6 @@ h3 { font-size: 19px; font-weight: 700; }
   .steps2 li > span { width: 22px; height: 22px; }
 }
 
-/* ---- 0.2 screens ---- */
 .top2 nav a { color: var(--ink); text-decoration: none; font-weight: 550; padding: 10px 0; }
 .top2 nav a[aria-current="page"] { box-shadow: inset 0 -3px var(--tint); }
 .hbtn { font: inherit; min-height: 44px; padding: 0 16px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; cursor: pointer; }
@@ -428,7 +426,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 }
 .field-row > div > .inp { flex: 1 1 auto; width: auto; }
 
-/* ---- 0.2 states: buttons, notes, errors and skeletons that never move the page ---- */
+/* Buttons, notes, errors and skeletons keep their size: nothing moves the page. */
 .b { position: relative; display: inline-grid; place-items: center; }
 .b-stack { display: grid; }
 .b-face { grid-area: 1 / 1; white-space: nowrap; }

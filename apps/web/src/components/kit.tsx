@@ -1,4 +1,3 @@
-// Shared pieces of the 0.2 interface (the approved design's structure).
 // Every account, vault and transaction shown is a link to Stellar Expert.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { accountLink, contractLink, txLink } from "../config.ts";
@@ -19,7 +18,6 @@ export function Addr({ id, full, testid }: { id: string; full?: boolean; testid?
   );
 }
 
-/** A transaction link. */
 export function Tx({ hash, children = "View", testid }: { hash: string; children?: ReactNode; testid?: string }) {
   return (
     <a href={txLink(hash)} target="_blank" rel="noreferrer" data-testid={testid}>
@@ -81,8 +79,6 @@ export function Btn({ children, onClick, kind = "main", disabled, testid, type =
   );
 }
 
-// ---- loading: skeletons with the size of what they stand for ---------------
-
 /** A grey block of a given size; nothing is read out. */
 export function Skel({ w = "100%", h = "1.1em", style }: { w?: number | string; h?: number | string; style?: CSSProperties }) {
   return <span className="skel" style={{ width: w, height: h, ...style }} aria-hidden="true" />;
@@ -133,7 +129,6 @@ export function SkelPanel({ rows = 3, table, foot = true, big, testid }: { rows?
   );
 }
 
-/** The four employer steps. */
 export const STEPS = ["Team", "Money", "Payday", "Paid"] as const;
 export function Steps({ at }: { at: number }) {
   return (

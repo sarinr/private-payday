@@ -1,14 +1,12 @@
-// payday verify [<vault> <period>]: public verification from Stellar RPC
-// only. Check 6 may use a saved copy of the run's events when RPC no
-// longer has them. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE,
-// 3 COULD_NOT_CHECK, 4 NO_RUN.
+// payday verify [<vault> <period>]: public verification from Stellar RPC; check 6 may use a saved copy
+// of the run's events. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_CODES, Rpc, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
-/** Official runs are committed in deployments/runs; other demo runs go to the git-ignored .runs. */
+/** Official runs are committed in deployments/runs; other runs go to the git-ignored .runs. */
 export function savedRunPath(vault: string, period: number, official = false): string {
   return join(ROOT, official ? "deployments/runs" : ".runs", `${vault}-${period}.json`);
 }
@@ -80,7 +78,7 @@ export async function verifyCommand(argv: string[]): Promise<number> {
   const dep = deps[0]!;
   let [vault, periodStr] = positional;
   if (!vault && dep.official_run) {
-    // No arguments: the official demo run saved in the repo. Reads only.
+    // No arguments: the official run saved in the repo. Reads only.
     vault = dep.official_run.vault;
     periodStr = String(dep.official_run.period);
     console.log(`Verifying the official demo run (deployments/runs/${vault}-${periodStr}.json)\n`);

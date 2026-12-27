@@ -1,8 +1,5 @@
-// "Get paid": a demo company run by this page with temporary accounts hires
-// the visitor (wallet or temporary account) and two temporary workers, sets
-// payday right after its plan is signed, prepares it, and pays everyone.
-// Every stage checks the chain first, so after a reload it continues where
-// it was and never repeats a transaction.
+// "Get paid": a demo company run by this page hires the visitor and two temporary workers, prepares
+// payday and pays everyone. Every stage reads the chain first, so a reload never repeats a transaction.
 import { Keypair } from "@stellar/stellar-sdk";
 import { VaultClient, hex, newAccountKeys, toBytes32, type Rpc } from "@payday/core";
 import { randomScalar } from "stellar-confidential-token-sdk";

@@ -1,6 +1,5 @@
-// The Playwright `test` used by every spec: it fails a test whose page reports
-// a Content-Security-Policy violation, in any engine, and gives `layout` to
-// measure layout shift (Chromium has the Layout Instability API).
+// The `test` every spec uses: it fails on any Content-Security-Policy violation,
+// and its `layout` fixture measures layout shift (Chromium only).
 import { appendFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
 

@@ -1,6 +1,5 @@
-// Auditor: every salary the vault paid, read with the company auditor key.
-// The key can read salaries; it cannot move money, and it cannot read what a
-// worker later sends privately (each worker has their own auditor key).
+// Every salary the vault paid, read with the company auditor key. It cannot move money or read a
+// worker's private sends (each worker has their own auditor key).
 import { useEffect, useState } from "react";
 import { decryptForAuditor, fetchRunEvents, type AuditRow } from "@payday/core";
 import { useBook } from "../../lib/book.ts";
