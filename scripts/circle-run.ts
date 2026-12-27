@@ -1,58 +1,50 @@
-// Two months of payroll in Circle testnet USDC, with real proofs, on the
-// testnet-circle deployment:
-//   202612: three workers, all paid.
-//   Then worker 1 ends their own agreement with 202612 as the last month, and
-//   a new worker is hired from 202701.
-//   202701: the contract builds the roster (it must leave out worker 1 and
-//   include the new worker); fund and pay.
-//   Worker 2 withdraws 1 USDC to their own account (a USDC trustline first).
-// Both runs are saved to deployments/runs and verified.
-//
-// Needs the employer from scripts/circle-employer.ts, funded at
-// https://faucet.circle.com with 20 USDC. The two months use 18.75 USDC.
-// Salaries are never printed; the totals are public on chain by design.
-// Usage: pnpm exec tsx scripts/circle-run.ts
+// Two months in Circle testnet USDC: a worker leaves, one joins; December funded from Stellar, January
+// from Base Sepolia over CCTP. Usage: EVM_KEY_FILE=<file> pnpm exec tsx scripts/circle-run.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Contract } from "@stellar/stellar-sdk";
-import { Rpc, fetchRunEvents, sc, verifyRun, withdrawToSelf, withdrawableBalance, type SavedRun } from "@payday/core";
+import { randomBytes } from "node:crypto";
+import { Rpc, computeRunFunding, fetchRunEvents, verifyRun, withdrawToSelf, withdrawableBalance, type SavedRun } from "@payday/core";
 import { destroyProvers, nodeProvers } from "@payday/core/node";
-import { actor, createCompany, fundRun, hire, newWorker, openRun, settle, type Ctx, type Hire } from "@payday/cli/payroll";
+import { actor, createCompany, fundRun, hireAll, prepareJoin, settle, submitJoin, type Ctx, type Hire } from "@payday/cli/payroll";
 import { savedRunPath } from "@payday/cli/verify";
 import { checkDeployedCode } from "@payday/cli/demo";
+import { fundFromEvm } from "@payday/cli/fund";
 import { NETWORK, ROOT, deploymentPath, link, loadDeployment } from "./lib/net.ts";
-import { ensureUsdcTrustline, loadEmployer, usdcBalance } from "./circle-employer.ts";
+
+process.env.CIRCLE_PROFILE = "v02";
+const { ensureUsdcTrustline, loadEmployer, usdcBalance } = await import("./circle-employer.ts");
 
 const started = Date.now();
 const log = (s: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s] ${s}`);
-const PROFILE = "testnet-circle";
+const PROFILE = "testnet-circle-v02";
+const EVM_KEY = process.env.EVM_KEY_FILE;
+if (!EVM_KEY) throw new Error("set EVM_KEY_FILE to a Base Sepolia key file ({ \"key\": \"0x…\" }, mode 600)");
 const dep = loadDeployment(PROFILE);
 const rpc = await new Rpc(NETWORK.rpc).init();
 const provers = nodeProvers();
 const ctx: Ctx = { rpc, dep, provers, friendbot: NETWORK.friendbot, explorer: NETWORK.explorer, log };
 const DEC = 202612;
 const JAN = 202701;
-const unit = 10_000_000n; // 7 decimals
-// 202612: 3.00 + 3.50 + 3.50 = 10.00 USDC. 202701: 3.50 + 3.50 + 1.75 = 8.75 USDC.
-const SALARIES = [3_00n * unit / 100n, 3_50n * unit / 100n, 3_50n * unit / 100n];
-const NEW_SALARY = 1_75n * unit / 100n;
-const WITHDRAW = 1n * unit;
-const NEEDED = 18_75n * unit / 100n;
+const unit = 10_000_000n; // 7 decimals on Stellar
+// 202612: 3.00 + 3.50 + 3.50 = 10.00 USDC from Stellar. 202701: 3.50 + 3.50 + 1.75 = 8.75 USDC from Base Sepolia.
+const SALARIES = [300n, 350n, 350n].map((c) => (c * unit) / 100n);
+const NEW_SALARY = (175n * unit) / 100n;
+const WITHDRAW = unit;
 const txs: Record<string, string> = {};
-const note = (label: string, hash: string) => {
-  txs[label] = link(hash);
-  log(`  ${label}: ${link(hash)}`);
+const note = (label: string, hash: string, url = link(hash)) => {
+  txs[label] = url;
+  log(`  ${label}: ${url}`);
 };
 
 try {
   const problems = await checkDeployedCode(rpc, dep);
   if (problems.length) throw new Error(`code check failed:\n  ${problems.join("\n  ")}`);
-  log(`Code check passed; underlying ${dep.contracts.underlying} is Circle testnet USDC (${dep.underlying_asset!.code}:${dep.underlying_asset!.issuer})`);
+  log(`Code check passed; the money is Circle testnet USDC (${dep.underlying_asset!.code}:${dep.underlying_asset!.issuer})`);
 
   const employer = actor(loadEmployer());
   const bal = await usdcBalance(employer.address);
-  if (bal === null) throw new Error("the employer has no USDC trustline: run scripts/circle-employer.ts");
-  if (BigInt(Math.round(Number(bal) * 1e7)) < NEEDED) throw new Error(`the employer holds ${bal} USDC; the two months need 18.75. Fund it at https://faucet.circle.com (Stellar testnet)`);
+  if (bal === null) throw new Error("the employer has no USDC trustline: run scripts/circle-employer.ts --v02");
+  if (BigInt(Math.round(Number(bal) * 1e7)) < 10n * unit) throw new Error(`the employer holds ${bal} USDC; December needs 10. Fund it at https://faucet.circle.com (Stellar testnet)`);
   log(`Employer ${employer.address} holds ${bal} Circle testnet USDC`);
 
   const startLedger = await rpc.latestLedger();
@@ -60,47 +52,54 @@ try {
   note("create company", co.createdTx);
   log(`  vault ${co.vault}`);
 
-  const workers = await Promise.all([0, 1, 2].map(() => newWorker(ctx)));
-  workers.forEach((w, i) => note(`worker ${i + 1} registers`, w.registerTx));
-  const hires: Hire[] = [];
-  for (const [i, w] of workers.entries()) {
-    const h = await hire(ctx, co, w, SALARIES[i]!, DEC);
-    hires.push(h);
-    note(`worker ${i + 1} accepts agreement #${h.id}`, h.acceptTx);
-  }
+  const invite = new Uint8Array(randomBytes(32));
+  const ready = await Promise.all([0, 1, 2].map(() => prepareJoin(ctx)));
+  const workers = [];
+  for (const p of ready) workers.push(await submitJoin(ctx, p, co.vault, invite));
+  workers.forEach((w, i) => note(`worker ${i + 1} joins`, w.registerTx));
+  const hires: Hire[] = await hireAll(ctx, co, workers.map((worker, i) => ({ worker, v: SALARIES[i]! })), DEC);
+  note("offers (one transaction)", hires[0]!.offerTx);
+  hires.forEach((h, i) => note(`worker ${i + 1} accepts agreement #${h.id}`, h.acceptTx));
 
   const payBy = () => BigInt(Math.floor(Date.now() / 1000) + 7 * 86400);
-  log(`Run ${DEC}: open, fund, pay`);
-  note(`${DEC} open run`, (await openRun(ctx, co, DEC, payBy())).hash);
-  note(`${DEC} fund run`, (await fundRun(ctx, co, DEC, hires)).hash);
+  log(`Run ${DEC}: open, fund from Stellar, pay`);
+  note(`${DEC} open run`, (await ctx.rpc.send(co.employer.signer, co.vc.openRunOp(DEC, payBy()), "open_run")).hash);
+  note(`${DEC} fund run from Stellar`, (await fundRun(ctx, co, DEC, hires)).hash);
   for (const [i, h] of hires.entries()) note(`${DEC} pay worker ${i + 1}`, (await settle(ctx, co, DEC, h)).hash);
 
   log("Worker 1 ends their agreement: 202612 is their last month");
   const leaver = hires[0]!;
-  const end = new Contract(co.vault).call("end_agreement", sc.addr(leaver.worker.address), sc.u32(leaver.id), sc.u32(DEC));
-  note("worker 1 ends agreement", (await rpc.send(leaver.worker.signer, end, "end_agreement")).hash);
+  note("worker 1 ends agreement", (await rpc.send(leaver.worker.signer, co.vc.endAgreementOp(leaver.worker.address, leaver.id, DEC), "end_agreement")).hash);
 
   log("A new worker joins from 202701");
-  const w4 = await newWorker(ctx);
-  note("worker 4 registers", w4.registerTx);
-  const h4 = await hire(ctx, co, w4, NEW_SALARY, JAN);
-  note(`worker 4 accepts agreement #${h4.id}`, h4.acceptTx);
+  const w4 = await submitJoin(ctx, await prepareJoin(ctx), co.vault, invite);
+  note("worker 4 joins", w4.registerTx);
+  const [h4] = await hireAll(ctx, co, [{ worker: w4, v: NEW_SALARY }], JAN);
+  note(`worker 4 accepts agreement #${h4!.id}`, h4!.acceptTx);
 
   log(`Run ${JAN}: the contract builds the roster`);
-  note(`${JAN} open run`, (await openRun(ctx, co, JAN, payBy())).hash);
+  note(`${JAN} open run`, (await ctx.rpc.send(co.employer.signer, co.vc.openRunOp(JAN, payBy()), "open_run")).hash);
   const roster = (await co.vc.items(JAN)).map((it) => it.agreement_id);
-  const want = [hires[1]!.id, hires[2]!.id, h4.id];
+  const want = [hires[1]!.id, hires[2]!.id, h4!.id];
   const rosterOk = roster.length === want.length && want.every((id) => roster.includes(id)) && !roster.includes(leaver.id);
   log(`  roster ${JSON.stringify(roster)}: ${rosterOk ? "leaves out worker 1, includes worker 4" : "WRONG"}`);
   if (!rosterOk) throw new Error("the 202701 roster is not the expected one");
-  const janHires = [hires[1]!, hires[2]!, h4];
-  note(`${JAN} fund run`, (await fundRun(ctx, co, JAN, janHires)).hash);
-  for (const h of janHires) note(`${JAN} pay worker ${workers.indexOf(h.worker) >= 0 ? workers.indexOf(h.worker) + 1 : 4}`, (await settle(ctx, co, JAN, h)).hash);
+  const janHires = [hires[1]!, hires[2]!, h4!];
+
+  log(`Run ${JAN}: the employer commits the total, then USDC comes from Base Sepolia over CCTP`);
+  const f = computeRunFunding(janHires.map((h) => ({ v: h.v, rA: h.rA })));
+  note(`${JAN} commit funding`, (await rpc.send(co.employer.signer, co.vc.commitFundingOp(JAN, f.total, f.rSum), "commit_funding")).hash);
+  const evm = await fundFromEvm(rpc, co.vault, JAN, "Base Sepolia", EVM_KEY, { log: (s) => log(`  ${s}`) });
+  note(`${JAN} Base Sepolia burn`, evm.burnTx, evm.burnLink);
+  note(`${JAN} delivery on Stellar`, evm.mintTx);
+  note(`${JAN} fund run from the vault balance`, evm.fundTx);
+  co.state = { v: co.state.v + f.total, r: co.state.r };
+  for (const h of janHires) note(`${JAN} pay worker ${h === h4 ? 4 : hires.indexOf(h) + 1}`, (await settle(ctx, co, JAN, h)).hash);
 
   log("Worker 2 withdraws 1 USDC to their own account");
   const w2 = hires[1]!.worker;
   if ((await usdcBalance(w2.address)) === null) {
-    log("  worker 2 has no USDC trustline. The token pays a withdrawal out as a Circle testnet USDC transfer, which fails without one; adding it first");
+    log("  worker 2 adds a USDC trustline first: a withdrawal pays out Circle testnet USDC");
     const t = await ensureUsdcTrustline(w2.kp);
     if (t) note("worker 2 USDC trustline", t);
   }
@@ -111,7 +110,7 @@ try {
   const after = BigInt(Math.round(Number(await usdcBalance(w2.address)) * 1e7));
   const left = await withdrawableBalance(rpc, dep.contracts.token, w2.address, w2.keys);
   const withdrawOk = after - before === WITHDRAW && left.total === SALARIES[1]! * 2n - WITHDRAW;
-  log(`  public USDC +${Number(after - before) / 1e7}; hidden balance left ${left.total === SALARIES[1]! * 2n - WITHDRAW ? "equals two salaries minus 1 USDC" : "WRONG"}`);
+  log(`  public USDC +${Number(after - before) / 1e7}; hidden balance left ${withdrawOk ? "equals two salaries minus 1 USDC" : "WRONG"}`);
   if (!withdrawOk) throw new Error("the withdrawal did not move exactly 1 USDC");
 
   log("Saving both runs and verifying them");
@@ -133,7 +132,7 @@ try {
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, JSON.stringify(saved, null, 2) + "\n");
     const report = await verifyRun(rpc, dep, co.vault, period, saved);
-    log(`  ${period}: ${report.label} (${path.replace(ROOT, "")})`);
+    log(`  ${period}: ${report.label}, ${report.checks.filter((c) => c.status === "passed").length}/${report.checks.length} checks (${path.replace(ROOT, "")})`);
     runs.push({ period, result: report.label, saved: path.replace(ROOT, "") });
   }
 
@@ -143,8 +142,9 @@ try {
     employer: employer.address,
     vault: co.vault,
     periods: [DEC, JAN],
+    funding: { [DEC]: "Stellar", [JAN]: "Base Sepolia over Circle CCTP V2" },
     leaver: { worker: leaver.worker.address, agreement_id: leaver.id, last_period: DEC },
-    joiner: { worker: w4.address, agreement_id: h4.id, start_period: JAN },
+    joiner: { worker: w4.address, agreement_id: h4!.id, start_period: JAN },
     withdrawal: { worker: w2.address, amount_units: WITHDRAW.toString(), tx: link(wd.withdrawTx), merge_tx: wd.mergeTx ? link(wd.mergeTx) : null },
     transactions: txs,
   };
