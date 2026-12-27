@@ -1,16 +1,17 @@
 // Payroll: the start screen, then the employer, worker or auditor view. The
 // start choices are kept in this tab, so a reload returns to the same place.
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useBook, setBook } from "../lib/book.ts";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { connectWallet, getConnection, useConnection } from "../lib/wallet.ts";
 import { useView, workerIndex } from "../lib/view.ts";
 import { getRpc } from "../lib/rpc.ts";
-import { readJson, remove, write } from "../lib/store.ts";
+import { read, readJson, remove, write } from "../lib/store.ts";
+import { download } from "../lib/session.ts";
 import { newTempBook } from "../lib/engine.ts";
 import { useJob } from "../lib/job.ts";
 import { Btn, Choice, Panel } from "../components/kit.tsx";
-import { useTitle } from "../components/ui.tsx";
+import { Go, useTitle } from "../components/ui.tsx";
 import { EmployerView } from "./payroll/Employer.tsx";
 import { WorkerView } from "./payroll/Worker.tsx";
 import { AuditorView } from "./payroll/Auditor.tsx";
@@ -118,12 +119,40 @@ function OldDeployment() {
   );
 }
 
+// The payroll the live site kept in a tab before these contracts (test keys included).
+const EARLIER = "payday.guest.v1";
+const EARLIER_SEEN = "payday.guest.v1.seen";
+
+/** A payroll from the earlier version of this page in this tab: explained, offered as a file, never deleted. */
+function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
+  let c: { name?: string; vault?: string; period?: number } | undefined;
+  try {
+    c = (JSON.parse(raw) as { company?: { name?: string; vault?: string; period?: number } }).company;
+  } catch {
+    c = undefined;
+  }
+  return (
+    <div className="wrap narrow" data-testid="earlier-payroll">
+      <h1 className="h1">This tab has a payroll from the earlier version</h1>
+      <p className="soft">Its money and records stay on testnet. This page now uses newer contracts and can't continue it, so it is kept in this tab as it was.</p>
+      <div className="stack">
+        {c?.vault && c.period ? <p><Go to={`/verify/${c.vault}/${c.period}`}>Check {c.name ?? "its payroll"}</Go></p> : null}
+        <p><Btn kind="link" onClick={() => download("payday-earlier-payroll.json", raw)} testid="earlier-download">Download it as a file</Btn> <span className="small soft">It holds the test accounts' keys in plain text.</span></p>
+        <div className="row"><Btn onClick={() => { write("session", EARLIER_SEEN, "1"); onDone(); }} testid="earlier-start">Start a new payroll</Btn></div>
+      </div>
+    </div>
+  );
+}
+
 export function PayrollPage({ path }: { path: string }) {
   const book = useBook();
   const st = useStart();
   const conn = useConnection();
+  const [, seen] = useState(0);
   void path;
   if (book && ![NEW.contracts.factory, NEW_CIRCLE.contracts.factory].includes(book.factory)) return <OldDeployment />;
+  const earlier = !book && !read("session", EARLIER_SEEN) ? read("session", EARLIER) : null;
+  if (earlier) return <EarlierPayroll raw={earlier} onDone={() => seen((n) => n + 1)} />;
   // One place per flow: the same component stays mounted from the start choice through the whole flow.
   const flow =
     book?.visitor === "temp" || (!book && st.go === "temp-paid") ? "temp-paid"
