@@ -332,7 +332,7 @@ pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e   # browse
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run.
 - The web app keeps each balance and the vault's state in the browser after every read, and offers **Download backup** and **Load backup**. A browser with neither a kept state nor a backup can't open money whose events RPC has dropped: the money stays on chain, but the app can't move it until a state is loaded.
 - A temporary account's backup holds its test keys in plain text. A worker in an all-temporary payroll can't continue in another browser: that payroll lives in one tab.
-- Contract storage on Stellar has a lifetime. The entries the official runs need were extended to [TO FILL: the date after the keepalive]; after that they are archived, and anyone can restore them.
+- Contract storage on Stellar has a lifetime. The entries the official runs need were extended on 27 December 2026 to at least 25 February 2027 ([EVIDENCE.md](docs/EVIDENCE.md#deployment)); after that they are archived, and anyone can restore them.
 
 ## Credits and licence
 
