@@ -1,6 +1,7 @@
 // The connected Stellar wallet behind one interface: Stellar Wallets Kit, or the test wallet in the
 // wallet-test build. The page never asks for a secret key; the hidden-amount keys are never kept.
 import { useSyncExternalStore } from "react";
+import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import type { Signer } from "@payday/core";
 import { clearProblem } from "./problem.ts";
 import { remove, write } from "./store.ts";
@@ -211,12 +212,46 @@ async function asked<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+export const shortAddress = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
 /** Before every signature: still the same account, still testnet. */
 async function guard(c: Connection) {
   const a = await adapter();
   const [addr, net] = await Promise.all([a.address().catch(() => undefined), a.network().catch(() => undefined)]);
   if (changed?.network || (net && net !== NETWORK_PASSPHRASE)) throw new WalletError("Your wallet switched away from Stellar testnet. Switch back to Testnet to go on.", "network");
-  if (changed?.address || (addr && addr !== c.address)) throw new WalletError(`Your wallet switched to another account. Switch back to ${c.address.slice(0, 4)}…${c.address.slice(-4)} to go on.`, "account");
+  if (changed?.address || (addr && addr !== c.address)) throw new WalletError(`Your wallet switched to another account. Switch back to ${shortAddress(c.address)} to go on.`, "account");
+}
+
+export const signedByOther = (c: Connection) => new WalletError(`Your wallet signed with another account. Switch to ${shortAddress(c.address)} and try again.`, "account");
+
+// stellar-sdk 17.4 wraps the bytes ({ value }); older XDR used accessor functions.
+type Sig = { signature: Uint8Array | { value: Uint8Array } | (() => Uint8Array) };
+const sigBytes = (s: Sig): Uint8Array => {
+  const v = typeof s.signature === "function" ? s.signature() : s.signature;
+  return v instanceof Uint8Array ? v : v.value;
+};
+
+/** The wallet returned the transaction the page built, with a valid signature from `address`. */
+export function signedAsBuilt(builtXdr: string, signedXdr: string, address: string): boolean {
+  try {
+    const built = TransactionBuilder.fromXDR(builtXdr, NETWORK_PASSPHRASE);
+    const signed = TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE);
+    const h = built.hash();
+    if (!Buffer.from(signed.hash()).equals(Buffer.from(h))) return false;
+    const kp = Keypair.fromPublicKey(address);
+    return (signed.signatures as unknown as Sig[]).some((s) => kp.verify(Buffer.from(h), Buffer.from(sigBytes(s))));
+  } catch {
+    return false;
+  }
+}
+
+/** SEP-53: an ed25519 signature by `address` over sha256("Stellar Signed Message:\n" + message). */
+export function messageSignedBy(message: string, signature: Uint8Array, address: string): boolean {
+  try {
+    return signature.length === 64 && Keypair.fromPublicKey(address).verify(hash(Buffer.from(`Stellar Signed Message:\n${message}`)), Buffer.from(signature));
+  } catch {
+    return false;
+  }
 }
 
 /** A core Signer that asks the wallet for each transaction. */
@@ -229,7 +264,10 @@ export function walletSigner(c: Connection, onAsk?: () => void): Signer {
       if (passphrase !== NETWORK_PASSPHRASE) throw new WalletError("This page signs on Stellar testnet only.", "network");
       await guard(c);
       onAsk?.();
-      return asked(async () => (await adapter()).signTransaction(txXdr, c.address));
+      const signed = await asked(async () => (await adapter()).signTransaction(txXdr, c.address));
+      // Some wallets sign with their current account whatever the page asked for: send nothing then.
+      if (!signedAsBuilt(txXdr, signed, c.address)) throw signedByOther(c);
+      return signed;
     },
   };
 }
