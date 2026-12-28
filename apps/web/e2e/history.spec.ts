@@ -68,6 +68,8 @@ test("the balance opens after RPC drops old events: from this browser, from a ba
   const pb = await b.newPage();
   await pb.goto(`${BASE}/join#v=${book.company.vault}&i=${book.invite}`);
   await pb.getByTestId("join-wallet").click();
+  // Already joined: the key message comes with "Unlock my pay".
+  await pb.getByTestId("unlock").click();
   await expect(pb.getByTestId("balance-unknown")).toBeVisible({ timeout: 180_000 });
   mark("clean browser without a backup: says it can't open the balance");
 
