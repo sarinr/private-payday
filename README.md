@@ -271,6 +271,15 @@ GITHUB_TOKEN=$(gh auth token) pnpm check:build
 
 `pnpm check:build` downloads the code each deployed contract runs, reads its `source_repo`, and checks the GitHub attestation for that hash. An attestation shows which repository and CI run built the code; it is not an audit. The verifier and auditor registry are OpenZeppelin example contracts this project did not build, so they are not attested.
 
+[Soroban Verifier](https://sv.blocksmith.co) by 57Blocks rebuilt the same bytes from source for all four deployed contracts. It built the published source archive of the v0.2.0 tag (`private-payday-0.2.0-source.tar.gz` in the [release](https://github.com/sarinr/private-payday/releases/tag/v0.2.0), SHA-256 `5c9fe31e503155c555f62d48902d08ea4f9409a2e64fcebb1ade97f3f173c184`) and got each deployed wasm hash. This is not an audit: it shows that the source and the deployed bytes correspond, not that the code is correct or safe. Stellar Lab shows "Unverified Source Code" next to "Verified Build" because it doesn't check rebuilds.
+
+| Contract | Result | Report |
+|---|---|---|
+| Factory [CD4WEQVM…](https://lab.stellar.org/r/testnet/contract/CD4WEQVMNHGKXMCG6OKLDAZ5KAKDQHR3KJ5LG4UNQ63CCQOGML4TXR5Q) | [verified](https://results.sv.blocksmith.co/wasms/31f23cfa261b86c43a8131096781026f1a2ca7033bea112163349ad5a93e9736.json) | [report](https://results.sv.blocksmith.co/reports/465b80b2c400f3f81b24c281151c2bb608d1ef902224573fe2d8b2442f22c5d0.json) |
+| Payroll vault [CC7WD4O3…](https://lab.stellar.org/r/testnet/contract/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE) | [verified](https://results.sv.blocksmith.co/wasms/84a372e7d3a03af5112b12cbdca11665a98cb917fd4510785ddbd53e1bcc166d.json) | [report](https://results.sv.blocksmith.co/reports/e460ff473f38a2d34553abaefd697d98523447d09942f5dbfaa1b66c3531df98.json) |
+| Confidential token [CCIJOEIA…](https://lab.stellar.org/r/testnet/contract/CCIJOEIAR55F2KS4C46PHM7GMZ3LGPYVAT7X57W7TE3E5G3JNSC2CJL3) | [verified](https://results.sv.blocksmith.co/wasms/cecc69dc438907b68901a231a31e9672eced74575ed2157895783fb286ca8861.json) | [report](https://results.sv.blocksmith.co/reports/1851e63960876e9b3af47553504e82c9a7b23bd76106f6802a4bcbb3667f87e5.json) |
+| Test dollar [CA57XZGL…](https://lab.stellar.org/r/testnet/contract/CA57XZGLMEWEPBSQORDZSJYBS4AU3UVWQNYM27DH4EBYFC4QLGYNVQWI) | [verified](https://results.sv.blocksmith.co/wasms/24987b34803177370e20b6badab0c9124857e287b320536d0b761d8f1656ef25.json) | [report](https://results.sv.blocksmith.co/reports/1eeef225da5d5b70453fd82cf836637a3d647ccc68926e69d12a24edccef0878.json) |
+
 ## Development
 
 ```
