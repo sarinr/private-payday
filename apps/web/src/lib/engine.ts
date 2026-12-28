@@ -240,12 +240,6 @@ export async function joinTempWorkers(rpc: Rpc, onStep: (s: string) => void): Pr
 // ---- offers --------------------------------------------------------------
 
 /**
- * Sends every offer that is ready in one transaction (one approval). Each
- * salary and blinding value is written down before the transaction, and an
- * offer that is already on chain for a worker (sent before a reload) is
- * adopted when it opens with those values: an offer is never sent twice.
- */
-/**
  * The first month a new offer can start in, read from the contract: the month after the last
  * opened one; before any month is opened, the earliest signed start, else this month.
  */
@@ -260,6 +254,12 @@ export async function offerStartFromChain(vc: VaultClient): Promise<number> {
   return starts.length ? Math.min(...starts) : PERIOD_NOW;
 }
 
+/**
+ * Sends every offer that is ready in one transaction (one approval). Each
+ * salary and blinding value is written down before the transaction, and an
+ * offer that is already on chain for a worker (sent before a reload) is
+ * adopted when it opens with those values: an offer is never sent twice.
+ */
 export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; worker: string; v: bigint }[], rAFor?: (worker: string) => Promise<bigint>): Promise<number[]> {
   const b = getBook()!;
   const vc = new VaultClient(rpc, b.company!.vault);
