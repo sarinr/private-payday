@@ -507,7 +507,7 @@ function PaydayWhen({ at, left }: { at: number; left: number }) {
       ) : left < 86400 ? (
         <p className="big2"><span aria-hidden="true">Opens in <span className="num-fixed" data-testid="countdown">{mmss(left)}</span></span><span className="vh">Payday opens at {dateTime(at)}</span></p>
       ) : (
-        <p className="big2" data-testid="payday-date">{dateTime(at).replace(/, \d.*$/, "")}</p>
+        <p className="big2" data-testid="payday-date">{new Date(at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
       )}
       <p className="soft" data-testid="payday-at">{left >= 86400 ? `${dateTime(at)}, in ${days} ${days === 1 ? "day" : "days"}` : dateTime(at)}</p>
       <span className="vh" role="status">{left === 0 ? "Payday is open." : ""}</span>
