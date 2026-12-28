@@ -140,7 +140,7 @@ export function JoinPage() {
       const c = getConnection() ?? (await connectWallet());
       const rpc = await getRpc();
       step("Approve the key message in your wallet…");
-      const wk = await createKeys(c, company!.token);
+      const wk = await createKeys(c, company!.token, rpc);
       const who: Who = { address: c.address, signer: walletSigner(c), label: "you" };
       if ((await rpc.xlmBalance(c.address)) === null) {
         step("Your account has no test XLM. Getting some from friendbot…");
@@ -201,7 +201,7 @@ export function JoinPage() {
     await unlockJob.run("Approve the key message in your wallet…", async () => {
       const c = getConnection();
       if (!c) throw new Error("Connect your wallet first.");
-      await createKeys(c, company!.token);
+      await createKeys(c, company!.token, await getRpc());
     });
   }
 

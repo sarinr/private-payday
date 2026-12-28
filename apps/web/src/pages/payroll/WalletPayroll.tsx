@@ -264,7 +264,7 @@ export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: ()
   const unlock = useCallback(() => {
     void unlockJob.run("Approve the key message in your wallet…", async () => {
       if (!c) throw new Error("Connect your wallet first.");
-      await createKeys(c, token);
+      await createKeys(c, token, await getRpc());
     });
   }, [c, token, unlockJob]);
   const actors = useMemo(() => (c ? walletActors(c, keys, unlock, unlockJob) : null), [c, keys, unlock, unlockJob]);
