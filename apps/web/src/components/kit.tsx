@@ -1,4 +1,4 @@
-// Every account, vault and transaction shown is a link to Stellar Expert.
+// Every account, vault and transaction shown is a link: contracts to Stellar Lab, the rest to Stellar Expert.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { accountLink, contractLink, txLink } from "../config.ts";
 import { useWalletAsking } from "../lib/wallet.ts";
@@ -7,13 +7,13 @@ import { Mark, ProblemInline } from "./ui.tsx";
 
 export const short = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
-/** An account or contract address, shortened, linked to Stellar Expert. */
+/** An account or contract address, shortened, linked to its explorer page. */
 export function Addr({ id, full, testid }: { id: string; full?: boolean; testid?: string }) {
   const href = id.startsWith("C") ? contractLink(id) : accountLink(id);
   return (
     <a href={href} target="_blank" rel="noreferrer" className="addr" title={id} data-testid={testid}>
       {full ? id : short(id)}
-      <span className="vh"> (opens Stellar Expert)</span>
+      <span className="vh"> (opens {id.startsWith("C") ? "Stellar Lab" : "Stellar Expert"})</span>
     </a>
   );
 }
@@ -188,7 +188,44 @@ export function useCountdown(at: number | undefined): number | undefined {
   return at === undefined ? undefined : Math.max(0, at - now);
 }
 
-export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+/** "3:42", or "1:03:42" with hours. */
+export const mmss = (s: number) => {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+};
+
+/** "28 December 2026, 14:05 GMT+5:30": a moment in the viewer's own time zone. */
+export const dateTime = (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+
+/** A value a person uses outside the page (an address, a link): shown whole, with a Copy button. */
+export function CopyText({ value, label, testid }: { value: string; label: string; testid?: string }) {
+  const [copied, setCopied] = useState<false | "Copied" | "Selected: press Ctrl+C">(false);
+  const box = useRef<HTMLElement>(null);
+  // Where the clipboard is refused, the text is selected for the person to copy.
+  const selectIt = () => {
+    const r = document.createRange();
+    r.selectNodeContents(box.current!);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+    setCopied("Selected: press Ctrl+C");
+  };
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <span className="copy-row" data-testid={testid}>
+      <code ref={box} className="link-box" aria-label={label}>{value}</code>
+      <button type="button" className="b b-quiet b-small" onClick={() => void (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => setCopied("Copied"), selectIt)} data-testid={testid ? `${testid}-copy` : undefined}>
+        {copied === "Copied" ? "Copied" : "Copy"}
+      </button>
+      <span className={copied && copied !== "Copied" ? "soft small" : "vh"} role="status">{copied === "Copied" ? `${label} copied` : copied || ""}</span>
+    </span>
+  );
+}
 
 /** "31 January" style date from unix seconds. */
 export const dayMonth = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });

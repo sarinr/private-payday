@@ -14,7 +14,8 @@ import { clearPending, markPending, settlePending } from "../../lib/pending.ts";
 import { workerProvers } from "../../prover/client.ts";
 import { download } from "../../lib/session.ts";
 import { C, dep, declineOfferAs, signOffer, unit, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
-import { Addr, Btn, Empty, Loading, Modal, Panel, PayrollHead, Skel, SkelLines, Tx, money, monthName, parseMoney } from "../../components/kit.tsx";
+import { Addr, Btn, CopyText, Empty, Loading, Modal, Panel, PayrollHead, Skel, SkelLines, Tx, money, monthName, parseMoney } from "../../components/kit.tsx";
+import { contractLink } from "../../config.ts";
 import { Cover, useTitle } from "../../components/ui.tsx";
 import { keepGet, keepPut } from "../../lib/keep.ts";
 import { BackupLinks } from "../../components/Backup.tsx";
@@ -249,6 +250,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
           </span>
           <Btn kind="link" onClick={() => setHide(!hide)} disabled={pay === null}>{hide ? "Show" : "Hide"}</Btn>
         </div>
+        {done?.what === "Withdrawn." && !dep().underlying_asset && <TokenLine />}
         <div className="row" style={{ marginTop: 20 }}>
           <Btn onClick={() => { job.clear(); setDone(null); setMode("send"); }} disabled={!bal || !!job.busy} testid="send-open">Send privately</Btn>
           <Btn kind="quiet" onClick={() => { job.clear(); setDone(null); setMode("withdraw"); }} disabled={!bal || !!job.busy} testid="withdraw-open">Withdraw</Btn>
@@ -301,7 +303,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
               <label className="lbl" htmlFor="wd-amt">Amount, {unit()} (up to {money(bal)})</label>
               <input id="wd-amt" className="inp num" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); job.clear(); }} data-testid="withdraw-amount" />
             </div>
-            {dep().underlying_asset ? null : <p className="soft small">The test dollar is the token {C().underlying.slice(0, 4)}…{C().underlying.slice(-4)}. To see it in a wallet, add that token contract to the wallet's asset list.</p>}
+            {dep().underlying_asset ? null : <TokenLine />}
           </Panel>
         </form>
       </Modal>
@@ -341,6 +343,17 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
       </div>
       <PayActivity open={activity} onClose={() => setActivity(false)} vault={vault} account={who.address} />
     </>
+  );
+}
+
+/** Withdrawn test dollars are a token a wallet shows only once its contract is added. */
+function TokenLine() {
+  return (
+    <div className="token-line" data-testid="token-line">
+      <p className="soft small">Withdrawn test dollars go to your Stellar account. To see them in a wallet, add this token contract to its asset list.</p>
+      <CopyText value={C().underlying} label="Token contract address" testid="token-contract" />
+      <p className="small"><a href={contractLink(C().underlying)} target="_blank" rel="noreferrer" data-testid="token-contract-link">The contract on Stellar Lab</a></p>
+    </div>
   );
 }
 

@@ -11,7 +11,7 @@ import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
 import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
-import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
+import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
@@ -475,15 +475,15 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       title="Payday is set"
       testid="payday-set"
       job={payJob}
-      foot={open ? "Payday is open. Anyone can press it." : <>Opens on {dayMonth(payBy)}{book.mode === "temp" ? <> (in <span className="num-fixed">{mmss(left ?? 0)}</span>)</> : null}. Anyone can press it.</>}
+      foot={open ? "Payday is open. Pay the team now." : "You can go offline. The payments can't be changed."}
       action={<Btn onClick={() => void payJob.run("Paying the team…", async (step) => {
         const rpc = await getRpc();
         // Paying needs nobody's permission: the page's fee account submits it.
         await payTeam(rpc, await actors.fee(rpc), step);
       }, { long: true, key: `pay:${book.company!.vault}` })} loading={!!payJob.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
     >
-      <p className="big2" data-testid="payday-date">{dayMonth(payBy)}</p>
-      <p className="soft">All {plan!.ids.length} payments are ready and can't be changed. You can go offline.</p>
+      <PaydayWhen at={payBy} left={left ?? 0} />
+      <p className="soft">{plan!.ids.length === 1 ? "The payment is ready and can't be changed." : `All ${plan!.ids.length} payments are ready and can't be changed.`}</p>
       <p className="soft small">{plan!.paid > 0 ? `Paid ${plan!.paid} of ${plan!.ids.length}; pressing again continues from the next one.` : "\u00a0"}</p>
       <div className="row">
         <Btn kind="link" onClick={onAgent} testid="agent-link">Let an AI agent run it</Btn>
@@ -491,6 +491,27 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
         {book.offline && <span className="soft" data-testid="offline">The employer and vault keys are gone from this page. Payday still works.</span>}
       </div>
     </Panel>
+  );
+}
+
+/**
+ * Under a day away: a live countdown as the main value. A day or more: the date, "in 12 days".
+ * The ticking digits are hidden from screen readers; they hear the time once, and "open" when it is.
+ */
+function PaydayWhen({ at, left }: { at: number; left: number }) {
+  const days = Math.round(left / 86400);
+  return (
+    <div className="when" data-testid="payday-when">
+      {left === 0 ? (
+        <p className="big2" data-testid="payday-open">Payday is open</p>
+      ) : left < 86400 ? (
+        <p className="big2"><span aria-hidden="true">Opens in <span className="num-fixed" data-testid="countdown">{mmss(left)}</span></span><span className="vh">Payday opens at {dateTime(at)}</span></p>
+      ) : (
+        <p className="big2" data-testid="payday-date">{dateTime(at).replace(/, \d.*$/, "")}</p>
+      )}
+      <p className="soft" data-testid="payday-at">{left >= 86400 ? `${dateTime(at)}, in ${days} ${days === 1 ? "day" : "days"}` : dateTime(at)}</p>
+      <span className="vh" role="status">{left === 0 ? "Payday is open." : ""}</span>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 // Let an AI agent run payday: the MCP server in this repository, over stdio.
 import { useState } from "react";
-import { Btn, Panel, short } from "../../components/kit.tsx";
+import { Btn, CopyText, Panel } from "../../components/kit.tsx";
 import { monthName } from "../../components/kit.tsx";
 
 export const MCP_COMMAND = "claude mcp add private-payday -- pnpm --silent mcp";
@@ -19,8 +19,7 @@ export function AgentPanel({ vault, period, onBack }: { vault: string; period: n
           <p className="soft">In a clone of the repository, after <code>pnpm install</code>, add it to your agent:</p>
           <pre className="cmd" data-testid="mcp-command" tabIndex={0} role="region" aria-label="Command to add the agent">{MCP_COMMAND}</pre>
           <p className="soft">Then ask it:</p>
-          <p className="quote">"Run payday for vault {short(vault)}, {monthName(period)}."</p>
-          <p className="soft small">Full vault address: <code>{vault}</code></p>
+          <CopyText value={`Run payday for vault ${vault}, ${monthName(period)}.`} label="Request for the agent" testid="agent-prompt" />
         </div>
         <div>
           <h3 className="h4">It can</h3>

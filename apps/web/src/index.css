@@ -595,3 +595,6 @@ main { min-height: 100vh; }
 .name-edit .inp { width: 12em; min-height: 40px; }
 /* A table inside a panel runs edge to edge; its text lines up with the panel's title. */
 @media (min-width: 641px) { .panel .table-wrap .t th:first-child, .panel .table-wrap .t td:first-child { padding-left: 28px; } .panel .table-wrap .t th:last-child, .panel .table-wrap .t td:last-child { padding-right: 28px; } }
+.when .soft { margin-top: 4px; }
+.token-line { margin: 16px 0 0; display: grid; gap: 8px; }
+.when .num-fixed { min-width: 0; text-align: left; }
