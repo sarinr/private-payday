@@ -1,14 +1,12 @@
-// payday verify [<vault> <period>]: public verification from Stellar RPC
-// only. Check 6 may use a saved copy of the run's events when RPC no
-// longer has them. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE,
-// 3 COULD_NOT_CHECK, 4 NO_RUN.
+// payday verify [<vault> <period>]: public verification from Stellar RPC; check 6 may use a saved copy
+// of the run's events. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT_CODES, Rpc, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
+import { EXIT_CODES, Rpc, STELLAR_EXPERT, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
-/** Official runs are committed in deployments/runs; other demo runs go to the git-ignored .runs. */
+/** Official runs are committed in deployments/runs; other runs go to the git-ignored .runs. */
 export function savedRunPath(vault: string, period: number, official = false): string {
   return join(ROOT, official ? "deployments/runs" : ".runs", `${vault}-${period}.json`);
 }
@@ -57,7 +55,7 @@ export function formatReport(r: VerificationReport, explorer: string): string {
 }
 
 /** Deployment files the CLI knows, in order: the first is the default. */
-export const KNOWN_DEPLOYMENTS = ["testnet-demo.json", "testnet-circle.json"];
+export const KNOWN_DEPLOYMENTS = ["testnet-demo-v02.json", "testnet-circle-v02.json", "testnet-demo.json", "testnet-circle.json"];
 
 export const exitCode = (r: VerificationReport) => EXIT_CODES[r.result];
 
@@ -80,10 +78,10 @@ export async function verifyCommand(argv: string[]): Promise<number> {
   const dep = deps[0]!;
   let [vault, periodStr] = positional;
   if (!vault && dep.official_run) {
-    // No arguments: the official demo run saved in the repo. Reads only.
+    // No arguments: the official run saved in the repo. Reads only.
     vault = dep.official_run.vault;
     periodStr = String(dep.official_run.period);
-    console.log(`Verifying the official demo run (deployments/runs/${vault}-${periodStr}.json)\n`);
+    console.log(`Verifying the official run (deployments/runs/${vault}-${periodStr}.json)\n`);
   }
   if (!vault || !periodStr) {
     console.error("usage: payday verify [<vault> <period>] [--deployment deployments/testnet-demo.json] [--saved file] [--rpc url] [--json]");
@@ -97,7 +95,7 @@ export async function verifyCommand(argv: string[]): Promise<number> {
   if (argv.includes("--json")) {
     console.log(JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
   } else {
-    console.log(formatReport(report, "https://stellar.expert/explorer/testnet"));
+    console.log(formatReport(report, STELLAR_EXPERT));
   }
   return exitCode(report);
 }

@@ -6,7 +6,8 @@
   "description": "Private Payday client library: commitments, sealed terms, match check, payments, verification",
   "exports": {
     ".": "./src/index.ts",
-    "./node": "./src/node.ts"
+    "./node": "./src/node.ts",
+    "./evm": "./src/evm.ts"
   },
   "scripts": {
     "test": "tsx test/run.ts",
@@ -14,7 +15,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",
-    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7"
+    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7",
+    "viem": "2.58.15"
   },
   "devDependencies": {
     "@types/node": "22.19.3",

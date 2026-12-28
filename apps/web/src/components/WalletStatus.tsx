@@ -1,0 +1,29 @@
+// When the saved wallet is locked, missing, on another account or another
+// network: what is wrong and one next step. Never opens a wallet popup itself.
+import { useState } from "react";
+import { disconnectWallet, recheckWallet, useConnection, useThisAccount } from "../lib/wallet.ts";
+import { short } from "./kit.tsx";
+
+const TEXT: Record<string, (name: string, addr: string) => string> = {
+  locked: (n) => `${n} is locked. Unlock it, then check again.`,
+  missing: (n) => `${n} was not found in this browser. Open or install it, then check again, or disconnect and use another wallet.`,
+  other: (_, a) => `Your wallet is on another account. Switch back to ${a} and check again, or use the new account. This page then forgets everything of ${a}.`,
+  network: () => "Your wallet is not on Stellar testnet. Switch it to Testnet, then check again.",
+};
+
+export function WalletStatus() {
+  const c = useConnection();
+  const [busy, setBusy] = useState(false);
+  if (!c || c.status === "ok" || c.status === "checking") return null;
+  const name = c.walletName === "test" ? "Your wallet" : c.walletName || "Your wallet";
+  return (
+    <div className="wstatus" role="status" data-testid="wallet-status" data-status={c.status}>
+      <p>{TEXT[c.status]!(name, short(c.address))}</p>
+      <div className="row">
+        <button type="button" className="b b-quiet b-small" disabled={busy} aria-busy={busy || undefined} onClick={async () => { setBusy(true); await recheckWallet().finally(() => setBusy(false)); }} data-testid="wallet-recheck">Check again</button>
+        {c.status === "other" && <button type="button" className="b b-quiet b-small" disabled={busy} onClick={async () => { setBusy(true); await useThisAccount().finally(() => setBusy(false)); }} data-testid="wallet-use-this">Use this account</button>}
+        <button type="button" className="b b-link" onClick={() => void disconnectWallet()} data-testid="wallet-disconnect">Disconnect</button>
+      </div>
+    </div>
+  );
+}

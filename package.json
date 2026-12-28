@@ -27,13 +27,14 @@
     "check:wasm": "sh scripts/check-wasm.sh",
     "check:repo": "sh scripts/check-repo.sh",
     "check:contract-docs": "node scripts/check-contract-docs.mjs",
-    "check:build": "tsx scripts/check-build.ts"
+    "check:build": "tsx scripts/check-build.ts",
+    "mcp": "tsx packages/mcp/src/server.ts"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.4.0",
-    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7",
+    "@payday/cli": "workspace:*",
     "@payday/core": "workspace:*",
-    "@payday/cli": "workspace:*"
+    "@stellar/stellar-sdk": "17.4.0",
+    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7"
   },
   "devDependencies": {
     "@types/node": "22.19.3",

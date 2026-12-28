@@ -1,13 +1,5 @@
-// Extends the lifetime of both deployments (the test dollar and Circle testnet
-// USDC): contract instances, their code, and the storage entries their saved
-// runs and the "Try to cheat" run depend on.
-// Archived entries are restored first.
-//
-// The keys come from the footprints of read-only simulations (views), so the
-// list follows the contracts' real storage layout. The script prints the XLM
-// cost and stops; pass --yes to submit.
-//
-// Usage: pnpm exec tsx scripts/keepalive.ts [--days 60] [--yes]
+// Extends the lifetime of everything verification and the underpay target read, in every known deployment;
+// archived entries are restored first. Prints the cost; --yes submits. Usage: pnpm keepalive:testnet [--days 60] [--only <profiles>] [--yes]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc as rpcNs, xdr } from "@stellar/stellar-sdk";
@@ -17,9 +9,9 @@ import { NETWORK, ROOT, deploymentPath, friendbotFund, link, loadDeployment } fr
 
 const days = Number(process.argv[process.argv.indexOf("--days") + 1]) || 60;
 const go = process.argv.includes("--yes");
-const LEDGERS_PER_DAY = 17_280;
+// At 4 s per ledger, the fastest close time the contracts assume, so the lifetime is at least `days`.
+const LEDGERS_PER_DAY = 21_600;
 
-const dep = loadDeployment();
 const rpc = await new Rpc(NETWORK.rpc).init();
 const keys = new Map<string, xdr.LedgerKey>();
 const add = (k: xdr.LedgerKey) => keys.set((k as unknown as { toXDR(f: string): string }).toXDR("base64"), k);
@@ -34,14 +26,13 @@ async function footprintOf(contract: string, fn: string, args: xdr.ScVal[] = [])
   }
 }
 
-// Each known deployment: its shared contracts and code, and the vaults of its
-// saved runs (matched by token), plus the "Try to cheat" run of the demo.
 const saved: SavedRun[] = [];
 const runsDir = join(ROOT, "deployments/runs");
 if (existsSync(runsDir)) {
   for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json"))) saved.push(JSON.parse(readFileSync(join(runsDir, f), "utf8")) as SavedRun);
 }
-const deps = [dep, ...(existsSync(deploymentPath("testnet-circle")) ? [loadDeployment("testnet-circle")] : [])];
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]!.split(",") : null;
+const deps = ["testnet-demo-v02", "testnet-circle-v02", "testnet-demo", "testnet-circle"].filter((p) => existsSync(deploymentPath(p)) && (!only || only.includes(p))).map((p) => loadDeployment(p));
 for (const d of deps) {
   const runs = saved.filter((s) => s.token === d.contracts.token).map((s) => ({ vault: s.vault, period: s.period }));
   const cheatPath = join(ROOT, `deployments/${d.profile}.cheat.json`);
@@ -61,6 +52,7 @@ for (const d of deps) {
     await footprintOf(vault, "get_run", [sc.u32(period)]);
     await footprintOf(vault, "get_items", [sc.u32(period)]);
     await footprintOf(vault, "live_agreements");
+    await footprintOf(vault, "get_checks");
     const items = await rpc.view<{ agreement_id: number; worker: string }[]>(vault, "get_items", [sc.u32(period)]).catch(() => []);
     const company = await rpc.view<{ auditor_id: number }>(vault, "get_company").catch(() => null);
     if (company) await footprintOf(C.auditors, "get_key", [sc.u32(company.auditor_id)]);
@@ -71,7 +63,7 @@ for (const d of deps) {
       await footprintOf(C.token, "confidential_balance", [sc.addr(it.worker)]);
     }
   }
-  // Code entries: the vault code is not read by any view, so add it explicitly.
+  // The vault code is read by no view.
   for (const hash of Object.values(d.wasm_hashes)) {
     add(xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(hash, "hex") as never })));
   }
@@ -125,6 +117,13 @@ for (const p of plan) {
   console.log(`  ${p.label}: ${(Number(p.fee) / 1e7).toFixed(2)} XLM`);
 }
 console.log(`estimated total: ${(Number(total) / 1e7).toFixed(2)} XLM (resource fees from simulation; 1 XLM = 10^7 stroops)`);
+async function liveUntil(when: string) {
+  const got = await rpc.server.getLedgerEntries(...all);
+  const until = Math.min(...got.entries.map((e) => e.liveUntilLedgerSeq ?? 0));
+  const days = (until - got.latestLedger) / LEDGERS_PER_DAY;
+  console.log(`${when}: earliest live-until ledger ${until}, at least ${days.toFixed(1)} days (${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)} or later)`);
+}
+await liveUntil("now");
 if (!go) {
   console.log("dry run: nothing submitted. Re-run with --yes to pay and submit.");
   process.exit(0);
@@ -136,3 +135,4 @@ for (const p of plan) {
   const got = await rpc.server.pollTransaction(sent.hash, { attempts: 60 });
   console.log(`  ${p.label}: ${got.status} ${link(sent.hash)}`);
 }
+await liveUntil("after");

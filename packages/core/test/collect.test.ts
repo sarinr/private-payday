@@ -1,5 +1,5 @@
-// collectSnapshot and verifyRun against a fake RPC that serves an honest run.
-// Each read is made to fail once, fail always, and return "not found".
+// collectSnapshot and verifyRun against a fake RPC serving an honest run, with each read failing once,
+// failing always, or answering "not found".
 import { createHash } from "node:crypto";
 import { nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { check } from "./harness.ts";
@@ -92,6 +92,10 @@ function fakeRpc(fail?: { name: string; mode: Mode }) {
     get_admin: () => null,
     get_role_member_count: () => 0,
     get_verification_key: (a) => (Number(scValToNative(a[0]!)) === 0 ? KEYS.register : KEYS.transfer),
+    // An earlier vault: the function does not exist.
+    get_checks: () => {
+      throw new Error("HostError: Error(WasmVm, MissingValue)");
+    },
   };
   const rpc = {
     async view(_c: string, fn: string, args: xdr.ScVal[] = []) {

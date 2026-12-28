@@ -1,25 +1,12 @@
-// Prepares the data for the web app's "Try to cheat" button.
-//
-// A separate demo run with two workers: worker A is paid, worker B's item
-// stays Pending, so the run stays Funded. For B we save one underpayment (one
-// unit short, real proof, fresh sigma). A visitor's browser submits it from a
-// new friendbot account and sees the contract's error 20.
-//
-// Never published: the vault's spending key (discarded when this script
-// ends, so nobody can ever pay B) and any exact payment for B. Simulation of
-// an exact payment would send it to an RPC node, so the footprint and
-// resources for B come from A's real settle transaction, with A's item key and
-// token-account key swapped for B's.
-//
-// Before saving, the script submits the saved underpayment once from a fresh
-// account and checks that it fails on chain with error 20.
-// Writes deployments/<profile>.cheat.json.
+// The "Try to underpay" target: worker A paid, worker B pending, and one saved underpayment for B that
+// fails on chain with error 20. Writes deployments/testnet-demo-v02.cheat.json.
 import { writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { Rpc, TxFailed, auditorKey, buildPayment, confidentialAccount, hex, keypairSigner, opensCommitment, toBytes32 } from "@payday/core";
 import { destroyProvers, nodeProvers } from "@payday/core/node";
-import { createCompany, fundRun, hire, mintTestDollars, newWorker, openRun, settle, type Ctx } from "@payday/cli/payroll";
+import { createCompany, fundRun, hireAll, mintTestDollars, openRun, prepareJoin, settle, submitJoin, type Ctx } from "@payday/cli/payroll";
 import { probeFee } from "@payday/cli/preflight";
 import { NETWORK, ROOT, friendbotFund, link, loadDeployment } from "./lib/net.ts";
 
@@ -54,7 +41,7 @@ function swapKeys(data: xdr.SorobanTransactionData, vault: string, token: string
 }
 
 export async function cheatRun(): Promise<void> {
-  const dep = loadDeployment();
+  const dep = loadDeployment("testnet-demo-v02");
   const rpc = await new Rpc(NETWORK.rpc).init();
   const provers = nodeProvers();
   const ctx: Ctx = { rpc, dep, provers, friendbot: NETWORK.friendbot, explorer: NETWORK.explorer, log };
@@ -62,9 +49,11 @@ export async function cheatRun(): Promise<void> {
   try {
     const co = await createCompany(ctx, "Try To Cheat Co");
     log(`cheat run company, vault ${co.vault}: ${link(co.createdTx)}`);
-    const [wa, wb] = await Promise.all([newWorker(ctx), newWorker(ctx)]);
-    const a = await hire(ctx, co, wa!, 3_000_0000000n, PERIOD);
-    const b = await hire(ctx, co, wb!, 4_000_0000000n, PERIOD);
+    const invite = new Uint8Array(randomBytes(32));
+    const ready = await Promise.all([prepareJoin(ctx), prepareJoin(ctx)]);
+    const wa = await submitJoin(ctx, ready[0]!, co.vault, invite);
+    const wb = await submitJoin(ctx, ready[1]!, co.vault, invite);
+    const [a, b] = (await hireAll(ctx, co, [{ worker: wa, v: 3_000_0000000n }, { worker: wb, v: 4_000_0000000n }], PERIOD)) as [Awaited<ReturnType<typeof hireAll>>[number], Awaited<ReturnType<typeof hireAll>>[number]];
     await openRun(ctx, co, PERIOD, BigInt(Math.floor(Date.now() / 1000) + 365 * 86400));
     await mintTestDollars(ctx, co.employer, a.v + b.v);
     await fundRun(ctx, co, PERIOD, [a, b]);
@@ -129,8 +118,8 @@ export async function cheatRun(): Promise<void> {
       probe_note: "Resource fee (stroops) of the fee probe when this data was saved. Clients scale soroban_data's resource fee by the current probe price.",
       created_at: new Date().toISOString(),
     };
-    writeFileSync(join(ROOT, "deployments/testnet-demo.cheat.json"), JSON.stringify(out, null, 2) + "\n");
-    log("wrote deployments/testnet-demo.cheat.json; the vault key is discarded with this process");
+    writeFileSync(join(ROOT, "deployments/testnet-demo-v02.cheat.json"), JSON.stringify(out, null, 2) + "\n");
+    log("wrote deployments/testnet-demo-v02.cheat.json; the vault key is discarded with this process");
     if (code !== 20) throw new Error(`expected error 20 on chain, got ${code ?? "a generic failure"}`);
   } finally {
     await destroyProvers(provers);

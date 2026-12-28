@@ -1,7 +1,5 @@
-// A worker moves part or all of their confidential balance to their own
-// public account: `merge` folds the receiving balance into the spendable one,
-// then `withdraw` debits a public amount with a real proof. The withdrawn
-// amount is public on chain; withdrawing a whole salary reveals it.
+// Withdrawal to the worker's own public account: merge, then withdraw with a real proof.
+// The withdrawn amount is public; withdrawing a whole salary reveals it.
 import { Contract, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
   DOMAIN,
@@ -15,7 +13,7 @@ import {
   type CircuitProver,
   type KeyPair,
 } from "stellar-confidential-token-sdk";
-import { addModQ, commit, fromBytes, type Point } from "./curve.ts";
+import { addModQ, commit, fromBytes, pointBytes, type Point } from "./curve.ts";
 import { sc, type Rpc, type Sent, type Signer } from "./chain.ts";
 import { auditorKey, confidentialAccount, type Opening } from "./payment.ts";
 import { fetchContractEvents, type SavedEvent } from "./verify.ts";
@@ -67,6 +65,9 @@ export function recoverAccountState(events: SavedEvent[], token: string, account
 /** True iff `o` opens commitment `c`. */
 const opens = (o: Opening, c: Point) => commit(o.v, o.r).equals(c);
 
+/** The commitment of an opening, as hex (public). */
+export const commitHex = (o: Opening) => Buffer.from(pointBytes(commit(o.v, o.r))).toString("hex");
+
 export interface Withdrawal {
   /** The token's `WithdrawData` argument. */
   data: xdr.ScVal;
@@ -97,8 +98,12 @@ export interface WithdrawResult {
  * it can withdraw now (spendable plus receiving). Throws if the events RPC
  * still keeps do not open the on-chain balances.
  */
-export async function withdrawableBalance(rpc: Rpc, token: string, account: string, keys: KeyPair, events?: SavedEvent[]) {
+export async function withdrawableBalance(rpc: Rpc, token: string, account: string, keys: KeyPair, events?: SavedEvent[], known?: AccountState) {
   const acct = await confidentialAccount(rpc, token, account);
+  // A state the caller already read and saved: used when it still opens the balances on chain.
+  if (known && opens(known.spendable, acct.spendable) && opens(known.receiving, acct.receiving)) {
+    return { state: known, total: known.spendable.v + known.receiving.v, auditorId: acct.auditorId };
+  }
   const evs = events ?? (await fetchContractEvents(rpc, [token]));
   const st = recoverAccountState(evs, token, account, keys.vk);
   if (!opens(st.spendable, acct.spendable) || !opens(st.receiving, acct.receiving)) {
@@ -111,9 +116,9 @@ export async function withdrawableBalance(rpc: Rpc, token: string, account: stri
 export async function withdrawToSelf(
   rpc: Rpc,
   prover: CircuitProver,
-  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; amount: bigint; onStep?: (s: "merging" | "proving" | "submitting") => void },
+  p: { token: string; auditors: string; account: string; signer: Signer; keys: KeyPair; amount: bigint; known?: AccountState; validSecs?: number; onStep?: (s: "merging" | "proving" | "submitting") => void; onSigned?: (hash: string, until: number, expected: { before: string; after: string }) => void },
 ): Promise<WithdrawResult> {
-  const bal = await withdrawableBalance(rpc, p.token, p.account, p.keys);
+  const bal = await withdrawableBalance(rpc, p.token, p.account, p.keys, undefined, p.known);
   if (p.amount > bal.total) throw new Error("the amount is more than your balance");
   let state = bal.state.spendable;
   let mergeTx: string | undefined;
@@ -128,6 +133,8 @@ export async function withdrawToSelf(
   const w = await buildWithdrawal(prover, { keys: p.keys, state, amount: p.amount, auditorSender: kAudS });
   p.onStep?.("submitting");
   const op = new Contract(p.token).call("withdraw", sc.addr(p.account), sc.addr(p.account), sc.i128(p.amount), w.data);
-  const sent = await rpc.send(p.signer, op, "withdraw");
+  // The spendable commitment before and after: if RPC no longer keeps the transaction, the chain still tells.
+  const before = commitHex(state);
+  const sent = await rpc.send(p.signer, op, "withdraw", undefined, { onSigned: (h, u) => p.onSigned?.(h, u, { before, after: commitHex(w.next) }), validSecs: p.validSecs ?? 120 });
   return { mergeTx, withdrawTx: sent.hash, left: w.next.v };
 }

@@ -1,21 +1,15 @@
-// The employer for the Circle testnet USDC run. Creates a testnet account
-// (friendbot gives XLM for fees), adds a trustline to Circle testnet USDC and
-// stores the secret key in .secrets/testnet-circle-employer.json (mode 600,
-// git-ignored). Prints only the public address and its USDC balance.
-// Run again to see the balance once the account is funded.
-//
-// Funding is manual: open https://faucet.circle.com, choose Stellar testnet,
-// paste the address and pass the captcha. The faucet sends 20 USDC per request.
-// A testnet reset deletes the account, so this step must then be done again.
-// Usage: pnpm exec tsx scripts/circle-employer.ts
+// The Circle run employer: a testnet account with a USDC trustline, key in .secrets (mode 600). Fund it at
+// https://faucet.circle.com (Stellar testnet). Usage: pnpm exec tsx scripts/circle-employer.ts [--v02]
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { CIRCLE_USDC } from "./deploy.ts";
+import { txLink } from "@payday/core";
 import { ROOT, friendbotFund } from "./lib/net.ts";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
-export const EMPLOYER_FILE = join(ROOT, ".secrets/testnet-circle-employer.json");
+const V02 = process.argv.includes("--v02") || process.env.CIRCLE_PROFILE === "v02";
+export const EMPLOYER_FILE = join(ROOT, V02 ? ".secrets/testnet-circle-v02-employer.json" : ".secrets/testnet-circle-employer.json");
 const USDC = new Asset(CIRCLE_USDC.code, CIRCLE_USDC.issuer);
 
 export function loadEmployer(): Keypair {
@@ -49,12 +43,12 @@ if (process.argv[1]?.endsWith("circle-employer.ts")) {
   } else {
     kp = Keypair.random();
     mkdirSync(join(ROOT, ".secrets"), { recursive: true });
-    writeFileSync(EMPLOYER_FILE, JSON.stringify({ secret: kp.secret(), note: "Employer of the Circle testnet USDC run. Testnet only." }) + "\n", { mode: 0o600 });
+    writeFileSync(EMPLOYER_FILE, JSON.stringify({ secret: kp.secret(), note: `Employer of the ${V02 ? "0.2 " : ""}Circle testnet USDC runs. Testnet only.` }) + "\n", { mode: 0o600 });
     chmodSync(EMPLOYER_FILE, 0o600);
     await friendbotFund(kp.publicKey());
   }
   const t = await ensureUsdcTrustline(kp);
-  if (t) console.log(`USDC trustline: https://stellar.expert/explorer/testnet/tx/${t}`);
+  if (t) console.log(`USDC trustline: ${txLink(t)}`);
   console.log(`employer: ${kp.publicKey()}`);
   console.log(`USDC balance: ${await usdcBalance(kp.publicKey())}`);
 }

@@ -42,6 +42,7 @@ impl YesVerifier {
 }
 
 struct F {
+    verifier: Address,
     e: Env,
     admin: Address,
     usdc: Address,
@@ -76,7 +77,10 @@ fn setup() -> F {
         &Symbol::new(&e, "register_key"),
         (0u32, h(&e), admin.clone()).into_val(&e),
     );
-    let token = e.register(ConfidentialUsdc, (usdc.clone(), verifier, auditors.clone()));
+    let token = e.register(
+        ConfidentialUsdc,
+        (usdc.clone(), verifier.clone(), auditors.clone()),
+    );
     let wasm_hash = e.deployer().upload_contract_wasm(VAULT_WASM);
     let factory = e.register(
         PaydayFactory,
@@ -86,6 +90,7 @@ fn setup() -> F {
             auditors.clone(),
             wasm_hash.clone(),
             600u64,
+            verifier.clone(),
         ),
     );
     // Deploy order: hand the auditor registry's manager role to the factory.
@@ -102,6 +107,7 @@ fn setup() -> F {
     );
     let f = PaydayFactoryClient::new(&e, &factory);
     F {
+        verifier,
         e,
         admin,
         usdc,
@@ -498,4 +504,173 @@ fn cost_max_roster_25_with_compiled_vault() {
         worst <= 70.0,
         "an operation uses {worst:.1}% of a limit; lower MAX_ACTIVE"
     );
+}
+
+// ---- 0.2: checks, own auditor keys, join ----------------------------------
+
+fn kpoint(e: &Env, k: u128) -> BytesN<64> {
+    stellar_contract_utils::crypto::grumpkin::Grumpkin::mul(e, &h(e), k)
+}
+
+fn company(s: &F, n: u8) -> Address {
+    let emp = Address::generate(&s.e);
+    s.f.create_company(
+        &emp,
+        &salt(&s.e, n),
+        &String::from_str(&s.e, "Co"),
+        &h(&s.e),
+        &register_data(&s.e),
+    )
+}
+
+#[test]
+fn factory_addr_f_equals_the_tokens() {
+    let s = setup();
+    let e = &s.e;
+    let theirs = e.as_contract(&s.token, || {
+        stellar_confidential::storage::get_address_as_field_element(e)
+    });
+    assert_eq!(s.f.checks().addr_f, theirs);
+    assert_eq!(s.f.checks().verifier, s.verifier);
+    // Every vault gets them in the creation transaction.
+    let vault = company(&s, 1);
+    let c = PayrollVaultClient::new(e, &vault).get_checks();
+    assert_eq!(c.addr_f, theirs);
+    assert_eq!(c.verifier, s.verifier);
+    assert_eq!(c.auditors, s.auditors);
+}
+
+#[test]
+fn register_auditor_gives_each_account_one_own_key() {
+    let s = setup();
+    let e = &s.e;
+    let _ = company(&s, 1); // takes id 1
+    let a = Address::generate(e);
+    let b = Address::generate(e);
+    assert_eq!(s.f.auditor_of(&a), None);
+    assert_eq!(s.f.register_auditor(&a, &kpoint(e, 2)), 2);
+    assert_eq!(s.f.register_auditor(&b, &kpoint(e, 3)), 3);
+    assert_eq!(s.f.auditor_of(&a), Some(2));
+    let k: BytesN<64> =
+        e.invoke_contract(&s.auditors, &Symbol::new(e, "get_key"), (2u32,).into_val(e));
+    assert_eq!(k, kpoint(e, 2));
+    // One per account; nobody can replace it.
+    assert_eq!(
+        s.f.try_register_auditor(&a, &kpoint(e, 4)),
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            FactoryError::AuditorAlreadyRegistered as u32
+        )))
+    );
+    let k: BytesN<64> =
+        e.invoke_contract(&s.auditors, &Symbol::new(e, "get_key"), (2u32,).into_val(e));
+    assert_eq!(k, kpoint(e, 2));
+    // Company ids keep counting after own keys.
+    assert_eq!(
+        PayrollVaultClient::new(e, &company(&s, 2))
+            .get_company()
+            .auditor_id,
+        4
+    );
+}
+
+#[test]
+fn register_auditor_rejects_bad_points_and_needs_the_account() {
+    let s = setup();
+    let e = &s.e;
+    let a = Address::generate(e);
+    assert!(s
+        .f
+        .try_register_auditor(&a, &BytesN::from_array(e, &[0u8; 64]))
+        .is_err());
+    assert!(s
+        .f
+        .try_register_auditor(&a, &BytesN::from_array(e, &[1u8; 64]))
+        .is_err());
+    assert_eq!(s.f.auditor_of(&a), None);
+    e.set_auths(&[]);
+    assert!(s.f.try_register_auditor(&a, &kpoint(e, 5)).is_err());
+}
+
+#[test]
+fn nobody_can_rotate_a_registered_key() {
+    let s = setup();
+    let e = &s.e;
+    let a = Address::generate(e);
+    let id = s.f.register_auditor(&a, &kpoint(e, 2));
+    // The deployer gave up the manager role, and so has no right to rotate.
+    for who in [s.admin.clone(), a.clone()] {
+        let r = e.try_invoke_contract::<(), soroban_sdk::Error>(
+            &s.auditors,
+            &Symbol::new(e, "rotate_key"),
+            (id, kpoint(e, 9), who).into_val(e),
+        );
+        assert!(r.is_err());
+    }
+    // Only the factory's own code can act as the factory, and it never calls
+    // rotate_key: from outside, naming the factory as operator fails.
+    e.set_auths(&[]);
+    let r = e.try_invoke_contract::<(), soroban_sdk::Error>(
+        &s.auditors,
+        &Symbol::new(e, "rotate_key"),
+        (id, kpoint(e, 9), s.factory.clone()).into_val(e),
+    );
+    assert!(r.is_err());
+    e.mock_all_auths();
+    let k: BytesN<64> =
+        e.invoke_contract(&s.auditors, &Symbol::new(e, "get_key"), (id,).into_val(e));
+    assert_eq!(k, kpoint(e, 2));
+}
+
+#[test]
+fn join_registers_key_account_and_request_in_one_call() {
+    let s = setup();
+    let e = &s.e;
+    let vault = company(&s, 1);
+    let w = Address::generate(e);
+    let invite = BytesN::from_array(e, &[7u8; 32]);
+    let id =
+        s.f.join(&w, &vault, &invite, &kpoint(e, 11), &register_data(e));
+    // One authorization, by the worker, covering the whole call.
+    let auths = e.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, w);
+    assert_eq!(id, 2);
+    assert_eq!(s.f.auditor_of(&w), Some(2));
+    let acct = TokenClient::new(e, &s.token).confidential_balance(&w);
+    assert_eq!(acct.auditor_id, 2);
+    let joins = PayrollVaultClient::new(e, &vault).get_joins(&invite);
+    assert_eq!(joins.len(), 1);
+    assert_eq!(joins.get(0).unwrap(), w);
+}
+
+#[test]
+fn join_only_for_this_factorys_companies_and_only_once() {
+    let s = setup();
+    let e = &s.e;
+    let vault = company(&s, 1);
+    let w = Address::generate(e);
+    let invite = BytesN::from_array(e, &[7u8; 32]);
+    assert_eq!(
+        s.f.try_join(
+            &w,
+            &Address::generate(e),
+            &invite,
+            &kpoint(e, 11),
+            &register_data(e)
+        ),
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            FactoryError::NotACompany as u32
+        )))
+    );
+    s.f.join(&w, &vault, &invite, &kpoint(e, 11), &register_data(e));
+    assert!(s
+        .f
+        .try_join(&w, &vault, &invite, &kpoint(e, 12), &register_data(e))
+        .is_err());
+    e.set_auths(&[]);
+    let w2 = Address::generate(e);
+    assert!(s
+        .f
+        .try_join(&w2, &vault, &invite, &kpoint(e, 13), &register_data(e))
+        .is_err());
 }

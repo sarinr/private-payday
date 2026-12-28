@@ -1,6 +1,5 @@
-// The payroll actors used by the demo, the measurement and the rejected-payment
-// scripts: employer, workers, a company with its vault. All keys are fresh and
-// held in memory only. Nothing here prints a salary, a blinding value or a key.
+// Employer, workers and company for the demo and the testnet scripts. Keys are fresh and in memory only;
+// nothing here prints a salary, a blinding value or a key.
 import { randomBytes } from "node:crypto";
 import {
   FactoryClient,
@@ -14,6 +13,7 @@ import {
   computeRunFunding,
   confidentialAccount,
   createAgreementTerms,
+  offerScVal,
   keypairSigner,
   newAccountKeys,
   opensCommitment,
@@ -127,6 +127,29 @@ export async function newWorker(ctx: Ctx): Promise<Worker> {
   return { ...a, keys, registerTx: sent.hash };
 }
 
+/** A worker joins a vault with one transaction: own auditor key, token account and join request. */
+export async function joinWorker(ctx: Ctx, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
+  return submitJoin(ctx, await prepareJoin(ctx), vault, inviteId);
+}
+
+export type PreparedJoin = Actor & { keys: KeyPair; auditorSecret: bigint; data: Uint8Array };
+
+/** A new worker's account, keys and registration proof, ready to join (no transaction yet). */
+export async function prepareJoin(ctx: Ctx): Promise<PreparedJoin> {
+  const a = actor();
+  await friendbot(ctx, a.kp);
+  const keys = newAccountKeys(ctx.dep.contracts.token);
+  const auditorSecret = randomScalar();
+  return { ...a, keys, auditorSecret, data: await buildRegistration(ctx.provers, keys, a.address) };
+}
+
+/** Sends the join. Joins sent one after another never compete for the shared auditor id. */
+export async function submitJoin(ctx: Ctx, p: PreparedJoin, vault: string, inviteId: Uint8Array): Promise<Worker & { auditorSecret: bigint }> {
+  const sent = await new FactoryClient(ctx.rpc, ctx.dep.contracts.factory).join(p.signer, { worker: p.address, vault, inviteId, auditorPoint: scalarMul(p.auditorSecret, H), registerData: p.data });
+  const { data: _d, ...w } = p;
+  return { ...w, registerTx: sent.hash };
+}
+
 /** Employer offers; the worker reads the offer from chain, opens it, checks it and accepts. */
 export async function hire(ctx: Ctx, co: Company, w: Worker, v: bigint, start: number): Promise<Hire> {
   const acct = await confidentialAccount(ctx.rpc, ctx.dep.contracts.token, w.address);
@@ -142,6 +165,33 @@ export async function hire(ctx: Ctx, co: Company, w: Worker, v: bigint, start: n
   if (!review.ok) throw new Error(`worker refused offer ${id}: ${review.reason}`);
   const accept = await ctx.rpc.send(w.signer, co.vc.acceptOp(id, cAgreed), "accept_agreement");
   return { worker: w, id, v: review.v, rA: review.rA, cAgreed, offerTx: offer.hash, acceptTx: accept.hash };
+}
+
+/**
+ * Every offer in one transaction (one employer approval); then each worker
+ * reads its offer from chain, opens it, checks it and accepts, all at once.
+ */
+export async function hireAll(ctx: Ctx, co: Company, rows: { worker: Worker; v: bigint }[], start: number): Promise<Hire[]> {
+  const made = await Promise.all(
+    rows.map(async (r) => {
+      const acct = await confidentialAccount(ctx.rpc, ctx.dep.contracts.token, r.worker.address);
+      return { r, terms: createAgreementTerms(r.v, acct.viewingKey) };
+    }),
+  );
+  const offer = await ctx.rpc.send(co.employer.signer, co.vc.offerAgreementsOp(made.map((m) => offerScVal({ worker: m.r.worker.address, cAgreed: m.terms.cAgreed, sealed: m.terms.sealed, startPeriod: start }))), "offer_agreements");
+  const ids = (scValToNative(offer.returnValue!) as number[]).map(Number);
+  return Promise.all(
+    made.map(async (m, i) => {
+      const id = ids[i]!;
+      const onChain = await co.vc.agreement(id);
+      const sealed = await co.vc.sealedTerms(id);
+      const cAgreed = pointFrom(onChain.c_agreed);
+      const review = reviewOffer(cAgreed, sealed, m.r.worker.keys.vk);
+      if (!review.ok) throw new Error(`worker refused offer ${id}: ${review.reason}`);
+      const accept = await ctx.rpc.send(m.r.worker.signer, co.vc.acceptOp(id, cAgreed), "accept_agreement");
+      return { worker: m.r.worker, id, v: review.v, rA: review.rA, cAgreed, offerTx: offer.hash, acceptTx: accept.hash };
+    }),
+  );
 }
 
 export async function openRun(ctx: Ctx, co: Company, period: number, payBy: bigint): Promise<Sent> {

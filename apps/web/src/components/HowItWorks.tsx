@@ -1,4 +1,4 @@
-import { Cover, Go, OZ_ZK_LINK, Out, useTitle } from "./ui.tsx";
+import { Cover, Go, useTitle } from "./ui.tsx";
 
 export function HowItWorks() {
   useTitle("How it works");
@@ -13,7 +13,8 @@ export function HowItWorks() {
           <li><div><b>Agree</b><span>The employer offers a hidden salary. Only the worker and the employer can open it. The worker checks it and signs the same commitment.</span></div></li>
           <li><div><b>Open</b><span>The contract lists every worker with an accepted salary. The employer cannot leave anyone out.</span></div></li>
           <li><div><b>Lock the money</b><span>The employer locks exactly the sum of the salaries. The contract checks the sum without seeing any salary.</span></div></li>
-          <li><div><b>Pay</b><span>The contract makes each confidential payment itself, and only if it equals the signed salary.</span></div></li>
+          <li><div><b>Set payday</b><span>The employer's browser prepares every payment now and the employer signs them once. Anyone can upload and check them against the chain. When all pass, the plan is armed: nobody can change it, the employer included.</span></div></li>
+          <li><div><b>Pay</b><span>On payday anyone can submit the payments, in order. The contract makes each confidential payment itself, and only if it equals the signed salary. Someone must press it and pay a small fee: it does not run by itself.</span></div></li>
           <li><div><b>Check</b><span>Anyone can run seven checks from the blockchain, with no account and no server. <Go to="/">Check the demo payroll</Go>.</span></div></li>
         </ol>
       </div>
@@ -30,7 +31,7 @@ export function HowItWorks() {
       <section className="two" aria-labelledby="who">
         <h2 id="who">Who can read amounts</h2>
         <div className="prose">
-          <p>The worker reads their own salary and payments. The employer reads the salaries it offered. The company's auditor reads every payment the vault makes, with a key that cannot move money. In this demo, the default worker auditor can read payments that workers receive.</p>
+          <p>The worker reads their own salary and payments. The employer reads the salaries it offered. The company's auditor reads every payment the vault makes, with a key that cannot move money. Each worker registers their own auditor key, so the company's auditor cannot read what a worker later sends privately; the worker's own key can.</p>
         </div>
       </section>
 
@@ -52,14 +53,8 @@ export function HowItWorks() {
           <summary>Sealed salaries</summary>
           <p>The employer encrypts <code>(v, r_a)</code> to the worker's viewing key with the same key exchange the token uses. The worker's browser opens it and refuses to accept unless <code>v·G + r_a·H</code> equals the commitment on chain.</p>
         </details>
-        <details open>
-          <summary>Limits</summary>
-          <p>
-            The token is OpenZeppelin's confidential token for Stellar. Amounts are not published, but its on-chain proofs are not zero-knowledge and may leak information about them.{" "}
-            <Out href={OZ_ZK_LINK} data-testid="zk-link-how">Read OpenZeppelin's explanation.</Out> The code is unaudited and runs on testnet only.
-          </p>
-        </details>
       </section>
+
     </div>
   );
 }

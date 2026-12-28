@@ -1,6 +1,5 @@
-// The salary proof page with files that cannot be paid proofs: nothing is
-// uploaded, broken and oversized files get a clear message, and an RPC
-// failure is "could not check". (A real proof is checked in guest.spec.ts.)
+// The salary proof page with files that are not paid proofs: nothing is uploaded, bad files get a clear
+// message, and an RPC failure is "could not check". A real proof is checked in payroll.spec.ts.
 import { expect, test } from "./fixtures.ts";
 
 const VALID_SHAPE = {
@@ -21,7 +20,7 @@ test("broken and oversized files get a clear message; the file is never sent any
   const bodies: string[] = [];
   page.on("request", (r) => bodies.push(`${r.url()} ${r.postData() ?? ""}`));
   await page.goto("/proof");
-  await expect(page.getByRole("link", { name: "Check a salary proof" })).toBeVisible(); // the footer link
+  await expect(page.getByRole("heading", { name: "Check a salary proof" })).toBeVisible();
   await page.getByTestId("proof-file").setInputFiles(file("{not json"));
   await expect(page.getByTestId("proof-result")).toHaveAttribute("data-result", "INVALID_FILE");
   await expect(page.getByTestId("proof-result")).toContainText("not a valid salary proof");

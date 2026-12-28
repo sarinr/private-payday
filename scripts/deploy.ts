@@ -1,23 +1,10 @@
-// Deploys one Private Payday profile to testnet, in this order:
-//   verifier, verification keys, renounce verifier roles, auditor registry,
-//   worker auditor id 0, token, vault code upload, factory, grant auditor
-//   `manager` to the factory, revoke the deployer's `manager` role and admin.
-// The demo profile first deploys DemoFaucet, its test dollar (not USDC).
-// The testnet-circle profile uses Circle testnet USDC instead: the Stellar
-// Asset Contract of USDC issued by Circle's testnet issuer, derived from the
-// asset and checked against the expected address. It deploys no faucet.
-//
-// Uses only the committed wasm in deployments/wasm (checked against
-// SHA256SUMS), so it needs no Rust toolchain. Writes deployments/<profile>.json.
-// The auditor id 0 secret goes to .secrets/<profile>-auditor0.json (mode 600,
-// git-ignored) and is never printed.
-//
-// Usage: pnpm run deploy:testnet [--profile testnet-demo|testnet-circle] [--reclaim-delay 300]
+// Deploys a profile to testnet from the committed wasm (no Rust needed) and writes deployments/<profile>.json.
+// Usage: pnpm run deploy:testnet [--profile testnet-demo-v02|testnet-circle-v02] [--reclaim-delay 300]
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Address, Asset, Contract, Keypair, Operation, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { CIRCUIT_TYPE, H, pointToBytes, randomScalar, scalarMul, toHex32 } from "stellar-confidential-token-sdk";
-import { Rpc, keypairSigner, sc, type Signer } from "@payday/core";
+import { Rpc, checkFactoryWiring, keypairSigner, sc, type Signer } from "@payday/core";
 import { NETWORK, ROOT, VK_SHA256, committedWasm, friendbotFund, link, sha256 } from "./lib/net.ts";
 
 const arg = (name: string, d: string) => {
@@ -48,9 +35,10 @@ export const CIRCLE_USDC = {
   contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 };
 
-export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): Promise<void> {
-  if (profile !== "testnet-demo" && profile !== "testnet-circle") throw new Error(`unknown profile ${profile}`);
-  const circle = profile === "testnet-circle";
+export async function deploy(profile = "testnet-demo-v02", reclaimDelay?: bigint): Promise<void> {
+  const PROFILES = ["testnet-demo-v02", "testnet-circle-v02", "testnet-v02-test"];
+  if (!PROFILES.includes(profile)) throw new Error(`unknown profile ${profile}; this script deploys ${PROFILES.join(", ")} (the v0.1.0 profiles stay as they are)`);
+  const circle = profile.includes("circle");
   const delay = reclaimDelay ?? 300n;
   const r = await new Rpc(NETWORK.rpc).init();
   console.log(`deploying ${profile} to ${NETWORK.rpc} (protocol ${r.protocol})`);
@@ -93,10 +81,9 @@ export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): P
   };
   const manager = sc.sym("manager");
 
-  // 0. Test dollar: Payday Test Dollar (PTD), capped self-service mint.
+  // Payday Test Dollar (PTD): a capped self-service mint, not USDC.
   const faucet = circle ? CIRCLE_USDC.contract : await create(await upload("demo_faucet"), [sc.i128(100_000_0000000n), sc.i128(1_000_000_0000000n)], "test dollar (DemoFaucet)");
 
-  // 1–3. Verifier, keys, then renounce.
   const verifier = await create(await upload("confidential_verifier_example"), [sc.addr(D), sc.addr(D)], "verifier");
   for (const [name, vk] of Object.entries(vks)) {
     note(`register vk ${name}`, (await call(verifier, "register_verification_key", [sc.u32(VK_CIRCUIT[name]!), sc.bytes(vk), sc.addr(D)], `vk ${name}`)).hash);
@@ -104,24 +91,27 @@ export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): P
   note("verifier: revoke deployer manager", (await call(verifier, "revoke_role", [sc.addr(D), manager, sc.addr(D)])).hash);
   note("verifier: renounce admin", (await call(verifier, "renounce_admin", [])).hash);
 
-  // 4–5. Auditor registry and the default worker auditor (id 0).
   const auditors = await create(await upload("confidential_auditor_example"), [sc.addr(D), sc.addr(D)], "auditor registry");
   const k0 = randomScalar();
   const k0Point = scalarMul(k0, H);
   note("register auditor id 0", (await call(auditors, "register_key", [sc.u32(0), sc.bytes(pointToBytes(k0Point)), sc.addr(D)])).hash);
 
-  // 6. Token.
   const token = await create(await upload("confidential_usdc"), [sc.addr(faucet), sc.addr(verifier), sc.addr(auditors)], "confidential token");
 
-  // 7–8. Vault code and factory.
   const vaultHash = await upload("payday_vault");
   const factory = await create(
     await upload("payday_factory"),
-    [sc.addr(token), sc.addr(faucet), sc.addr(auditors), sc.bytes(vaultHash), sc.u64(delay)],
+    [sc.addr(token), sc.addr(faucet), sc.addr(auditors), sc.bytes(vaultHash), sc.u64(delay), sc.addr(verifier)],
     "factory",
   );
 
-  // 9. Hand the auditor registry to the factory, then step away.
+  // The factory gives every vault a verifier, registry and token address
+  // field for checking plans; they must be the token's own. Checked before the
+  // factory gets the registry role, so no company can exist with a mismatch.
+  const wiring = await checkFactoryWiring(r, factory, token);
+  if (wiring.length) throw new Error(`STOP: the factory does not match the token, no company can be created:\n  ${wiring.join("\n  ")}`);
+  console.log("factory checks match the token's stored verifier, auditor registry and address field");
+
   note("auditors: grant manager to factory", (await call(auditors, "grant_role", [sc.addr(factory), manager, sc.addr(D)])).hash);
   note("auditors: revoke deployer manager", (await call(auditors, "revoke_role", [sc.addr(D), manager, sc.addr(D)])).hash);
   note("auditors: renounce admin", (await call(auditors, "renounce_admin", [])).hash);
@@ -178,5 +168,5 @@ export async function deploy(profile = "testnet-demo", reclaimDelay?: bigint): P
 }
 
 if (process.argv[1]?.endsWith("deploy.ts")) {
-  await deploy(arg("profile", "testnet-demo"), process.argv.includes("--reclaim-delay") ? BigInt(arg("reclaim-delay", "300")) : undefined);
+  await deploy(arg("profile", "testnet-demo-v02"), process.argv.includes("--reclaim-delay") ? BigInt(arg("reclaim-delay", "300")) : undefined);
 }

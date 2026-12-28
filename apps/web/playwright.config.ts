@@ -10,7 +10,9 @@ export default defineConfig({
   fullyParallel: true,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: base, trace: "retain-on-failure" },
+  // No action waits for the whole test: a missing element fails within a minute, with the page text.
+  // VIDEO=1 records every page (for reviewing jumps and flashes; recordings are not committed).
+  use: { baseURL: base, trace: "retain-on-failure", actionTimeout: 60_000, video: process.env.VIDEO ? { mode: "on", size: { width: 1280, height: 800 } } : "off" },
   webServer: process.env.BASE_URL
     ? undefined
     : { command: "node scripts/serve-dist.mjs", url: base, reuseExistingServer: false, timeout: 60_000 },
@@ -20,5 +22,7 @@ export default defineConfig({
     { name: "safari", use: { ...devices["Desktop Safari"] } },
     { name: "phone-chrome", use: { ...devices["Pixel 7"] } },
     { name: "phone-safari", use: { ...devices["iPhone 15"] } },
+    // Firefox has no mobile emulation: a phone-sized window.
+    { name: "phone-firefox", use: { browserName: "firefox", viewport: { width: 412, height: 915 } } },
   ],
 });

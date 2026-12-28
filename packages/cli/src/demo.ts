@@ -1,21 +1,25 @@
-// pnpm demo: one fresh payroll run on testnet, end to end, with real proofs.
-//   code check → company → 5 workers register → offers (sealed terms) → each
-//   worker opens and checks the offer from chain, then accepts → open_run →
-//   fund_run → 5 payments, with one underpayment rejected on chain first →
-//   saved copy of the run's events → payday verify → VERIFIED.
-// Needs only Node and pnpm: no Rust, no Stellar CLI, no secrets. All keys are
-// fresh and in memory; no salary, blinding value or key is printed.
+// pnpm demo: a fresh payroll on testnet with real proofs, from the code check to VERIFIED.
+// Needs only Node and pnpm. All keys are fresh and in memory; no salary, blinding value or key is printed.
 import { createHash } from "node:crypto";
+import { H, randomScalar, scalarMul } from "stellar-confidential-token-sdk";
 import { Asset } from "@stellar/stellar-sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import {
   ProverSetupError,
   Rpc,
+  auditorKey,
+  buildPayment,
+  confidentialAccount,
   fetchRunEvents,
+  planUploadScVal,
+  preparePlan,
+  uploadBatches,
   verifyRun,
   type Deployment,
   type SavedRun,
+  STELLAR_EXPERT,
 } from "@payday/core";
 import { destroyProvers, nodeProvers } from "@payday/core/node";
 import { DemoStop, checkNetwork, preflight } from "./preflight.ts";
@@ -24,21 +28,25 @@ import {
   friendbot,
   createCompany,
   fundRun,
-  hire,
+  hireAll,
+  prepareJoin,
+  submitJoin,
   mintTestDollars,
-  newWorker,
   openRun,
   rejectedPaymentOnChain,
-  settle,
   txLink,
   type Ctx,
   type Hire,
 } from "./payroll.ts";
 import { ROOT, exitCode, formatReport, savedRunPath } from "./verify-cmd.ts";
 
-const EXPLORER = "https://stellar.expert/explorer/testnet";
+const EXPLORER = STELLAR_EXPERT;
 const FRIENDBOT = process.env.FRIENDBOT_URL ?? "https://friendbot.stellar.org";
 const WORKERS = 5;
+// Payday only has to come after the employer signs the plan; uploading and
+// checking may finish after it. So payday is the measured time to fund, try
+// the underpayment, make every proof and sign, plus this margin.
+const PAYDAY_MARGIN_SECS = 30;
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -93,6 +101,8 @@ function currentPeriod(): number {
 
 export interface DemoCost {
   employer: bigint;
+  /** The unrelated account that uploaded, checked and paid. */
+  stranger?: bigint;
   workers: bigint[];
   total: bigint;
   byLabel: Record<string, string[]>;
@@ -110,12 +120,18 @@ export interface DemoResult {
   transactions: Record<string, string>;
 }
 
-export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; official?: boolean } = {}): Promise<DemoResult> {
+export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; official?: boolean; leaveForAgent?: boolean } = {}): Promise<DemoResult> {
   const started = Date.now();
   const log = (s: string) => {
     if (!opts.quiet) console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s] ${s}`);
   };
-  const dep = JSON.parse(readFileSync(opts.deploymentPath ?? join(ROOT, "deployments/testnet-demo.json"), "utf8")) as Deployment;
+  const stages: [string, number][] = [];
+  let stageAt = Date.now();
+  const stage = (name: string) => {
+    stages.push([name, (Date.now() - stageAt) / 1000]);
+    stageAt = Date.now();
+  };
+  const dep = JSON.parse(readFileSync(opts.deploymentPath ?? join(ROOT, "deployments/testnet-demo-v02.json"), "utf8")) as Deployment;
   const rpc = await new Rpc(dep.network.rpc).init();
   log(`Private Payday demo on Stellar testnet (protocol ${rpc.protocol})`);
   log(`Deployment ${dep.profile}: factory ${dep.contracts.factory}`);
@@ -144,39 +160,99 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
     note("create company", co.createdTx);
     log(`  vault ${co.vault}`);
 
-    log(`Registering ${WORKERS} workers on the confidential token...`);
-    const workers = await Promise.all(Array.from({ length: WORKERS }, () => newWorker(ctx)));
-    workers.forEach((w, i) => note(`worker ${i + 1} registers`, w.registerTx));
+    stage("code check and company");
+    log(`${WORKERS} workers join with their own auditor keys: every proof is made at once, then the joins are sent one after another...`);
+    const invite = new Uint8Array(randomBytes(32));
+    const ready = await Promise.all(Array.from({ length: WORKERS }, () => prepareJoin(ctx)));
+    const workers = [];
+    for (const p of ready) workers.push(await submitJoin(ctx, p, co.vault, invite));
+    workers.forEach((w, i) => note(`worker ${i + 1} joins`, w.registerTx));
+    stage("workers join");
 
     const period = currentPeriod();
-    log(`Offering hidden salaries; each worker opens the sealed terms from chain and checks them before accepting...`);
-    const hires: Hire[] = [];
-    for (const [i, w] of workers.entries()) {
-      // Test salaries between 3,000 and 6,000 test dollars, multiples of 10 units. Never printed.
-      const v = (3_000_0000000n + BigInt(Math.floor(Math.random() * 3_000)) * 1_0000000n) / 10n * 10n;
-      const h = await hire(ctx, co, w, v, period);
-      hires.push(h);
-      note(`worker ${i + 1} accepts agreement #${h.id}`, h.acceptTx);
-    }
+    log(`Offering hidden salaries in one transaction; each worker opens the sealed terms from chain and checks them before accepting...`);
+    // Test salaries between 3,000 and 6,000 test dollars, multiples of 10 units. Never printed.
+    const hires: Hire[] = await hireAll(ctx, co, workers.map((w) => ({ worker: w, v: (3_000_0000000n + BigInt(Math.floor(Math.random() * 3_000)) * 1_0000000n) / 10n * 10n })), period);
+    note("offers (one transaction)", hires[0]!.offerTx);
+    hires.forEach((h, i) => note(`worker ${i + 1} accepts agreement #${h.id}`, h.acceptTx));
+    stage("offers and signatures");
 
-    log(`Opening run ${period} (the contract builds the roster itself)...`);
-    note("open run", (await openRun(ctx, co, period, BigInt(Math.floor(Date.now() / 1000) + 7 * 86400))).hash);
+    // One payment proof from random data: how long a proof takes on this machine.
+    const t0 = Date.now();
+    await buildPayment(provers, { vaultKeys: co.vaultKeys, state: { v: 10_000_0000000n, r: randomScalar() }, amount: 1_0000000n, rA: randomScalar(), workerPvk: scalarMul(randomScalar(), H), auditorRecipient: scalarMul(randomScalar(), H), auditorSender: scalarMul(randomScalar(), H) });
+    const proofSecs = (Date.now() - t0) / 1000;
+    // Open, mint and fund (about 6 s each), the underpayment (a proof and a send), every plan proof, and signing.
+    const toSigning = () => Math.ceil(18 + (proofSecs + 8) + WORKERS * proofSecs + 8 + PAYDAY_MARGIN_SECS);
+    let payBy = BigInt(Math.floor(Date.now() / 1000) + toSigning());
+    log(`A payment proof takes ${proofSecs.toFixed(1)} s here. Opening run ${period} with payday in ${Number(payBy) - Math.floor(Date.now() / 1000)} s, just after the plan will be signed...`);
+    note("open run", (await openRun(ctx, co, period, payBy)).hash);
+    // Before any money moves, the run can still be cancelled: if signing would now miss payday, reopen it later.
+    if (Math.floor(Date.now() / 1000) + toSigning() - 6 > Number(payBy)) {
+      note("cancel run (payday too close)", (await ctx.rpc.send(co.employer.signer, co.vc.cancelRunOp(period), "cancel_run")).hash);
+      payBy = BigInt(Math.floor(Date.now() / 1000) + toSigning() + 30);
+      log(`Signing would have missed payday, so the run is opened again with payday in ${Number(payBy) - Math.floor(Date.now() / 1000)} s`);
+      note("open run again", (await openRun(ctx, co, period, payBy)).hash);
+    }
     const total = hires.reduce((s, h) => s + h.v, 0n);
     await mintTestDollars(ctx, co.employer, total);
     log("Funding the run with exactly the sum of the hidden salaries...");
     note("fund run", (await fundRun(ctx, co, period, hires)).hash);
+    stage("open and fund");
 
-    log("Paying each worker with a confidential transfer that must match the signed agreement...");
-    let rejection;
-    for (const [i, h] of hires.entries()) {
-      if (i === hires.length - 1) {
-        log("  Trying to underpay the last worker by one unit (real proof, submitted to testnet)...");
-        rejection = await rejectedPaymentOnChain(ctx, co, period, h);
-        if (rejection.txHash) note("rejected underpayment", rejection.txHash);
-        log(`  rejected: ${rejection.onChainDiagnostic}; simulation said ${rejection.simulationCode !== undefined ? `Error(Contract, #${rejection.simulationCode})` : rejection.simulationError}`);
-      }
-      note(`pay worker ${i + 1}`, (await settle(ctx, co, period, h)).hash);
+    log("Trying to underpay the last worker by one unit (real proof, submitted to testnet)...");
+    const rejection = await rejectedPaymentOnChain(ctx, co, period, hires[hires.length - 1]!);
+    if (rejection.txHash) note("rejected underpayment", rejection.txHash);
+    log(`  rejected: ${rejection.onChainDiagnostic}; simulation said ${rejection.simulationCode !== undefined ? `Error(Contract, #${rejection.simulationCode})` : rejection.simulationError}`);
+
+    stage("refused underpayment");
+    log("Preparing payday: every payment is made now, in order, and the employer signs their hashes once...");
+    const vacct = await confidentialAccount(rpc, dep.contracts.token, co.vault);
+    const kAudS = await auditorKey(rpc, dep.contracts.auditors, vacct.auditorId);
+    const prepared = await preparePlan(provers, {
+      vaultKeys: co.vaultKeys,
+      state: co.state,
+      auditorSender: kAudS,
+      items: await Promise.all(hires.map(async (h) => {
+        const w = await confidentialAccount(rpc, dep.contracts.token, h.worker.address);
+        return { agreementId: h.id, amount: h.v, rA: h.rA, workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, dep.contracts.auditors, w.auditorId) };
+      })),
+    });
+    note("employer signs the plan", (await rpc.send(co.employer.signer, co.vc.signPlanOp(period, prepared.payments.map((p) => p.agreementId), prepared.payments.map((p) => p.hash)), "sign_plan")).hash);
+    // The employer and vault keys are not used again: drop them.
+    (co as { vaultKeys?: unknown }).vaultKeys = undefined;
+    (co.employer as { signer?: unknown }).signer = undefined;
+    (co.employer as { kp?: unknown }).kp = undefined;
+    log(`  the employer and vault keys are dropped; an unrelated account does the rest (signed ${Number(payBy) - Math.floor(Date.now() / 1000)} s before payday)`);
+    stage("prepare and sign");
+
+    const stranger = actor();
+    await friendbot(ctx, stranger.kp);
+    log(`Unrelated account ${stranger.address}: uploads, checks, and on payday pays`);
+    for (const b of uploadBatches(prepared.payments.length)) {
+      note(`upload payments ${b[0]! + 1}-${b[b.length - 1]! + 1}`, (await rpc.send(stranger.signer, co.vc.uploadPlanOp(b.map((i) => planUploadScVal(i, prepared.payments[i]!))), "upload_plan")).hash);
     }
+    let plan = await co.vc.plan();
+    while (plan && plan.armed_at === 0n) {
+      note(`check payments to #${Math.min(plan.ids.length, plan.checked + 3)}`, (await rpc.send(stranger.signer, co.vc.checkPlanOp(3), "check_plan")).hash);
+      plan = await co.vc.plan();
+    }
+    log(`Payday is set for ${new Date(Number(payBy) * 1000).toISOString()}; the plan can no longer change`);
+    stage("upload and check (unrelated account)");
+    if (opts.leaveForAgent) {
+      log(`Left for an agent: vault ${co.vault}, month ${period}. Nobody here pays it.`);
+      return { cost: { employer: 0n, workers: [], total: 0n, byLabel: {} }, vault: co.vault, period, label: "ARMED", seconds: Math.round((Date.now() - started) / 1000), savedRun: "", transactions: txs };
+    }
+    const wait = Number(payBy) - Math.floor(Date.now() / 1000) + 6;
+    if (wait > 0) {
+      log(`Waiting ${wait} s for payday...`);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+    stage("wait for payday");
+    while (plan) {
+      note(`pay workers ${plan.paid + 1}-${Math.min(plan.ids.length, plan.paid + 3)} (unrelated account)`, (await rpc.send(stranger.signer, co.vc.payPlanOp(3), "pay_plan")).hash);
+      plan = await co.vc.plan();
+    }
+    stage("pay (unrelated account)");
 
     log("Saving a copy of the run's events, so check 6 stays possible after RPC drops them...");
     // The token is shared: keep only transactions that touch this vault.
@@ -200,9 +276,11 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
 
     log("Verifying from Stellar RPC only (payday verify)...");
     const report = await verifyRun(rpc, dep, co.vault, period, saved);
+    stage("save events and verify");
     if (!opts.quiet) console.log("\n" + formatReport(report, EXPLORER) + "\n");
     const cost: DemoCost = {
       employer: rpc.spent.get(co.employer.address) ?? 0n,
+      stranger: rpc.spent.get(stranger.address) ?? 0n,
       workers: workers.map((w) => rpc.spent.get(w.address) ?? 0n),
       total: [...rpc.spent.values()].reduce((a, b) => a + b, 0n),
       byLabel: Object.fromEntries([...rpc.spentByLabel].map(([k, v]) => [k, v.map(String)])),
@@ -210,6 +288,7 @@ export async function runDemo(opts: { deploymentPath?: string; quiet?: boolean; 
     log(`Estimate before the run: ${(Number(pre.estimate.total) / 1e7).toFixed(2)} XLM`);
     log(`XLM spent in fees: employer ${xlm(cost.employer)}, workers ${cost.workers.map(xlm).join(", ")}; total ${xlm(cost.total)}`);
     const seconds = Math.round((Date.now() - started) / 1000);
+    log(`Stage times: ${stages.map(([n, t]) => `${n} ${t.toFixed(0)} s`).join("; ")}`);
     log(`Done in ${Math.floor(seconds / 60)} min ${seconds % 60} s: ${report.label}`);
     log(`Check it yourself: pnpm verify ${co.vault} ${period}`);
     if (exitCode(report) !== 0) throw new Error(`verification ended ${report.label}`);

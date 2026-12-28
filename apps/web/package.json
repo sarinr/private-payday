@@ -9,11 +9,16 @@
     "build": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx test/errors.test.ts",
     "test:e2e": "playwright test",
     "check:host": "node scripts/check-host-limits.mjs",
-    "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true"
+    "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true",
+    "check:csp": "node scripts/check-csp.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "build:wallet-test": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && vite build --mode wallet-test --outDir dist-wallet-test"
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "2.8.0",
     "@fontsource-variable/archivo": "^5.3.1",
     "@payday/core": "workspace:*",
     "@stellar/stellar-sdk": "17.4.0",
@@ -28,6 +33,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.5"
   }
