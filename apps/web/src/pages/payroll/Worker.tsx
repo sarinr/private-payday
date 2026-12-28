@@ -401,6 +401,8 @@ export function WorkerView({ index }: { index: number }) {
           onSign={() => void job.run("Signing…", async () => { await signOffer(await getRpc(), who, book.company!.vault, keys, pending.id); setTick((n) => n + 1); })}
           onDecline={() => void job.run("Declining…", async () => { await declineOfferAs(await getRpc(), who, book.company!.vault, pending.id); setTick((n) => n + 1); })}
         />
+      ) : !active && offers.some((o) => o.status === 2) ? (
+        <><Empty title={`You declined the offer from ${book.company!.name}`} text="The employer sees that you declined. Nothing was paid. If they send a new offer, it appears here." action={<Btn kind="quiet" onClick={() => setView("employer")}>View as Employer</Btn>} /><div data-testid="declined-offer" /></>
       ) : !active ? (
         <Empty title="No offer yet" text="The employer sends salary offers from the Team step." action={<Btn kind="quiet" onClick={() => setView("employer")}>View as Employer</Btn>} />
       ) : (
