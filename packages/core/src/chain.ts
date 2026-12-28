@@ -52,7 +52,8 @@ export interface Sent {
  * A transaction that failed. `contractError` is the contract's error code when
  * it is readable; `status` is the final on-chain status (`FAILED`) when the
  * transaction was included, and undefined when it never reached a ledger or
- * its outcome is unknown.
+ * its outcome is unknown. `resultCode` is the network's transaction result,
+ * such as `tx_bad_seq` or `tx_bad_auth`, when it gave one.
  */
 export class TxFailed extends Error {
   constructor(
@@ -60,9 +61,19 @@ export class TxFailed extends Error {
     readonly hash?: string,
     readonly contractError?: number,
     readonly status?: string,
+    readonly resultCode?: string,
   ) {
     super(message);
   }
+}
+
+/** The result code of a TransactionResult (`txBadAuth` → `tx_bad_auth`), from either XDR API. */
+export function resultCodeOf(r: unknown): string | undefined {
+  const res = (r as { result?: unknown })?.result;
+  const raw =
+    (res as { type?: unknown })?.type ??
+    (typeof res === "function" ? (res as () => { switch(): { name?: string } }).call(r).switch().name : undefined);
+  return typeof raw === "string" ? raw.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) : undefined;
 }
 
 /** Extracts `Error(Contract, #N)` from a simulation or diagnostic message. */
@@ -90,9 +101,14 @@ export const sc = {
  * Error") and timeouts.
  */
 export function isTransient(e: unknown): boolean {
+  // A transaction result is an answer from the network, never a network failure.
+  if (e instanceof TxFailed) return false;
+  const status = (e as { response?: { status?: unknown } })?.response?.status ?? (e as { status?: unknown })?.status;
+  if (typeof status === "number" && RETRY_STATUS.has(status)) return true;
   const t = `${(e as { name?: string })?.name ?? ""} ${String((e as { message?: string })?.message ?? JSON.stringify(e))}`;
-  return /queue full|retry later|ECONNRESET|ETIMEDOUT|ECONNABORTED|EAI_AGAIN|fetch failed|Failed to fetch|NetworkError|Load failed|Network Error|timeout|timed out|TimeoutError|AbortError|socket hang up|503|502|504|429|TRY_AGAIN_LATER/i.test(t);
+  return /queue full|retry later|ECONNRESET|ETIMEDOUT|ECONNABORTED|EAI_AGAIN|fetch failed|Failed to fetch|NetworkError|Load failed|Network Error|timeout|timed out|TimeoutError|AbortError|socket hang up|TRY_AGAIN_LATER|(?:status code|\bHTTP(?:\/[\d.]+)?) (?:429|502|503|504)\b/i.test(t);
 }
+const RETRY_STATUS = new Set([429, 502, 503, 504]);
 
 /** Runs `fn`, retrying transient RPC failures up to `attempts` times with increasing delay. */
 export async function withRetry<T>(_label: string, fn: () => Promise<T>, attempts = 5): Promise<T> {
@@ -169,7 +185,7 @@ export class Rpc {
       try {
         return await this.sendOnce(signer, op, label, adjust, opts);
       } catch (e) {
-        if (attempt >= 3 || !(e instanceof TxFailed) || !/txBadSeq/.test(e.message)) throw e;
+        if (attempt >= 3 || !(e instanceof TxFailed) || e.resultCode !== "tx_bad_seq") throw e;
       }
     }
   }
@@ -258,12 +274,15 @@ export class Rpc {
   private async submitSigned(signed: ReturnType<typeof TransactionBuilder.fromXDR>, signer: Signer, label: string, expectFailure: boolean): Promise<Sent> {
     const envelopeBytes = Buffer.from(signed.toXDR(), "base64").length;
     const sent = await withRetry(label, () => this.server.sendTransaction(signed));
-    if (sent.status === "ERROR") throw new TxFailed(`${label}: rejected before inclusion: ${JSON.stringify(sent.errorResult)}`);
+    if (sent.status === "ERROR") {
+      const code = resultCodeOf(sent.errorResult);
+      throw new TxFailed(`${label}: rejected before inclusion: ${code ?? JSON.stringify(sent.errorResult)}`, undefined, undefined, undefined, code);
+    }
     const got = await withRetry(label, () => this.server.pollTransaction(sent.hash, { attempts: 90, sleepStrategy: () => 2000 }));
     this.recordFee(signer.publicKey, label, (got as { resultXdr?: { feeCharged?: unknown } }).resultXdr?.feeCharged);
     if (got.status !== "SUCCESS") {
       const diag = expectFailure ? await this.diagnostics(sent.hash) : "";
-      throw new TxFailed(`${label}: ${got.status}`, sent.hash, contractErrorCode(diag), got.status);
+      throw new TxFailed(`${label}: ${got.status}`, sent.hash, contractErrorCode(diag), got.status, resultCodeOf((got as { resultXdr?: unknown }).resultXdr));
     }
     const ok = got as rpc.Api.GetSuccessfulTransactionResponse;
     const env = signed.toEnvelope() as unknown as { v1?: { tx?: { ext?: { sorobanData?: xdr.SorobanTransactionData } } } };
