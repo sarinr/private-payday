@@ -38,6 +38,14 @@ const THEME = {
 const KIT_ADDRESS = "@StellarWalletsKit/activeAddress";
 const KIT_MODULE = "@StellarWalletsKit/selectedModuleId";
 
+function selectedId(): string | undefined {
+  try {
+    return StellarWalletsKit.selectedModule.productId;
+  } catch {
+    return undefined;
+  }
+}
+
 function fail(e: unknown): never {
   const m = String((e as { message?: string })?.message ?? e);
   // Closing the wallet picker is not an error.
@@ -126,8 +134,10 @@ export function kitAdapter(): WalletAdapter {
       const net = await v.getNetwork().then((r) => r.networkPassphrase, () => undefined);
       return net && net !== NETWORK_PASSPHRASE ? "network" : "ok";
     },
+    // The Kit's getAddress answers from its own memory. Varial can say its current account.
     async address() {
       try {
+        if (selectedId() === VARIAL_ID) return (await (byId(VARIAL_ID) as VarialModule).getAddress({ skipRequestAccess: true })).address;
         return (await StellarWalletsKit.getAddress()).address;
       } catch {
         return undefined;
@@ -135,6 +145,7 @@ export function kitAdapter(): WalletAdapter {
     },
     async network() {
       try {
+        if (selectedId() === VARIAL_ID) return (await (byId(VARIAL_ID) as VarialModule).getNetwork()).networkPassphrase;
         return (await StellarWalletsKit.getNetwork()).networkPassphrase;
       } catch {
         return undefined;
@@ -164,7 +175,24 @@ export function kitAdapter(): WalletAdapter {
       }
     },
     onChange(cb) {
-      return StellarWalletsKit.on(KitEventType.STATE_UPDATED, (ev) => cb({ address: ev.payload?.address ?? undefined, network: ev.payload?.networkPassphrase }));
+      const off = StellarWalletsKit.on(KitEventType.STATE_UPDATED, (ev) => cb({ address: ev.payload?.address ?? undefined, network: ev.payload?.networkPassphrase }));
+      // The Kit reports only its own state: ask Varial itself when the page gets focus, and every few seconds.
+      const ask = async () => {
+        if (document.hidden || selectedId() !== VARIAL_ID) return;
+        const v = byId(VARIAL_ID) as VarialModule;
+        const address = await v.getAddress({ skipRequestAccess: true }).then((r) => r.address, () => undefined);
+        const network = await v.getNetwork().then((r) => r.networkPassphrase, () => undefined);
+        if (address || network) cb({ address, network });
+      };
+      const t = setInterval(() => void ask(), 3000);
+      window.addEventListener("focus", ask);
+      document.addEventListener("visibilitychange", ask);
+      return () => {
+        off();
+        clearInterval(t);
+        window.removeEventListener("focus", ask);
+        document.removeEventListener("visibilitychange", ask);
+      };
     },
   };
 }
