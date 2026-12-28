@@ -600,3 +600,4 @@ main { min-height: 100vh; }
 .when .num-fixed { min-width: 0; text-align: left; }
 /* The wallet warning takes its own row under the header: it never covers the page. */
 .top2 > .wstatus { order: 5; flex: 1 1 100%; margin: 4px 0 8px; }
+.pin-details[open] pre { top: 100%; bottom: auto; }
