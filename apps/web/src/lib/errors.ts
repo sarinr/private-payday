@@ -61,6 +61,15 @@ const FACTORY_ERRORS: Record<number, [string, string]> = {
   2: ["This invite is not for a company this page knows.", "Ask the employer for a new invite."],
 };
 
+/** Network refusals before inclusion: nothing was applied and no fee was taken. */
+const RESULT_CODES: Record<string, [string, string]> = {
+  tx_too_late: ["Your approval came after this transaction expired. Nothing was sent.", "Try again, and approve within a few minutes."],
+  tx_bad_auth: ["The network refused the signature: it is not from the account this page uses. Nothing was sent.", "Check that your wallet is on the account shown at the top, then try again."],
+  tx_insufficient_balance: ["Your account doesn't have enough test XLM for the network fee. Nothing was sent.", "Add test XLM to it, then try again."],
+  tx_insufficient_fee: ["Stellar testnet is busy and asked for a higher fee. Nothing was sent.", "Try again in a minute."],
+  tx_bad_seq: ["Another transaction from this account went first. Nothing was sent.", "Try again."],
+};
+
 export function explain(e: unknown): Problem {
   const details = String((e as Error)?.message ?? e);
   if (e instanceof WalletError) {
@@ -84,8 +93,10 @@ export function explain(e: unknown): Problem {
     // Refused in simulation: nothing was sent. Included and failed: it reached the chain, and nothing changed.
     if (hit) return { message: `${hit[0]} ${e.hash ? "It failed on chain, so nothing changed." : "Nothing was sent."}`, next: hit[1], details, sent: e.hash ? "yes" : "no", retry: [17, 29, 31, 34].includes(e.contractError) };
   }
-  // The wallet approved after the transaction's deadline: the network refused it before inclusion.
-  if (/txTooLate/.test(details)) return { message: "Your approval came after this transaction expired. Nothing was sent.", next: "Try again, and approve within a few minutes.", details, sent: "no", retry: true };
+  if (e instanceof TxFailed && e.resultCode) {
+    const hit = RESULT_CODES[e.resultCode];
+    if (hit) return { message: hit[0], next: hit[1], details, sent: "no", retry: true };
+  }
   if (/Error\(Auth|require_auth|not authorized/i.test(details)) return { message: "This account may not sign this step. Nothing was sent.", next: "Check that the right account is connected.", details, sent: "no" };
   if (/friendbot/i.test(details)) return { message: "Stellar's testnet faucet did not hand out test XLM. Nothing was sent.", next: "It is often busy. Try again in a minute.", details, sent: "no", retry: true };
   if (/crs\.aztec|setup file|ProverSetup/i.test(details)) return { message: "The prover could not download its setup file. Nothing was sent.", next: "Check that nothing blocks crs.aztec.network, then try again.", details, sent: "no", retry: true };

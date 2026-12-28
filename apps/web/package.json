@@ -9,6 +9,7 @@
     "build": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx test/errors.test.ts",
     "test:e2e": "playwright test",
     "check:host": "node scripts/check-host-limits.mjs",
     "deploy:pages": "pnpm build && node scripts/check-host-limits.mjs && npx --yes wrangler@4.177.0 pages deploy --branch main --commit-dirty=true",
@@ -32,6 +33,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.5"
   }
