@@ -108,7 +108,7 @@ function WalletEmployer({ c, keys, unlockJob, unlock, token }: { c: Connection; 
   }, [book.company, book.factory, looked, keys, c.address, job]);
   if (!book.company && !keys) return <KeysGate c={c} token={token} job={unlockJob} onUnlock={unlock} />;
   if (!book.company && !looked) return job.problem ? <Panel title="Your company" job={job} /> : <SkelPanel rows={2} />;
-  return <EmployerView />;
+  return <EmployerView inner />;
 }
 
 export function newWalletBook(address: string, task: Book["task"], factory: string, company?: Book["company"]): Book {
@@ -325,6 +325,8 @@ export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: ()
       </div>
     );
   }
+  // Once the company exists, its month is the page's only title (EmployerView has its own layout).
+  if (task === "pay" && book?.company) return <ActorsProvider actors={actors!}><EmployerView /></ActorsProvider>;
   return (
     <div className="wrap">
       <PayrollHead title={task === "pay" ? "Pay a team" : "Get paid"} sub={`With your wallet, ${c.address.slice(0, 4)}…${c.address.slice(-4)}`} />

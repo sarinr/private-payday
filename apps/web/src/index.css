@@ -581,3 +581,17 @@ main { min-height: 100vh; }
 .note-step { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .run-t th:nth-child(1) { width: 34%; } .run-t th:nth-child(2) { width: 30%; } .run-t th:nth-child(3) { width: 18%; }
 .aud-t th:nth-child(1) { width: 40%; } .aud-t th:nth-child(2) { width: 34%; }
+.add-worker { margin-top: 28px; padding-top: 24px; border-top: 1.5px solid var(--rule); }
+.add-worker.add-main { margin-top: 8px; padding-top: 0; border-top: 0; }
+.sub-h { font-size: 18px; margin: 0 0 12px; }
+.add-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+.add-row .field { flex: 1 1 260px; display: grid; gap: 6px; }
+.add-row .b { margin-top: 30px; }
+@media (max-width: 640px) { .add-row .b { margin-top: 0; width: 100%; } }
+.invite-made { margin-top: 16px; }
+.copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: 100%; }
+.link-box { flex: 1 1 280px; min-width: 0; padding: 10px 12px; background: var(--sheet); outline: 1.5px solid var(--rule); font-size: 14px; overflow-wrap: anywhere; word-break: break-all; }
+.name-none, .name-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.name-edit .inp { width: 12em; min-height: 40px; }
+/* A table inside a panel runs edge to edge; its text lines up with the panel's title. */
+@media (min-width: 641px) { .panel .table-wrap .t th:first-child, .panel .table-wrap .t td:first-child { padding-left: 28px; } .panel .table-wrap .t th:last-child, .panel .table-wrap .t td:last-child { padding-right: 28px; } }

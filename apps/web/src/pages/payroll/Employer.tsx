@@ -1,6 +1,7 @@
 // The employer's steps: Team, Money, Payday, Paid. The step comes from the chain, so a reload
 // continues where the payroll is.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { VaultClient, type Run } from "@payday/core";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";
 import { clearStart } from "../Payroll.tsx";
@@ -10,12 +11,14 @@ import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { setView } from "../../lib/view.ts";
 import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
-import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, useCountdown } from "../../components/kit.tsx";
+import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
 import { AgentPanel } from "./Agent.tsx";
 import { EmployerBackup } from "../../components/EmployerBackup.tsx";
+
+const prevPeriod = (p: number) => (p % 100 === 1 ? p - 89 : p - 1);
 
 /** Which step the payroll is at, from chain. */
 export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): number {
@@ -24,7 +27,11 @@ export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): num
   const signed = offered.filter((m) => c.agreements[m.agreementId!]?.status === 1);
   // A declined offer is settled: the month goes on with those who signed.
   const waiting = offered.filter((m) => c.agreements[m.agreementId!]?.status === 0);
-  if (!signed.length || waiting.length || offered.length < b.team.filter((m) => m.worker).length) return 0;
+  // A later month starts on Team, to add or leave out workers, until the employer continues.
+  const later = b.mode === "wallet" && !c.run && c.opened;
+  if (later && b.teamReady !== b.period) return 0;
+  const confirmed = later && b.teamReady === b.period;
+  if (!signed.length || (!confirmed && (waiting.length || offered.length < b.team.filter((m) => m.worker).length))) return 0;
   if (!c.run || c.run.status === 0 || c.run.status === 1) return 1;
   if (c.run.status === 2) return 2;
   return 3;
@@ -61,7 +68,6 @@ function Team({ chain }: { chain: ChainState | null }) {
   const shown = useStepJob(job);
   const [salaries, setSalaries] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
-  const [newName, setNewName] = useState("");
   const [name, setName] = useState(book.mode === "temp" ? "Acme Studio" : "");
   const emp = actors.employer();
 
@@ -101,6 +107,7 @@ function Team({ chain }: { chain: ChainState | null }) {
     );
   }
 
+  const rename = (i: number, n: string) => updateBook((b) => { b.team[i]!.name = n.trim().slice(0, 40); });
   const status = (m: Member) => {
     const a = m.agreementId ? chain?.agreements[m.agreementId] : undefined;
     if (a?.status === 1) return <span className="ok-t">Signed</span>;
@@ -125,7 +132,8 @@ function Team({ chain }: { chain: ChainState | null }) {
     return (
       <span>
         <span className="wait-t">Invited</span>{" "}
-        {m.invite && <Btn kind="link" onClick={() => void navigator.clipboard.writeText(inviteLink(book.company!.vault, m.invite!)).then(() => setCopied(m.invite!))} testid="copy-invite">{copied === m.invite ? "Copied" : "Copy invite"}</Btn>}
+        {m.invite && <Btn kind="link" onClick={() => void navigator.clipboard.writeText(inviteLink(book.company!.vault, m.invite!)).then(() => setCopied(m.invite!))} testid="copy-invite">{copied === m.invite ? "Copied" : "Copy invite"}</Btn>}{" "}
+        {m.invite && <Btn kind="link" onClick={() => updateBook((b) => { b.team = b.team.filter((x) => x.invite !== m.invite); })} testid="remove-invite">Remove</Btn>}
       </span>
     );
   };
@@ -134,6 +142,10 @@ function Team({ chain }: { chain: ChainState | null }) {
   const valid = parsed.length > 0 && parsed.every((p) => p.v !== null && p.v > 0n);
   const offeredUnsigned = book.team.map((m, i) => ({ m, i })).filter(({ m }) => m.agreementId && chain?.agreements[m.agreementId]?.status === 0);
   const temp = book.mode === "temp";
+  const start = chain ? chain.nextPeriod || PERIOD_NOW : null;
+  // A later month: the employer confirms the team before the money step.
+  const later = book.mode === "wallet" && !!chain?.opened && !chain.run;
+  const canContinue = later && book.team.some((m) => m.agreementId && chain?.agreements[m.agreementId]?.status === 1) && !job.busy;
   const note = temp && offeredUnsigned.length > 0 ? (
     <span data-testid="switch-hint">
       Each worker signs their own salary.{" "}
@@ -145,13 +157,14 @@ function Team({ chain }: { chain: ChainState | null }) {
     </span>
   ) : "Only you, the worker and your auditor see each salary.";
 
+  const empty = book.team.length === 0;
   return (
     <Panel
       key="team"
-      title="Agree salaries"
+      title={empty ? "Invite your first worker" : "Agree salaries"}
       testid="team"
       job={shown}
-      foot={note}
+      foot={empty ? "Invite a worker. They join from the link. Then you send the offer." : note}
       action={ready.length > 0 || job.busy ? (
         <MainAction>
           <Btn onClick={() => void job.run("Sealing the salaries to each worker…", async () => {
@@ -159,35 +172,96 @@ function Team({ chain }: { chain: ChainState | null }) {
             await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
           }, { key: `offers:${book.company!.vault}` })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
         </MainAction>
+      ) : canContinue ? (
+        <Btn onClick={() => updateBook((b) => (b.teamReady = b.period))} testid="team-continue">{`Continue to ${monthName(book.period ?? PERIOD_NOW)}`}</Btn>
       ) : undefined}
     >
-      <div className="table-wrap" role="region" aria-label="Team" tabIndex={0}>
-        <table className="t team-t">
-          <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Agreement</th></tr></thead>
-          <tbody>
-            {book.team.map((m, i) => (
-              <tr key={i}>
-                <th scope="row">{m.name}</th>
-                <td className="sal-cell">
-                  {m.agreementId ? (m.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />) : m.worker ? (
-                    <input className="inp num" inputMode="decimal" aria-label={`Salary for ${m.name}`} placeholder="0.00" value={salaries[i] ?? ""} onChange={(e) => { setSalaries({ ...salaries, [i]: e.target.value }); job.clear(); }} disabled={!!job.busy} data-testid={`salary-${i}`} />
-                  ) : "—"}
-                </td>
-                <td>{status(m)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {book.mode === "wallet" && (
-        <form className="row invite" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; const id = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join(""); updateBook((b) => { b.team.push({ name: newName.trim().slice(0, 40), invite: id }); }); setNewName(""); }}>
-          <label className="vh" htmlFor="invite-name">Name (kept in this browser only)</label>
-          <input id="invite-name" className="inp" placeholder="Name, kept in this browser only" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} data-testid="invite-name" />
-          <Btn kind="link" type="submit" testid="invite-add">Invite a worker</Btn>
-        </form>
+      {!empty && (
+        <div className="table-wrap" role="region" aria-label="Team" tabIndex={0}>
+          <table className="t team-t">
+            <thead><tr><th scope="col">Worker</th><th scope="col">Salary, {unit()}</th><th scope="col">Agreement</th></tr></thead>
+            <tbody>
+              {book.team.map((m, i) => (
+                <tr key={i}>
+                  <th scope="row"><WorkerName m={m} onName={book.mode === "wallet" ? (n) => rename(i, n) : undefined} /></th>
+                  <td className="sal-cell">
+                    {m.agreementId ? (m.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />) : m.worker ? (
+                      <input className="inp num" inputMode="decimal" aria-label={`Salary for ${m.name || short(m.worker)}`} placeholder="0.00" value={salaries[i] ?? ""} onChange={(e) => { setSalaries({ ...salaries, [i]: e.target.value }); job.clear(); }} disabled={!!job.busy} data-testid={`salary-${i}`} />
+                    ) : "—"}
+                  </td>
+                  <td>{status(m)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+      {ready.length > 0 && start && <p className="soft small" data-testid="offer-start">{`Starts in ${monthName(start)}`}</p>}
       <Approvals n={ready.length ? 1 : 0} what="send every offer at once" />
+      {book.mode === "wallet" && <AddWorker main={empty} />}
     </Panel>
+  );
+}
+
+/** A worker's name, or their short address with "Add a name" when the page found them on chain. */
+function WorkerName({ m, onName }: { m: Member; onName?: (n: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState("");
+  if (m.name) return <>{m.name}</>;
+  if (editing && onName) {
+    return (
+      <form className="name-edit" onSubmit={(e) => { e.preventDefault(); if (v.trim()) onName(v); setEditing(false); }}>
+        <label className="vh" htmlFor={`name-${m.worker}`}>Name for {m.worker}</label>
+        <input id={`name-${m.worker}`} className="inp" value={v} onChange={(e) => setV(e.target.value)} maxLength={40} autoFocus data-testid="worker-name-input" />
+        <Btn kind="link" type="submit" testid="worker-name-save">Save</Btn>
+      </form>
+    );
+  }
+  return (
+    <span className="name-none">
+      {m.worker ? <Addr id={m.worker} /> : "—"}
+      {onName && <> <Btn kind="link" onClick={() => setEditing(true)} testid="worker-name-add">Add a name</Btn></>}
+    </span>
+  );
+}
+
+/** Wallet employers: a new invite link for one worker, with a name kept in this browser. */
+function AddWorker({ main }: { main?: boolean }) {
+  const book = useBook()!;
+  const [name, setName] = useState("");
+  const [made, setMade] = useState<{ name: string; link: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const create = () => {
+    const n = name.trim().slice(0, 40);
+    if (!n) return;
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
+    updateBook((b) => { b.team.push({ name: n, invite: id }); });
+    setMade({ name: n, link: inviteLink(book.company!.vault, id) });
+    setCopied(false);
+    setName("");
+  };
+  return (
+    <section className={`add-worker${main ? " add-main" : ""}`} aria-labelledby="add-worker-h" data-testid="add-worker">
+      <h3 id="add-worker-h" className="sub-h">Add a worker</h3>
+      <form className="add-row" onSubmit={(e) => { e.preventDefault(); create(); }}>
+        <div className="field">
+          <label className="lbl" htmlFor="invite-name">Worker name</label>
+          <input id="invite-name" className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-describedby="invite-name-hint" data-testid="invite-name" />
+          <span id="invite-name-hint" className="soft small">Kept in this browser only</span>
+        </div>
+        <Btn kind="quiet" type="submit" disabled={!name.trim()} testid="invite-add">Create invite link</Btn>
+      </form>
+      {made && (
+        <div className="invite-made" data-testid="invite-made">
+          <p className="small">Invite link for {made.name}. Send it to them; it holds no name or salary.</p>
+          <div className="copy-row">
+            <code className="link-box" data-testid="invite-made-link">{made.link}</code>
+            <Btn kind="quiet" onClick={() => void navigator.clipboard.writeText(made.link).then(() => setCopied(true), () => undefined)} testid="copy-new-invite">{copied ? "Copied" : "Copy"}</Btn>
+          </div>
+          <span className="vh" role="status">{copied ? "Copied" : ""}</span>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -222,7 +296,7 @@ function RecoverSalaries({ chain, missing }: { chain: ChainState; missing: { m: 
     <Panel title="Enter the salaries again" testid="recover-salaries" foot="This browser has no copy of these salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={save} testid="recover-save">Check and continue</Btn>}>
       {missing.map(({ m, i }) => (
         <p key={i}>
-          <label className="lbl" htmlFor={`rec-${i}`}>{m.name}</label>
+          <label className="lbl" htmlFor={`rec-${i}`}>{m.name || short(m.worker ?? "")}</label>
           <input id={`rec-${i}`} className="inp num" inputMode="decimal" value={vals[i] ?? ""} onChange={(e) => setVals({ ...vals, [i]: e.target.value })} aria-invalid={bad.includes(i)} aria-describedby={`rec-${i}-err`} />
           <span id={`rec-${i}-err`} className="err">{bad.includes(i) ? " Not the signed salary." : ""}</span>
         </p>
@@ -441,7 +515,11 @@ function Paid({ chain }: { chain: ChainState }) {
       action={
         <div className="row">
           <Btn kind={canNext ? "quiet" : "main"} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>
-          {canNext && <Btn onClick={() => updateBook((b) => { b.period = next; b.plan = undefined; b.autoPrepare = undefined; b.payBy = undefined; b.funding = undefined; })} testid="next-month">{`Start ${monthName(next)}`}</Btn>}
+          {canNext && <Btn onClick={() => updateBook((b) => {
+            // New invites go through the Team step first; otherwise the team carries on.
+            if (b.team.every((m) => m.agreementId)) b.teamReady = next;
+            b.period = next; b.plan = undefined; b.autoPrepare = undefined; b.payBy = undefined; b.funding = undefined;
+          })} testid="next-month">{`Start ${monthName(next)}`}</Btn>}
         </div>
       }
     >
@@ -453,7 +531,7 @@ function Paid({ chain }: { chain: ChainState }) {
               const m = book.team.find((x) => x.agreementId === it.agreement_id);
               return (
                 <tr key={it.agreement_id}>
-                  <th scope="row">{m?.name ?? <Addr id={it.worker} />}</th>
+                  <th scope="row">{m?.name || <Addr id={it.worker} />}</th>
                   <td>{m?.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />}</td>
                   <td className={it.status === 1 ? "ok-t" : "wait-t"}>{it.status === 1 ? "Paid" : "Not yet"}</td>
                   <td>{tx && book.period === (book.months ?? []).at(-1) ? <Tx hash={tx} /> : <Go to={`/verify/${book.company!.vault}/${book.period}`}>Check</Go>}</td>
@@ -463,6 +541,7 @@ function Paid({ chain }: { chain: ChainState }) {
           </tbody>
         </table>
       </div>
+      {book.mode === "wallet" && canNext && <AddWorker />}
       {book.mode === "temp" && (
         <p className="small">
           {confirmNew ? (
@@ -542,7 +621,8 @@ function StepSkeleton({ step }: { step: number }) {
   return <SkelPanel rows={3} table />;
 }
 
-export function EmployerView() {
+/** `inner`: inside a page that already has the layout and title (a wallet payroll before its company exists). */
+export function EmployerView({ inner }: { inner?: boolean } = {}) {
   const book = useBook()!;
   const { chain, error } = useChain();
   const [activity, setActivity] = useState(false);
@@ -558,17 +638,62 @@ export function EmployerView() {
     // Never away from a month this page opened: a read can see the new next month before it sees that run.
     if (chain && !chain.run && chain.nextPeriod && book.period !== chain.nextPeriod && !(book.months ?? []).includes(book.period ?? 0)) updateBook((b) => (b.period = chain.nextPeriod));
   }, [chain, book.period, book.months]);
+  // The team is the contract's live agreements plus this browser's names and invites:
+  // a worker missing here would still be in the month's payroll.
+  useEffect(() => {
+    if (!chain || !book.company) return;
+    const known = new Set(book.team.map((m) => m.agreementId).filter(Boolean));
+    const add = Object.entries(chain.agreements).filter(([id, a]) => (a.status === 0 || a.status === 1) && !known.has(Number(id)));
+    if (!add.length) return;
+    updateBook((b) => {
+      for (const [id, a] of add) {
+        const m = b.team.find((x) => x.worker === a.worker && !x.agreementId);
+        if (m) m.agreementId = Number(id);
+        else b.team.push({ name: "", worker: a.worker, agreementId: Number(id) });
+      }
+    });
+  }, [chain, book.company, book.team]);
+  // A wallet employer back in a new tab: every opened month goes in the menu; the page opens
+  // an unfinished one, otherwise the next.
+  const placed = useRef<string | null>(null);
+  const vault = book.company?.vault;
+  useEffect(() => {
+    if (!vault || book.mode !== "wallet" || placed.current === vault) return;
+    placed.current = vault;
+    void (async () => {
+      const vc = new VaultClient(await getRpc(), vault);
+      const next = Number(await vc.nextPeriod());
+      if (!next) return;
+      const months: number[] = [];
+      let lastRun: Run | null = null;
+      for (let p = prevPeriod(next); months.length < 36; p = prevPeriod(p)) {
+        const r = await vc.runOrNull(p);
+        if (!r) break;
+        lastRun ??= r;
+        months.unshift(p);
+      }
+      const last = months.at(-1);
+      const unfinished = !!lastRun && (lastRun.status === 0 || lastRun.status === 2);
+      updateBook((b) => {
+        b.months = [...new Set([...(b.months ?? []), ...months])].sort();
+        b.period = unfinished ? last : next;
+      });
+    })().catch(() => (placed.current = null));
+  }, [vault, book.mode]);
   // Before the first chain read: the Team step if no offer was sent yet (it needs no chain data), else a skeleton.
   const guess = book.team.some((m) => m.agreementId) ? (book.autoPrepare || book.plan ? 2 : 1) : 0;
   const loading = !!book.company && !chain && guess > 0;
-  return (
-    <div className="wrap">
+  const head = inner ? null : (
       <PayrollHead
         title={monthName(book.period ?? PERIOD_NOW)}
         titleNode={<MonthMenu months={[...new Set([...(book.months ?? []), ...(chain?.nextPeriod && chain.nextPeriod === book.period ? [book.period] : [])])].sort()} current={book.period ?? PERIOD_NOW} onPick={(m) => updateBook((b) => (b.period = m))} />}
         sub={book.company ? <>{book.company.name} · <Addr id={book.company.vault} /></> : "New payroll"}
         right={<button type="button" className="hbtn" onClick={() => setActivity(!activity)} aria-expanded={activity} disabled={!book.company} data-testid="activity-toggle">Activity</button>}
       />
+  );
+  return (
+    <div className={inner ? undefined : "wrap"}>
+      {head}
       <Steps at={chain || !book.company ? step : guess} />
       <div>
         <div>

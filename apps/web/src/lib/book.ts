@@ -19,7 +19,7 @@ export interface TempWorker extends Party {
 }
 
 export interface Member {
-  /** Shown to the employer only; never on chain. */
+  /** Shown to the employer only; never on chain. Empty for a worker found on chain. */
   name: string;
   /** Random invite id, hex (wallet payrolls). */
   invite?: string;
@@ -62,6 +62,8 @@ export interface Book {
   autoPrepare?: number;
   /** Months this payroll opened, oldest first (for the month menu). */
   months?: number[];
+  /** A later month whose team the employer confirmed (Continue on the Team step). */
+  teamReady?: number;
   /** Temporary accounts: the vault's kept opening (JSON), so later months work after RPC drops old events. */
   vaultKept?: string;
   /** "Get paid": the demo company's stage, so a reload continues it. */
