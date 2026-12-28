@@ -369,7 +369,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
           <p className="big2" data-testid="total">{known ? money(total) : <Cover label="Total hidden until you unlock" />}</p>
           <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
           {temp ? (
-            <p className="soft" data-testid="payday-when">Payday: in about {Math.max(1, Math.round((paydayAfterSigning(signed.length) - Date.now() / 1000) / 60))} minutes.</p>
+            <p className="soft" data-testid="payday-when">{((m) => `Payday: in about ${m} ${m === 1 ? "minute" : "minutes"}.`)(Math.max(1, Math.round((paydayAfterSigning(signed.length) - Date.now() / 1000) / 60)))}</p>
           ) : (
             <fieldset className="radios">
               <legend>Payday</legend>
@@ -483,7 +483,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       }, { long: true, key: `pay:${book.company!.vault}` })} loading={!!payJob.busy} disabled={!open} testid="pay-team">Pay the team</Btn>}
     >
       <PaydayWhen at={payBy} left={left ?? 0} />
-      <p className="soft">{plan!.ids.length === 1 ? "The payment is ready and can't be changed." : `All ${plan!.ids.length} payments are ready and can't be changed.`}</p>
+      <p className="soft">{plan!.ids.length === 1 ? "The payment is ready and can't be changed." : plan!.ids.length === 2 ? "Both payments are ready and can't be changed." : `All ${plan!.ids.length} payments are ready and can't be changed.`}</p>
       <p className="soft small">{plan!.paid > 0 ? `Paid ${plan!.paid} of ${plan!.ids.length}; pressing again continues from the next one.` : "\u00a0"}</p>
       <div className="row">
         <Btn kind="link" onClick={onAgent} testid="agent-link">Let an AI agent run it</Btn>
