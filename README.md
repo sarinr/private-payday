@@ -166,6 +166,8 @@ Real transfers were made from Base Sepolia. The other routes use the same Circle
 
 ### Let an AI agent run payday
 
+Run this from the repository folder, after `pnpm install`:
+
 ```sh
 claude mcp add private-payday -- pnpm --silent mcp
 ```
@@ -178,7 +180,9 @@ The MCP server has four tools: `payroll_status`, `verify_payroll`, `check_plan` 
 
 **Connect wallet** opens the Stellar Wallets Kit's picker. It offers the Kit's wallets that sign both transactions and messages, pass the network on, and need no outside project or relay: Varial, xBull (with its extension), Hana, Bitget, Cactus Link, D'CENT, Fordefi, Klever, OneKey and Scopuly.
 
-Tested with a real wallet: [TO FILL: the wallets confirmed by hand]. The others are offered because their modules meet the rules above.
+The wallet flow was tested by hand with Varial: paying a team and getting paid, from start to finish. The other wallets were not tested by hand; they are offered because their modules meet the rules above.
+
+Before sending, the page checks that the wallet signed the transaction it built, with the connected account, and that the key message was signed by that account. A wallet that signed with another account is stopped with a message to switch back. With Varial, the page also notices a switch while it is open.
 
 The wallet signs each step that needs its permission. One fixed message, signed twice the first time, creates the keys that hide amounts. The keys stay in the page's memory and are never stored or sent. After a refresh, the page asks for the message again only when a step needs it.
 
@@ -229,24 +233,24 @@ pnpm --filter @payday/core exec tsx examples/match-check.ts
 
 ## Deployed contracts
 
-Stellar testnet. Every address is in the deployment files, and `pnpm check:wasm` compares the code hashes with the committed builds.
+Stellar testnet. Every address is in the deployment files, and `pnpm check:wasm` compares the code hashes with the committed builds. Contract links open Stellar Lab, which shows the verified build; transaction links open Stellar Expert, and the key transactions also link to Horizon's record.
 
 | Contract | Test dollars | Circle testnet USDC |
 |---|---|---|
-| Payday factory | [`CD4WEQVM…`](https://stellar.expert/explorer/testnet/contract/CD4WEQVMNHGKXMCG6OKLDAZ5KAKDQHR3KJ5LG4UNQ63CCQOGML4TXR5Q) | [`CBPEAZSP…`](https://stellar.expert/explorer/testnet/contract/CBPEAZSP3BKDOWY5OJSMTDYY3XWAG3YU3NNVS523H4O3QZWI4YDCRM57) |
-| Confidential token | [`CCIJOEIA…`](https://stellar.expert/explorer/testnet/contract/CCIJOEIAR55F2KS4C46PHM7GMZ3LGPYVAT7X57W7TE3E5G3JNSC2CJL3) | [`CDYGYUKH…`](https://stellar.expert/explorer/testnet/contract/CDYGYUKH2TAQWQZIZBQV34VHLLOS4FKUPNVWA62BFW74NTJF422RTW2G) |
-| Proof verifier | [`CD6HYS6G…`](https://stellar.expert/explorer/testnet/contract/CD6HYS6GAADR3LFJI6TFEBLH6HKO5BX5U54UAY6X6UVIU3PWYKTTS5PG) | [`CB5CWWMJ…`](https://stellar.expert/explorer/testnet/contract/CB5CWWMJV2G3G2Q2XM7JDRCYNEJZPSXDE72TNYVXTGUOQQVEF2H6KU2D) |
-| Auditor registry | [`CAVENBIW…`](https://stellar.expert/explorer/testnet/contract/CAVENBIWYF4X3NTAC6BLB5HMIQOBYKFVK34CCFGHRJMVFMT3HQRK4AU2) | [`CDDESCPV…`](https://stellar.expert/explorer/testnet/contract/CDDESCPVH2WSWCQXCGAZXQ6QQSUUNA3VS7LHUGAODQ3H2SOZ2XXI2XTS) |
-| Money | Payday Test Dollar [`CA57XZGL…`](https://stellar.expert/explorer/testnet/contract/CA57XZGLMEWEPBSQORDZSJYBS4AU3UVWQNYM27DH4EBYFC4QLGYNVQWI) | Circle testnet USDC [`CBIELTK6…`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
+| Payday factory | [`CD4WEQVM…`](https://lab.stellar.org/r/testnet/contract/CD4WEQVMNHGKXMCG6OKLDAZ5KAKDQHR3KJ5LG4UNQ63CCQOGML4TXR5Q) | [`CBPEAZSP…`](https://lab.stellar.org/r/testnet/contract/CBPEAZSP3BKDOWY5OJSMTDYY3XWAG3YU3NNVS523H4O3QZWI4YDCRM57) |
+| Confidential token | [`CCIJOEIA…`](https://lab.stellar.org/r/testnet/contract/CCIJOEIAR55F2KS4C46PHM7GMZ3LGPYVAT7X57W7TE3E5G3JNSC2CJL3) | [`CDYGYUKH…`](https://lab.stellar.org/r/testnet/contract/CDYGYUKH2TAQWQZIZBQV34VHLLOS4FKUPNVWA62BFW74NTJF422RTW2G) |
+| Proof verifier | [`CD6HYS6G…`](https://lab.stellar.org/r/testnet/contract/CD6HYS6GAADR3LFJI6TFEBLH6HKO5BX5U54UAY6X6UVIU3PWYKTTS5PG) | [`CB5CWWMJ…`](https://lab.stellar.org/r/testnet/contract/CB5CWWMJV2G3G2Q2XM7JDRCYNEJZPSXDE72TNYVXTGUOQQVEF2H6KU2D) |
+| Auditor registry | [`CAVENBIW…`](https://lab.stellar.org/r/testnet/contract/CAVENBIWYF4X3NTAC6BLB5HMIQOBYKFVK34CCFGHRJMVFMT3HQRK4AU2) | [`CDDESCPV…`](https://lab.stellar.org/r/testnet/contract/CDDESCPVH2WSWCQXCGAZXQ6QQSUUNA3VS7LHUGAODQ3H2SOZ2XXI2XTS) |
+| Money | Payday Test Dollar [`CA57XZGL…`](https://lab.stellar.org/r/testnet/contract/CA57XZGLMEWEPBSQORDZSJYBS4AU3UVWQNYM27DH4EBYFC4QLGYNVQWI) | Circle testnet USDC [`CBIELTK6…`](https://lab.stellar.org/r/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
 | All addresses | [`testnet-demo-v02.json`](deployments/testnet-demo-v02.json) | [`testnet-circle-v02.json`](deployments/testnet-circle-v02.json) |
 
 ### Official runs
 
 | Run | Check | Key transactions |
 |---|---|---|
-| Test dollars, December 2026: five workers, a refused underpayment, prepared payday, employer keys dropped, paid by an unrelated account | [Check](https://private-payday.pages.dev/verify/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE/202612) · `pnpm verify` | [refused underpayment](https://stellar.expert/explorer/testnet/tx/10fa22531558fd444625345e2d6910307e5184c2c9b0f27daccab215177b89b5), [employer signs payday](https://stellar.expert/explorer/testnet/tx/5e6698e99a693ae552069ab6f3f8355865942425952a4c0cb3fe198b5c339ccd), [paid by an unrelated account](https://stellar.expert/explorer/testnet/tx/f2d2554a71ab3cd41b1a5db4d7704c32d05c93238100833f082416999755cc15) ([rest](https://stellar.expert/explorer/testnet/tx/b047f040f9bc5b754332d44609d448fc06ab467c39d93db199276e8913dbe4d8)) |
+| Test dollars, December 2026: five workers, a refused underpayment, prepared payday, employer keys dropped, paid by an unrelated account | [Check](https://private-payday.pages.dev/verify/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE/202612) · `pnpm verify` | [refused underpayment](https://stellar.expert/explorer/testnet/tx/10fa22531558fd444625345e2d6910307e5184c2c9b0f27daccab215177b89b5) ([Horizon](https://horizon-testnet.stellar.org/transactions/10fa22531558fd444625345e2d6910307e5184c2c9b0f27daccab215177b89b5)), [employer signs payday](https://stellar.expert/explorer/testnet/tx/5e6698e99a693ae552069ab6f3f8355865942425952a4c0cb3fe198b5c339ccd), [paid by an unrelated account](https://stellar.expert/explorer/testnet/tx/f2d2554a71ab3cd41b1a5db4d7704c32d05c93238100833f082416999755cc15) ([Horizon](https://horizon-testnet.stellar.org/transactions/f2d2554a71ab3cd41b1a5db4d7704c32d05c93238100833f082416999755cc15)) ([rest](https://stellar.expert/explorer/testnet/tx/b047f040f9bc5b754332d44609d448fc06ab467c39d93db199276e8913dbe4d8)) |
 | Circle testnet USDC, December 2026: three workers, funded from Stellar | [Check](https://private-payday.pages.dev/verify/CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F/202612) · `pnpm verify CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F 202612` | [fund](https://stellar.expert/explorer/testnet/tx/0810c4dc59c7019268900b97286f8feebcc0a02951adebeabf6a4e519695504f), [worker 1 leaves](https://stellar.expert/explorer/testnet/tx/eec3b9268e18f0b6a679a64cfd9d4165fb1c5d1aa7badd037cf1bb97479ea9a4), [worker 4 joins](https://stellar.expert/explorer/testnet/tx/cf4c8ed1f059f751f44c939504e9eb65c4f242ce05060582007a96c7ec4dcc18) |
-| Circle testnet USDC, January 2027: worker 1 left, worker 4 joined, funded from Base Sepolia over CCTP | [Check](https://private-payday.pages.dev/verify/CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F/202701) · `pnpm verify CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F 202701` | [Base Sepolia burn](https://sepolia.basescan.org/tx/0xa41251bbc1d76953bd943c8dd6c31a4581491dfa57bc577291c1736e9ff2274f), [delivery to the vault](https://stellar.expert/explorer/testnet/tx/c8482b1f51c9d30f0a2f86f20c524f4c5bf2b02e3b089c6a4b92687463f5a15b), [funded from it](https://stellar.expert/explorer/testnet/tx/f74b53dff73d96858295f67e25c87485c3bf1b8245d8b79da9bbd6fba0d6b3e7), [withdrawal](https://stellar.expert/explorer/testnet/tx/4278139bf4530b011e9c3641c75a2bd6920665cee0368187f6968126dbf7200d) |
+| Circle testnet USDC, January 2027: worker 1 left, worker 4 joined, funded from Base Sepolia over CCTP | [Check](https://private-payday.pages.dev/verify/CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F/202701) · `pnpm verify CD76L4SNM33UPUO7WRZ2GATW2S4LJGZ4QX6ZN5DOPDROWEVJ32XPA44F 202701` | [Base Sepolia burn](https://sepolia.basescan.org/tx/0xa41251bbc1d76953bd943c8dd6c31a4581491dfa57bc577291c1736e9ff2274f), [delivery to the vault](https://stellar.expert/explorer/testnet/tx/c8482b1f51c9d30f0a2f86f20c524f4c5bf2b02e3b089c6a4b92687463f5a15b) ([Horizon](https://horizon-testnet.stellar.org/transactions/c8482b1f51c9d30f0a2f86f20c524f4c5bf2b02e3b089c6a4b92687463f5a15b)), [funded from it](https://stellar.expert/explorer/testnet/tx/f74b53dff73d96858295f67e25c87485c3bf1b8245d8b79da9bbd6fba0d6b3e7), [withdrawal](https://stellar.expert/explorer/testnet/tx/4278139bf4530b011e9c3641c75a2bd6920665cee0368187f6968126dbf7200d) |
 
 The Circle testnet USDC employer is `GDMCWGVKITOZMILNRUL6UXQQK3H2ITCLXIG2GFLOUZPZTTQZ3U75Q77V`. Its funding needs a manual step at [Circle's faucet](https://faucet.circle.com). The steps to repeat both runs are in [ARCHITECTURE.md](docs/ARCHITECTURE.md#circle-testnet-usdc-deployment). Earlier deployments, whose check links keep working, are listed in [EVIDENCE.md](docs/EVIDENCE.md#earlier-deployments).
 
@@ -318,6 +322,9 @@ pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e   # browse
 - If a worker gave up their pay, or anyone in the month was already paid or reclaimed, that month is paid one signed payment at a time.
 - Storing a prepared payday costs rent, paid by whoever uploads it: about 0.022 testnet XLM per worker per day until payday plus 7 days.
 - The demo uses a test dollar and a 300-second reclaim delay.
+
+**Web app**
+
 - Many companies created, or many workers joining, at the same moment can conflict over the shared auditor id. The client retries up to 8 times; after that, the person has to try again.
 - In WebKit (Playwright's Safari engine), the page can crash while proving when several provers run on one machine. Details are in [EVIDENCE.md](docs/EVIDENCE.md#browser-proving).
 
@@ -325,7 +332,9 @@ pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e   # browse
 
 - Hidden-amount keys are made and used in the web page, so you trust the page for that. Signing the key message on another site would give that site the keys; the page says to sign it only on private-payday.pages.dev.
 - Wallets that sign the key message differently each time can't be used; the page checks this the first time and explains it.
-- Only the wallets listed under [Wallets](#wallets) as tested were tried by hand.
+- Only Varial was tried by hand. The other wallets listed under [Wallets](#wallets) were not.
+- The key message must be signed as SEP-53 describes. A wallet that signs it another way can't make keys for a new account; it can still open an account whose keys are already registered.
+- Most wallets don't tell the page when they switch account. The page finds out when it checks a signature, before anything is sent; only Varial's switch shows at once.
 
 **Data**
 
