@@ -18,6 +18,12 @@ Private Payday runs on Stellar testnet with test money. The code is unaudited; s
 
 A company that pays its team in stablecoins on a public ledger publishes every salary. Confidential tokens hide the amounts, but then nobody outside can tell whether the team was paid correctly, and an underpaid worker has only the employer's word. Private Payday keeps each amount hidden and makes the obligation public: the contract pays only what each worker signed, and anyone can check the result.
 
+## Who it is for
+
+- **Employers:** companies, DAOs and remote teams that pay people in stablecoins and don't want salaries on a public ledger.
+- **Workers:** people who need proof that their pay matches what they agreed.
+- **Auditors:** people who need to read every payment a payroll makes, without being able to move money.
+
 ## Features
 
 | Feature | What it means |
