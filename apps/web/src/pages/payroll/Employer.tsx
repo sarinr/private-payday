@@ -156,7 +156,7 @@ function Team({ chain }: { chain: ChainState | null }) {
         <MainAction>
           <Btn onClick={() => void job.run("Sealing the salaries to each worker…", async () => {
             const vault = getBook()!.company!.vault;
-            await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), getBook()!.period ?? PERIOD_NOW, actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
+            await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
           }, { key: `offers:${book.company!.vault}` })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
         </MainAction>
       ) : undefined}

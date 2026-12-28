@@ -14,6 +14,8 @@ export interface ChainState {
   surplus: bigint;
   /** The month the next open_run must use: from the contract, else the earliest active agreement start (first run). */
   nextPeriod: number;
+  /** A month was opened before (the contract names the next one). */
+  opened: boolean;
   at: number;
 }
 
@@ -36,7 +38,7 @@ export async function readChain(vault: string, period: number | undefined, agree
   await Promise.all(invites.map(async (i) => {
     joins[i] = await vc.joins(hexToBytes(i)).catch(() => []);
   }));
-  return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), nextPeriod, at: Date.now() };
+  return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), nextPeriod, opened: Number(next) > 0, at: Date.now() };
 }
 
 /** Polls every 5 s (and at once when `nudge` changes). */

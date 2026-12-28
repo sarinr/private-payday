@@ -88,7 +88,7 @@ export async function runDemoCompany(
   }
   if (getBook()!.team.some((m) => m.agreementId === undefined)) {
     say("hiring", "The company sends three salary offers…");
-    await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })), PERIOD_NOW);
+    await sendOffers(rpc, employer, getBook()!.team.map((m, i) => ({ index: i, worker: m.worker!, v: SALARIES[i]! })));
   }
   const ids = getBook()!.team.map((m) => m.agreementId!);
   await Promise.all(getBook()!.workers.map((w, i) => signOffer(rpc, tempWho(w.secret!, `Worker ${i + 2}`), vault, newAccountKeys(NEW.contracts.token, big(w.root)), ids[i + 1]!)));
