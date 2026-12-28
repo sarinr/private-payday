@@ -13,12 +13,15 @@ interface TestWalletConfig {
   rejectNext?: number;
   /** The wallet is locked: it gives no address until unlocked. */
   locked?: boolean;
+  /** Like Varial: the page can read the current account. Otherwise, like other Kit wallets, only the one saved at connection. */
+  live?: boolean;
 }
 
 declare global {
   interface Window {
     __testWallet?: TestWalletConfig;
-    __testWalletChange?: (s: { address?: string; network?: string; secret?: string }) => void;
+    /** Switches the wallet's account or network; `silent` tells the page nothing, as most wallets do. */
+    __testWalletChange?: (s: { network?: string; secret?: string; silent?: boolean }) => void;
     /** Every approval the test wallet gave, for the tests to count. */
     __testWalletLog?: string[];
   }
@@ -30,11 +33,14 @@ export function testAdapter(): WalletAdapter {
     return window.__testWallet;
   };
   let listener: ((s: { address?: string; network?: string }) => void) | null = null;
+  const live = () => Keypair.fromSecret(cfg().secret).publicKey();
+  // The Kit keeps the address of the connection in its own memory.
+  let remembered: string | undefined;
   window.__testWalletChange = (s) => {
     const c = cfg();
     if (s.secret) c.secret = s.secret;
     if (s.network) c.network = s.network;
-    listener?.({ address: Keypair.fromSecret(c.secret).publicKey(), network: c.network });
+    if (!s.silent) listener?.({ address: live(), network: c.network });
   };
   const maybeReject = () => {
     const c = cfg();
@@ -46,14 +52,17 @@ export function testAdapter(): WalletAdapter {
   return {
     saved() {
       try {
-        return JSON.parse(localStorage.getItem(SAVED) ?? "null") as SavedWallet | null;
+        const w = JSON.parse(localStorage.getItem(SAVED) ?? "null") as SavedWallet | null;
+        remembered ??= w?.address;
+        return w;
       } catch {
         return null;
       }
     },
     async pick() {
       maybeReject();
-      return { id: "test", name: "Test wallet", address: Keypair.fromSecret(cfg().secret).publicKey() };
+      remembered = live();
+      return { id: "test", name: "Test wallet", address: remembered };
     },
     async check(w) {
       const c = window.__testWallet;
@@ -63,7 +72,7 @@ export function testAdapter(): WalletAdapter {
       return c.network === "Test SDF Network ; September 2015" ? "ok" : "network";
     },
     async address() {
-      return Keypair.fromSecret(cfg().secret).publicKey();
+      return cfg().live ? live() : remembered;
     },
     async network() {
       return cfg().network;
@@ -96,8 +105,13 @@ export function testAdapter(): WalletAdapter {
     async disconnect() {},
     onChange(cb) {
       listener = cb;
+      // Like the page's Varial watcher: the current account, read every second.
+      const t = setInterval(() => {
+        if (window.__testWallet?.live) cb({ address: live(), network: cfg().network });
+      }, 1000);
       return () => {
         listener = null;
+        clearInterval(t);
       };
     },
   };
