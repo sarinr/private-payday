@@ -102,6 +102,9 @@ export function testAdapter(): WalletAdapter {
       const sig = Keypair.fromSecret(c.secret).sign(hash(Buffer.from(`Stellar Signed Message:\n${message}`)));
       return Buffer.from(sig).toString("base64");
     },
+    adopt(w) {
+      remembered = w.address;
+    },
     async disconnect() {},
     onChange(cb) {
       listener = cb;

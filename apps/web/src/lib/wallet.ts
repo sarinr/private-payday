@@ -30,6 +30,8 @@ export interface WalletAdapter {
   signTransaction(xdr: string, address: string): Promise<string>;
   signMessage(message: string, address: string): Promise<string>;
   disconnect(): Promise<void>;
+  /** Makes `address` the connected account (the wallet switched to it). */
+  adopt(w: SavedWallet): void;
   /** Called when the wallet reports another account or network. */
   onChange(cb: (s: { address?: string; network?: string }) => void): () => void;
 }
@@ -167,6 +169,24 @@ export function walletChange() {
 }
 export function clearWalletChange() {
   changed = null;
+}
+
+/**
+ * The wallet switched account and the person keeps the new one: everything of the old account
+ * (keys, payroll in this tab) is cleared first, as on disconnect, so two accounts never mix.
+ */
+export async function useThisAccount(): Promise<void> {
+  const c = conn;
+  if (!c) return;
+  const a = await adapter();
+  const address = changed?.address ?? (await a.address().catch(() => undefined));
+  if (!address || address === c.address) return recheckWallet();
+  for (const cb of disconnectSubs) cb();
+  changed = null;
+  const w = { id: c.walletId, name: c.walletName, address };
+  a.adopt(w);
+  if (import.meta.env.MODE === "wallet-test") write("local", TEST_SAVED, JSON.stringify(w));
+  setConnection({ ...c, address, status: await a.check(w).catch(() => "missing" as const) });
 }
 
 const disconnectSubs = new Set<() => void>();

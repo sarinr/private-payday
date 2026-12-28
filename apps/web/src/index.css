@@ -598,3 +598,5 @@ main { min-height: 100vh; }
 .when .soft { margin-top: 4px; }
 .token-line { margin: 16px 0 0; display: grid; gap: 8px; }
 .when .num-fixed { min-width: 0; text-align: left; }
+/* The wallet warning takes its own row under the header: it never covers the page. */
+.top2 > .wstatus { order: 5; flex: 1 1 100%; margin: 4px 0 8px; }

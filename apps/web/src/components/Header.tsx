@@ -112,7 +112,7 @@ export function Header({ path }: { path: string }) {
         <Go to="/check" {...here(path === "/check" || path === "/proof" || path.startsWith("/verify/"))}>Check</Go>
       </nav>
       <div className="hright"><span className="net">Stellar testnet</span><span className="hslot">{right}</span></div>
-      {problem ? <div className="hproblem"><ProblemSlot shown={problem} /></div> : <div className="hproblem"><WalletStatus /></div>}
+      {problem ? <div className="hproblem"><ProblemSlot shown={problem} /></div> : <WalletStatus />}
     </header>
   );
 }

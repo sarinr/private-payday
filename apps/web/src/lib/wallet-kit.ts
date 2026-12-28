@@ -1,7 +1,7 @@
 // Stellar Wallets Kit 2.8.0 (Creit Tech, MIT) with its own picker, in this site's colours.
 import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit/sdk";
 import { KitEventType, Networks } from "@creit.tech/stellar-wallets-kit/types";
-import { closeEvent } from "@creit.tech/stellar-wallets-kit/state";
+import { activeAddress, closeEvent } from "@creit.tech/stellar-wallets-kit/state";
 import { VarialModule, VARIAL_ID } from "@creit.tech/stellar-wallets-kit/modules/varial";
 import { xBullModule } from "@creit.tech/stellar-wallets-kit/modules/xbull";
 import { HanaModule } from "@creit.tech/stellar-wallets-kit/modules/hana";
@@ -164,6 +164,10 @@ export function kitAdapter(): WalletAdapter {
       } catch (e) {
         fail(e);
       }
+    },
+    adopt(w) {
+      // The Kit keeps and saves its own copy of the address.
+      activeAddress.value = w.address;
     },
     async disconnect() {
       await StellarWalletsKit.disconnect().catch(() => undefined);
