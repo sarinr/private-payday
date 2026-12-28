@@ -70,4 +70,20 @@ test.describe("wallet signs with another account", () => {
     await expect(page.getByTestId("wallet-status")).toHaveAttribute("data-status", "other", { timeout: 10_000 });
     await ctx.close();
   });
+
+  test("use this account: the page moves to the new account and forgets the old one's payroll", async ({ browser }) => {
+    const { ctx, page } = await employer(browser, true);
+    await page.getByTestId("create-keys").click();
+    await expect(page.getByTestId("company-name")).toBeVisible({ timeout: 60_000 });
+    const next = Keypair.random();
+    await page.evaluate((s) => window.__testWalletChange?.({ secret: s, silent: true }), next.secret());
+    await expect(page.getByTestId("wallet-status")).toHaveAttribute("data-status", "other", { timeout: 10_000 });
+    await page.getByTestId("wallet-use-this").click();
+    await expect(page.getByTestId("wallet-status")).toHaveCount(0);
+    await expect(page.getByTestId("wallet-menu")).toHaveText(new RegExp(short(next.publicKey())));
+    // The old account's payroll and keys are gone: the new account starts from the beginning.
+    expect(await page.evaluate(() => sessionStorage.getItem("payday.book.v2"))).toBeNull();
+    await expect(page.getByTestId("company-name")).toHaveCount(0);
+    await ctx.close();
+  });
 });
