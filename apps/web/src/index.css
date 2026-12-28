@@ -605,3 +605,8 @@ main { min-height: 100vh; }
 @media (min-width: 641px) { .panel .table-wrap .t th:first-child, .panel .table-wrap .t td:first-child { padding-left: 28px; } .panel .table-wrap .t th:last-child, .panel .table-wrap .t td:last-child { padding-right: 28px; } }
 .when .num-fixed { min-width: 0; text-align: left; }
 @media (max-width: 400px) { .run-t th:nth-child(1) { width: 42%; } .run-t th:nth-child(2) { width: 20%; } .run-t th:nth-child(3) { width: 18%; } }
+/* Headings break only between words; the columns leave room for the longest one. */
+.fixed-t thead th { overflow-wrap: normal; }
+.run-t th:nth-child(1) { width: 28%; } .run-t th:nth-child(2) { width: 26%; } .run-t th:nth-child(3) { width: 22%; }
+@media (max-width: 640px) { .run-t th:nth-child(1) { width: 36%; } .run-t th:nth-child(2) { width: 18%; } .run-t th:nth-child(3) { width: 20%; } }
+@media (max-width: 400px) { .run-t th:nth-child(1) { width: 38%; } .run-t th:nth-child(2) { width: 17%; } .run-t th:nth-child(3) { width: 19%; } .run-t th, .run-t td { padding-left: 4px; padding-right: 4px; font-size: 14px; } .run-t th:first-child, .run-t td:first-child { padding-left: 12px; } }
