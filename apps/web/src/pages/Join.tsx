@@ -12,7 +12,7 @@ import { fundWithFriendbot } from "../lib/cheat.ts";
 import { connectWallet, getConnection, useConnection, walletSigner } from "../lib/wallet.ts";
 import { SIGN_WARNING } from "../lib/keys.ts";
 import { checkExistingAccount, createKeys, heldKeys, onKeys } from "../lib/wallet-keys.ts";
-import { declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
+import { agreementsOf, currentOffer, declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
 import { Btn, Empty, Loading, Panel, Skel, SkelLines } from "../components/kit.tsx";
 import { useTitle } from "../components/ui.tsx";
 import { readBackupFile } from "../components/Backup.tsx";
@@ -63,6 +63,8 @@ export function JoinPage() {
   const [me, setMe] = useState<{ who: Who; keys: KeyPair | null; temp: boolean } | null>(null);
   const [checked, setChecked] = useState(false);
   const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
+  // The offer's state is public: shown without the key message.
+  const [pub, setPub] = useState<{ id: number; status: number } | null | undefined>(undefined);
   const [which, setWhich] = useState<"wallet" | "temp" | null>(null);
   const [tick, setTick] = useState(0);
   const restore = useRef<HTMLInputElement>(null);
@@ -92,12 +94,7 @@ export function JoinPage() {
         const rpc = await getRpc();
         const vc = new VaultClient(rpc, inv.vault);
         const asked = await vc.joins(hexToBytes(inv.invite)).catch(() => [] as string[]);
-        let joined = asked.includes(conn.address);
-        if (!joined) {
-          for (const id of await vc.liveAgreements().catch(() => [] as number[])) {
-            if ((await vc.agreement(id).catch(() => null))?.worker === conn.address) joined = true;
-          }
-        }
+        const joined = asked.includes(conn.address) || (await agreementsOf(rpc, inv.vault, conn.address).catch(() => [])).length > 0;
         if (live && joined) setMe({ who: { address: conn.address, signer: walletSigner(conn), label: "you" }, keys: null, temp: false });
       }
       if (live) setChecked(true);
@@ -119,9 +116,21 @@ export function JoinPage() {
   }, [pickUpKeys]);
 
   useEffect(() => {
+    if (!me || !inv) return;
+    let live = true;
+    const load = () => getRpc().then((rpc) => agreementsOf(rpc, inv.vault, me.who.address)).then((o) => live && setPub(currentOffer(o)), () => undefined);
+    void load();
+    const t = setInterval(load, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [me, inv, tick]);
+
+  useEffect(() => {
     if (!me?.keys || !inv) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys!)).then((o) => live && setOffer(o.find((x) => x.status === 0 || x.status === 1) ?? o.find((x) => x.status === 2) ?? null), () => undefined);
+    const load = () => getRpc().then((rpc) => workerOffers(rpc, inv.vault, me.who.address, me.keys!)).then((o) => live && setOffer(currentOffer(o)), () => undefined);
     void load();
     const t = setInterval(load, 5000);
     return () => {
@@ -228,46 +237,51 @@ export function JoinPage() {
       </div>
     );
   }
-  if (!me.keys) {
-    // A wallet that joined before a reload: the chain says so; amounts need the key message.
-    return (
-      <div className="wrap narrow">
-        <h1 className="h1">{company.name}</h1>
-        <MyPay who={me.who} keys={null} vault={inv.vault} company={company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
-      </div>
-    );
-  }
+  // Keys are asked for only when there is something to open: an offer, or pay after signing.
+  const view = pub === undefined || (me.keys && pub && pub.status !== 2 && offer?.id !== pub.id) ? "loading" : !pub ? "waiting" : pub.status === 2 ? "declined" : !me.keys ? (pub.status === 0 ? "locked-offer" : "locked-pay") : pub.status === 0 ? "offer" : "pay";
   return (
     <div className="wrap narrow pay-area">
-      {offer === undefined ? (
+      {view === "loading" ? (
         <><h1 className="h1">{company.name}</h1><OfferSkeleton /></>
-      ) : offer === null ? (
+      ) : view === "waiting" ? (
         <>
           <h1 className="h1">You asked to join {company.name}</h1>
           <Empty title="Waiting for the offer" text="The employer sees your address and decides whether to send you an offer. This page checks every few seconds." />
           <div data-testid="join-waiting" />
         </>
-      ) : offer.status === 2 ? (
+      ) : view === "declined" ? (
         <>
           <h1 className="h1">You declined the offer from {company.name}</h1>
           <Empty title="Nothing more to do" text="The employer sees that you declined. Nothing was paid. If they send a new offer, it appears here." />
           <div data-testid="declined-offer" />
         </>
-      ) : offer.status === 0 ? (
+      ) : view === "locked-offer" ? (
+        <>
+          <h1 className="h1">Your offer from {company.name}</h1>
+          <Panel testid="offer-locked" job={unlockJob} foot={SIGN_WARNING} action={<Btn onClick={() => void unlock()} loading={!!unlockJob.busy} wallet testid="unlock-offer">Unlock my offer</Btn>}>
+            <p className="soft">{company.name} sent you a salary offer. Your wallet's key message opens the amount in this page.</p>
+          </Panel>
+        </>
+      ) : view === "locked-pay" ? (
+        <>
+          <h1 className="h1">{company.name}</h1>
+          <MyPay who={me.who} keys={null} vault={inv.vault} company={company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
+        </>
+      ) : view === "offer" ? (
         <>
           <h1 className="h1">Your offer from {company.name}</h1>
           <OfferCard
             company={company.name}
-            offer={offer}
+            offer={offer!}
             job={offerJob}
-            onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me.who, inv.vault, me.keys!, offer.id); setTick((n) => n + 1); })}
-            onDecline={() => void offerJob.run("Declining…", async () => { await declineOfferAs(await getRpc(), me.who, inv.vault, offer.id); setTick((n) => n + 1); })}
+            onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me.who, inv.vault, me.keys!, offer!.id); setTick((n) => n + 1); })}
+            onDecline={() => void offerJob.run("Declining…", async () => { await declineOfferAs(await getRpc(), me.who, inv.vault, offer!.id); setTick((n) => n + 1); })}
           />
         </>
       ) : (
         <>
           <h1 className="h1">My pay</h1>
-          <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} wallet={me.temp ? undefined : heldKeys(me.who.address, company.token)} backupExtra={me.temp ? { joiner: readJson<Joiner>("session", KEY) } : undefined} />
+          <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer!.id} salary={offer!.v !== undefined && offer!.rA !== undefined ? { v: offer!.v, rA: offer!.rA } : undefined} others={[]} wallet={me.temp ? undefined : heldKeys(me.who.address, company.token)} backupExtra={me.temp ? { joiner: readJson<Joiner>("session", KEY) } : undefined} />
         </>
       )}
     </div>

@@ -298,15 +298,35 @@ export interface OfferView {
   reason?: string;
 }
 
+/**
+ * The worker's agreements in a vault, oldest first, from public data (no keys). Declined and
+ * withdrawn ones are not in the live list: ids count up from 1, so the rest are read in order.
+ */
+export async function agreementsOf(rpc: Rpc, vault: string, worker: string): Promise<{ id: number; status: number; start: number }[]> {
+  const vc = new VaultClient(rpc, vault);
+  const top = Math.max(0, ...(await vc.liveAgreements()));
+  const out: { id: number; status: number; start: number }[] = [];
+  for (let from = 1; ; from += 8) {
+    const batch = await Promise.all(Array.from({ length: 8 }, (_, i) => from + i).map((id) =>
+      vc.agreement(id).then((a) => ({ id, a }), (e) => {
+        // Only "no such agreement" ends the list: a read error is thrown.
+        if (e instanceof TxFailed && e.contractError === 4) return { id, a: null };
+        throw e;
+      })));
+    for (const { id, a } of batch) if (a && a.worker === worker) out.push({ id, status: a.status, start: a.start_period });
+    if (batch.some(({ id, a }) => !a && id > top)) return out;
+  }
+}
+
+/** The offer to show a worker: the open or signed one, else the last declined one. */
+export const currentOffer = <T extends { status: number }>(o: T[]): T | null => o.find((x) => x.status === 0 || x.status === 1) ?? o.filter((x) => x.status === 2).at(-1) ?? null;
+
 /** The worker's offers in a vault, opened with their viewing key. */
 export async function workerOffers(rpc: Rpc, vault: string, worker: string, keys: KeyPair): Promise<OfferView[]> {
   const vc = new VaultClient(rpc, vault);
   const out: OfferView[] = [];
-  const ids = new Set<number>(await vc.liveAgreements());
-  for (const m of getBook()?.team ?? []) if (m.agreementId) ids.add(m.agreementId);
-  for (const id of [...ids].sort((a, b) => a - b)) {
-    const a = await vc.agreement(id).catch(() => null);
-    if (!a || a.worker !== worker) continue;
+  for (const { id } of await agreementsOf(rpc, vault, worker)) {
+    const a = await vc.agreement(id);
     const review = reviewOffer(pointFrom(a.c_agreed), await vc.sealedTerms(id), keys.vk);
     out.push({ id, status: a.status, start: a.start_period, v: review.ok ? review.v : undefined, rA: review.ok ? review.rA : undefined, ok: review.ok, reason: review.ok ? undefined : review.reason });
   }

@@ -204,12 +204,12 @@ test.describe("wallet", () => {
       invitedWorker(browser, links[3]!, "temp"),
     ]);
     mark("four workers joined at once");
-    // A joined wallet worker reloads: recognised from the chain; amounts need the key message.
+    // A joined wallet worker reloads: recognised from the chain, waiting, with no key message (nothing to open yet).
     await dee.page.reload();
-    await expect(dee.page.getByTestId("unlock")).toBeVisible({ timeout: 60_000 });
-    await dee.page.getByTestId("unlock").click();
     await expect(dee.page.getByTestId("join-waiting")).toBeAttached({ timeout: 60_000 });
-    mark("a joined wallet worker reloaded and unlocked");
+    await expect(dee.page.getByTestId("unlock")).toHaveCount(0);
+    expect(await dee.page.evaluate(() => (window.__testWalletLog ?? []).filter((x) => x === "message").length)).toBe(0);
+    mark("a joined wallet worker reloaded: waiting, no key message");
 
     await expect(ep.getByTestId("confirm-join")).toHaveCount(4, { timeout: 120_000 });
     for (let i = 0; i < 4; i++) await ep.getByTestId("confirm-join").first().click();
@@ -222,6 +222,9 @@ test.describe("wallet", () => {
     mark("offers sent");
 
     // Sign and decline: no error after a confirmed transaction, with or without a payroll book, storage blocked or not.
+    // Dee reloaded before the offer: the page asks for the key message only now, to open it.
+    await expect(dee.page.getByTestId("unlock-offer")).toBeVisible({ timeout: 180_000 });
+    await dee.page.getByTestId("unlock-offer").click();
     for (const [w, act, salary] of [[ben, "sign-offer", "2,500.00"], [cy, "sign-offer", "2,600.00"], [dee, "decline-offer", "2,700.00"], [eve, "decline-offer", "2,800.00"]] as const) {
       await expect(w.page.getByTestId("offer")).toBeVisible({ timeout: 180_000 });
       await expect(w.page.getByTestId("salary")).toHaveText(salary);
@@ -230,6 +233,10 @@ test.describe("wallet", () => {
       await expect(w.page.getByTestId("error")).toHaveCount(0);
     }
     mark("signed and declined");
+    // After a reload, a declined offer shows as declined, with no key message.
+    await dee.page.reload();
+    await expect(dee.page.getByTestId("declined-offer")).toBeAttached({ timeout: 60_000 });
+    expect(await dee.page.evaluate(() => (window.__testWalletLog ?? []).filter((x) => x === "message").length)).toBe(0);
 
     // Employer reloads on Money: the key message is asked for only to open the salaries.
     await expect(ep.getByTestId("money")).toBeVisible({ timeout: 120_000 });
