@@ -180,7 +180,7 @@ The MCP server has four tools: `payroll_status`, `verify_payroll`, `check_plan` 
 
 **Connect wallet** opens the Stellar Wallets Kit's picker. It offers the Kit's wallets that sign both transactions and messages, pass the network on, and need no outside project or relay: Varial, xBull (with its extension), Hana, Bitget, Cactus Link, D'CENT, Fordefi, Klever, OneKey and Scopuly.
 
-The wallet flow was tested by hand with Varial: paying a team and getting paid, from start to finish. The other wallets were not tested by hand; they are offered because their modules meet the rules above.
+The wallet flow was tested by hand with Varial on the preview: paying a team and getting paid from start to finish; an employer with a paid month coming back; switching accounts in the wallet while the page was open; a new offer that starts in the next month; a worker's page after refreshes; and a declined offer. The other wallets were not tested by hand; they are offered because their modules meet the rules above.
 
 Before sending, the page checks that the wallet signed the transaction it built, with the connected account, and that the key message was signed by that account. A wallet that signed with another account is stopped with a message to switch back. With Varial, the page also notices a switch while it is open.
 
