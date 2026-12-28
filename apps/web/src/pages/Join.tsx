@@ -148,9 +148,15 @@ export function JoinPage() {
     await job.run("Waiting for your wallet…", async (step) => {
       const c = getConnection() ?? (await connectWallet());
       const rpc = await getRpc();
+      const who: Who = { address: c.address, signer: walletSigner(c), label: "you" };
+      // Joined before, in another browser: the next screen asks for the keys only if there is something to open.
+      const mine = await agreementsOf(rpc, inv!.vault, c.address);
+      if (mine.length || (await new VaultClient(rpc, inv!.vault).joins(hexToBytes(inv!.invite)).catch(() => [] as string[])).includes(c.address)) {
+        setMe({ who, keys: null, temp: false });
+        return;
+      }
       step("Approve the key message in your wallet…");
       const wk = await createKeys(c, company!.token, rpc);
-      const who: Who = { address: c.address, signer: walletSigner(c), label: "you" };
       if ((await rpc.xlmBalance(c.address)) === null) {
         step("Your account has no test XLM. Getting some from friendbot…");
         await fundWithFriendbot(rpc, c.address);
@@ -159,7 +165,7 @@ export function JoinPage() {
       // Joined already (before a reload, in a browser that could not keep the connection): nothing to send.
       const vc = new VaultClient(rpc, inv!.vault);
       const asked = await vc.joins(hexToBytes(inv!.invite)).catch(() => [] as string[]);
-      if (asked.includes(c.address)) {
+      if (asked.includes(c.address) || mine.length) {
         setMe({ who, keys, temp: false });
         return;
       }

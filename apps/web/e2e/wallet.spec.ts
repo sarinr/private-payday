@@ -262,9 +262,10 @@ test.describe("wallet", () => {
     await expectOrError(ep, "paid", 300_000);
     mark("paid");
 
-    // Ben (wallet, storage blocked) reloads: nothing could be saved, so the wallet connects again (no second join), then withdraws.
+    // Ben (wallet, storage blocked) reloads: nothing could be saved, so the wallet connects again (no second join), unlocks, then withdraws.
     await ben.page.reload();
     await ben.page.getByTestId("join-wallet").click();
+    await ben.page.getByTestId("unlock").click();
     await expect(ben.page.getByTestId("balance")).toContainText("2,500.00", { timeout: 180_000 });
     await ben.page.getByTestId("withdraw-open").click();
     await ben.page.getByTestId("withdraw-amount").fill("100");
