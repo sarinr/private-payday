@@ -25,13 +25,13 @@ import {
   sendPrivately,
   uploadBatches,
   type Deployment,
+  txLink,
 } from "@payday/core";
 import { destroyProvers, nodeProvers } from "@payday/core/node";
 import { KNOWN_DEPLOYMENTS } from "./verify-cmd.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
-const EXPLORER = "https://stellar.expert/explorer/testnet";
-const tx = (h: string) => `${EXPLORER}/tx/${h}`;
+const tx = txLink;
 
 /** Employer key file written by the demo or the app: { employerSecret, vaultRoot, salaries: [{ agreement_id, v, rA }] } (hex for vaultRoot and rA). */
 export interface EmployerFile {

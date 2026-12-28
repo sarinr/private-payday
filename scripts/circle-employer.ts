@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { CIRCLE_USDC } from "./deploy.ts";
+import { txLink } from "@payday/core";
 import { ROOT, friendbotFund } from "./lib/net.ts";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
@@ -47,7 +48,7 @@ if (process.argv[1]?.endsWith("circle-employer.ts")) {
     await friendbotFund(kp.publicKey());
   }
   const t = await ensureUsdcTrustline(kp);
-  if (t) console.log(`USDC trustline: https://stellar.expert/explorer/testnet/tx/${t}`);
+  if (t) console.log(`USDC trustline: ${txLink(t)}`);
   console.log(`employer: ${kp.publicKey()}`);
   console.log(`USDC balance: ${await usdcBalance(kp.publicKey())}`);
 }

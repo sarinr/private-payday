@@ -19,6 +19,7 @@ import {
   verifyRun,
   type Deployment,
   type SavedRun,
+  STELLAR_EXPERT,
 } from "@payday/core";
 import { destroyProvers, nodeProvers } from "@payday/core/node";
 import { DemoStop, checkNetwork, preflight } from "./preflight.ts";
@@ -39,7 +40,7 @@ import {
 } from "./payroll.ts";
 import { ROOT, exitCode, formatReport, savedRunPath } from "./verify-cmd.ts";
 
-const EXPLORER = "https://stellar.expert/explorer/testnet";
+const EXPLORER = STELLAR_EXPERT;
 const FRIENDBOT = process.env.FRIENDBOT_URL ?? "https://friendbot.stellar.org";
 const WORKERS = 5;
 // Payday only has to come after the employer signs the plan; uploading and

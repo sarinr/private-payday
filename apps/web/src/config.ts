@@ -29,13 +29,10 @@ export const CHEAT = cheat as unknown as {
 };
 export const RPC_URL = NEW.network.rpc;
 export const FRIENDBOT_URL = "https://friendbot.stellar.org";
-export const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 const saved = import.meta.glob("../../../deployments/runs/*.json", { eager: true, import: "default" }) as Record<string, SavedRun>;
 export function savedRun(vault: string, period: number): SavedRun | undefined {
   return Object.values(saved).find((s) => s.vault === vault && s.period === period);
 }
 
-export const txLink = (hash: string) => `${EXPLORER}/tx/${hash}`;
-export const contractLink = (id: string) => `${EXPLORER}/contract/${id}`;
-export const accountLink = (id: string) => `${EXPLORER}/account/${id}`;
+export { accountLink, contractLink, txLink } from "@payday/core";

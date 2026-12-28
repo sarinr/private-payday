@@ -6,11 +6,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import { FactoryClient, Rpc, VaultClient, keypairSigner, scValToNative, verifyAnyRun, type Deployment } from "@payday/core";
+import { FactoryClient, Rpc, VaultClient, keypairSigner, scValToNative, txLink, verifyAnyRun, type Deployment } from "@payday/core";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
-const EXPLORER = "https://stellar.expert/explorer/testnet";
 const RUN_STATUS = ["Open", "Cancelled", "Funded", "Settled", "ClosedIncomplete"];
 
 const DEPLOYMENT_FILES = ["testnet-demo-v02.json", "testnet-circle-v02.json", "testnet-demo.json", "testnet-circle.json"];
@@ -112,7 +111,7 @@ server.registerTool(
     while (plan && plan.armed_at === 0n) {
       try {
         const s = await r.send(fee.signer, vc.checkPlanOp(Math.min(3, plan.ids.length - plan.checked)), "check_plan");
-        out.push(`checked to ${Number(scValToNative(s.returnValue!))}: ${EXPLORER}/tx/${s.hash}`);
+        out.push(`checked to ${Number(scValToNative(s.returnValue!))}: ${txLink(s.hash)}`);
       } catch (e) {
         out.push(`The contract refused the check${contractError(e) ? ` (error ${contractError(e)})` : ""}: the plan is not complete or a payment does not pass. Only the employer can fix that.`);
         break;
@@ -141,7 +140,7 @@ server.registerTool(
     while (plan) {
       try {
         const s = await r.send(fee.signer, vc.payPlanOp(Math.min(3, plan.ids.length - plan.paid)), "pay_plan");
-        out.push(`paid to ${Number(scValToNative(s.returnValue!))} of ${plan.ids.length}: ${EXPLORER}/tx/${s.hash}`);
+        out.push(`paid to ${Number(scValToNative(s.returnValue!))} of ${plan.ids.length}: ${txLink(s.hash)}`);
       } catch (e) {
         const code = contractError(e);
         out.push(code === "31" ? `Refused by the contract: payday is ${new Date(Number(plan.pay_by) * 1000).toISOString()}, not yet (error 31).` : `Refused by the contract${code ? ` (error ${code})` : ""}.`);

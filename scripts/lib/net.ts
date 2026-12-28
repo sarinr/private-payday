@@ -2,14 +2,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Deployment } from "@payday/core";
+import { STELLAR_EXPERT, type Deployment } from "@payday/core";
 
 export const ROOT = new URL("../..", import.meta.url).pathname;
 
 export const NETWORK = {
   rpc: process.env.RPC_URL ?? "https://soroban-testnet.stellar.org",
   friendbot: process.env.FRIENDBOT_URL ?? "https://friendbot.stellar.org",
-  explorer: "https://stellar.expert/explorer/testnet",
+  explorer: STELLAR_EXPERT,
 };
 
 export const link = (hash: string) => `${NETWORK.explorer}/tx/${hash}`;

@@ -2,7 +2,7 @@
 // of the run's events. Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT_CODES, Rpc, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
+import { EXIT_CODES, Rpc, STELLAR_EXPERT, SALARY_PROOF_MAX_BYTES, checkSalaryProof, formatAmount, monthName, verifyAnyRun, type Deployment, type SavedRun, type VerificationReport } from "@payday/core";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
 
@@ -95,7 +95,7 @@ export async function verifyCommand(argv: string[]): Promise<number> {
   if (argv.includes("--json")) {
     console.log(JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
   } else {
-    console.log(formatReport(report, "https://stellar.expert/explorer/testnet"));
+    console.log(formatReport(report, STELLAR_EXPERT));
   }
   return exitCode(report);
 }
