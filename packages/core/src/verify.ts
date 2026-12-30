@@ -818,5 +818,16 @@ export async function verifyAnyRun<D extends Deployment>(
     };
   }
   const dep = choice.kind === "known" ? choice.dep : deps[0]!;
-  return { ...(await verifyRun(r, dep, vault, period, saved, onCheck)), deployment: choice.kind === "known" ? dep.profile : null };
+  const report = await verifyRun(r, dep, vault, period, saved, onCheck);
+  // Every known factory answered that it did not create this vault, so check 1 fails on confirmed answers.
+  // A later read error (such as events older than RPC keeps) must not hide that as "could not check".
+  if (choice.kind === "unknown" && report.result === "COULD_NOT_CHECK") {
+    const checks: Check[] = Object.keys(CHECK_NAMES).map(Number).map((id) =>
+      id === 1
+        ? { id, name: CHECK_NAMES[1]!, status: "failed", detail: "not created by this project's current factory" }
+        : { id, name: CHECK_NAMES[id]!, status: "not_checked", detail: "no known factory created this vault" },
+    );
+    return { ...report, result: "FAILED", label: "FAILED", message: undefined, problem: undefined, checks, deployment: null };
+  }
+  return { ...report, deployment: choice.kind === "known" ? dep.profile : null };
 }
