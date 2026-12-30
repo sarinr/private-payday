@@ -98,6 +98,7 @@ function slot(): string | null {
 }
 
 function load(): Book | null {
+  if (leaving) return mem;
   const s = slot();
   if (s !== memSlot) {
     memSlot = s;
@@ -109,9 +110,22 @@ function load(): Book | null {
 /** A demo payroll is open in this tab. */
 export const demoOpen = () => !!read("session", DEMO);
 
-/** Makes another company of the account the open one. The caller loads the page again: one page load, one payroll. */
-export function openCompany(address: string, factory: string) {
+let leaving = false;
+/**
+ * Makes another company of the account the open one, for the next page load: one page load, one payroll.
+ * Until then nothing is written, so a step still running can't reach the other company's payroll.
+ * `fresh` is an empty payroll for a company that does not exist yet.
+ */
+export function openCompany(address: string, factory: string, fresh?: Book) {
+  load();
+  leaving = true;
+  if (fresh && !read("session", slotOf(address, factory))) write("session", slotOf(address, factory), JSON.stringify(persistable(fresh)));
   write("session", openOf(address), factory);
+}
+/** For tests: what a new page load starts with. */
+export function newPageLoad() {
+  leaving = false;
+  memSlot = undefined;
 }
 
 /** What is written to sessionStorage: with a wallet, salaries and blinding values are left out. */
@@ -133,6 +147,7 @@ export function setSalarySaver(f: ((b: Book) => void) | null) {
 
 /** Never throws: storage that is blocked or full keeps the payroll in this page's memory. */
 export function setBook(b: Book | null) {
+  if (leaving) return;
   if (currentArea() === "wallet") {
     const address = getConnection()?.address;
     // A step of an account that is no longer connected changes nothing.

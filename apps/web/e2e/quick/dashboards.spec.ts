@@ -90,4 +90,7 @@ test("demo: starts without a wallet, says Demo, continues after a reload, and st
   await expect(page.getByTestId("demo-label")).toHaveCount(0);
   await page.goBack();
   await expect(page.getByTestId("company-name")).toBeVisible();
+  // The demo payroll goes on from an old link.
+  await page.goto("/payroll");
+  await expect(page.getByTestId("company-name")).toBeVisible();
 });

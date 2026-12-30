@@ -46,10 +46,12 @@ export function App() {
   useEffect(() => {
     void restoreWallet();
   }, []);
-  const old = oldPath(path, { connected: !!useConnection(), demoOpen: demoInTab() });
+  const connected = !!useConnection();
+  const old = oldPath(path, { connected, demoOpen: demoInTab() });
   useEffect(() => {
     if (old === "/demo") navigate("/demo", true);
-  }, [old]);
+    if (path === "/dashboard" && !connected) navigate("/employer", true);
+  }, [old, path, connected]);
   const page = verify ? (
     <CheckPage key={`${verify[1]}-${verify[2]}`} vault={verify[1]!} period={Number(verify[2])} />
   ) : verifyLatest ? (
@@ -60,8 +62,8 @@ export function App() {
     <CheckPage />
   ) : path === "/proof" ? (
     <CheckPage proof />
-  ) : old === "dashboard" ? (
-    <ToDashboard />
+  ) : path === "/dashboard" || old === "dashboard" ? (
+    connected ? <ToDashboard /> : null
   ) : old ? null : /^\/demo\/?$/.test(path) ? (
     <DemoPage />
   ) : /^\/employer(\/payroll)?\/?$/.test(path) ? (

@@ -87,6 +87,7 @@ function Home({ c }: { c: Connection }) {
   const counts = ([["invited", n.invited], ["joined", n.joined], ["offered", n.offered], ["signed", n.signed], ["declined", n.declined]] as const).filter(([k, x]) => x > 0 || k === "invited" || k === "offered" || k === "signed").map(([k, x]) => `${x} ${k}`).join(", ");
   const other = [NEW, NEW_CIRCLE].find((d) => !roles.employer.some((x) => x.factory === d.contracts.factory));
   const switchTo = (factory: string) => { openCompany(c.address, factory); location.reload(); };
+  const startIn = (factory: string) => { openCompany(c.address, factory, newWalletBook(c.address, factory)); location.assign("/employer/payroll"); };
   const openMonth = (p: number) => { setBook({ ...book, period: p }); navigate("/employer/payroll"); };
   return (
     <div className="wrap" data-testid="employer-home">
@@ -159,7 +160,7 @@ function Home({ c }: { c: Connection }) {
       )}
 
       <div className="dash-h"><AuditorAccess /></div>
-      {other && <p className="small"><Btn kind="link" onClick={() => { setBook(newWalletBook(c.address, other.contracts.factory)); navigate("/employer/payroll"); }} testid="other-currency">Create a company in {unit(other)}</Btn></p>}
+      {other && <p className="small"><Btn kind="link" onClick={() => startIn(other.contracts.factory)} testid="other-currency">Create a company in {unit(other)}</Btn></p>}
     </div>
   );
 }

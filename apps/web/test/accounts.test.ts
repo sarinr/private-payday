@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 import { t } from "./harness.ts";
-import { getBook, moveWalletBook, openCompany, setBook, updateBook } from "../src/lib/book.ts";
+import { getBook, moveWalletBook, newPageLoad, openCompany, setBook, updateBook } from "../src/lib/book.ts";
 import { connectWallet, disconnectWallet, getConnection, useThisAccount } from "../src/lib/wallet.ts";
 import { createKeys, heldKeys } from "../src/lib/wallet-keys.ts";
 import "../src/lib/wallet-test.ts";
@@ -23,8 +23,12 @@ await t("a wallet payroll that was open before the update continues", async () =
 await t("each company of an account keeps its own payroll", () => {
   setBook({ ...getBook()!, factory: "F2", company: { name: "Second Co", vault: "V2", auditorId: 2 } });
   openCompany(A.publicKey(), "F1");
+  // A step still running before the new page load writes into neither.
+  updateBook((b) => (b.company!.name = "Late"));
+  newPageLoad();
   assert.equal(getBook()?.company?.name, "Old Co");
   openCompany(A.publicKey(), "F2");
+  newPageLoad();
   assert.equal(getBook()?.company?.name, "Second Co");
 });
 await t("salaries and blinding values are never written to the tab in plain text", () => {

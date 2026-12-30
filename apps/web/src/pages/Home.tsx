@@ -26,9 +26,9 @@ export function HomePage() {
           <h1>Pay your team in stablecoins. Keep salaries private.</h1>
           <p className="lead">Lock the total, set payday, and each worker gets exactly what they agreed.</p>
           <div className="row">
-            {conn ? <Go to="/payroll" className="b b-main b-a" data-testid="start">Open my dashboard</Go> : (
+            {conn ? <Go to="/dashboard" className="b b-main b-a" data-testid="start">Open my dashboard</Go> : (
               <>
-                <ConnectButton className="b b-main" label="Start a payroll" testid="start" onConnected={() => navigate("/payroll")} />
+                <ConnectButton className="b b-main" label="Start a payroll" testid="start" onConnected={() => navigate("/dashboard")} />
                 <Go to="/demo" className="b b-quiet b-a" data-testid="demo">Try the demo</Go>
               </>
             )}

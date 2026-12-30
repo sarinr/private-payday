@@ -138,7 +138,7 @@ export async function openFromChain(address: string, c: { vault: string; factory
   setBook(newWalletBook(address, c.factory, { name: co.name, vault: c.vault, auditorId: co.auditor_id }, savedTeam(c.vault)));
 }
 
-/** /payroll for a connected wallet: its dashboard, or the first screen when it has none. */
+/** /dashboard, and the old /payroll, for a connected wallet: its dashboard, or the first screen when it has none. */
 export function ToDashboard() {
   const c = useConnection()!;
   const s = useRoles(c.address, true)!;
