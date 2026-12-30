@@ -1,5 +1,5 @@
-// What the dashboards share: the panel for guests, the first screen of a wallet without a company, and
-// the way from "Dashboard" to the right one.
+// What the dashboards share: the panel for guests, the first screens of a wallet without a company, and
+// /dashboard, which opens the right page.
 import { useEffect, useState, type ReactNode } from "react";
 import { FactoryClient, VaultClient } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";
@@ -11,17 +11,20 @@ import { getRpc } from "../lib/rpc.ts";
 import { lookForRoles, noteCompany, noteLast, useRoles, type RolesState } from "../lib/use-roles.ts";
 import { SIGN_WARNING } from "../lib/keys.ts";
 import { keysOfCompany } from "../lib/wallet-keys.ts";
-import { useConnection, type Connection } from "../lib/wallet.ts";
+import { isAway, useConnection, type Connection } from "../lib/wallet.ts";
 import { ConnectButton } from "../components/Header.tsx";
 import { Btn, Panel, PayrollHead, SkelPanel } from "../components/kit.tsx";
 import { Go, useTitle } from "../components/ui.tsx";
 import { newWalletBook } from "./payroll/WalletPayroll.tsx";
 
+const TITLE = { employer: "Pay your team", employee: "My pay" };
+
 /** A guest on a dashboard: one short panel. */
 function GuestPanel({ role }: { role: "employer" | "employee" }) {
+  useTitle(TITLE[role]);
   return (
     <div className="wrap narrow">
-      <PayrollHead title={role === "employer" ? "Pay your team" : "My pay"} />
+      <PayrollHead title={TITLE[role]} />
       <Panel testid="guest-panel" foot={<span>No wallet? <Go to="/demo">Try the demo</Go></span>} action={<ConnectButton className="b b-main" testid="guest-connect" />}>
         <p className="soft">{role === "employer" ? "Connect your wallet to create a company or open yours." : "Connect your wallet to see your offers and your pay."}</p>
       </Panel>
@@ -33,15 +36,20 @@ function GuestPanel({ role }: { role: "employer" | "employee" }) {
 export function WalletOnly({ role, children }: { role: "employer" | "employee"; children: (c: Connection) => ReactNode }) {
   const c = useConnection();
   if (!c) return <GuestPanel role={role} />;
-  if (c.status === "other") {
-    return (
-      <div className="wrap narrow">
-        <PayrollHead title="Your wallet is on another account" />
-        <p className="soft" data-testid="away">Choose at the top which account to use.</p>
-      </div>
-    );
-  }
+  if (isAway(c.status)) return <Away status={c.status} />;
   return <div key={c.address}>{children(c)}</div>;
+}
+
+/** The wallet is not on the connected account: nothing of that account is shown. */
+export function Away({ status }: { status: Connection["status"] }) {
+  const title = status === "other" ? "Your wallet is on another account" : "Your account is not open";
+  useTitle(title);
+  return (
+    <div className="wrap narrow">
+      <PayrollHead title={title} />
+      <p className="soft" data-testid="away">Choose at the top how to go on.</p>
+    </div>
+  );
 }
 
 /** While roles are looked up, and when that failed. Never says there is no company because of a read error. */
@@ -60,14 +68,30 @@ export function RolesPending({ s, title }: { s: RolesState; title: string }) {
   );
 }
 
-/** A wallet with no company found: create one, open an invite, or look for one with the key message. */
-export function NoCompany({ c, role }: { c: Connection; role: Role }) {
-  useTitle("Get started");
+/** A wallet with no company on this page. The employer makes or finds one; an employee opens an invite. */
+export function NoCompany({ c, role }: { c: Connection; role: "employer" | "employee" }) {
+  const title = TITLE[role];
+  useTitle(title);
   return (
     <div className="wrap narrow" data-testid="no-company">
+      <PayrollHead title={title} />
+      {role === "employee" ? <InvitePanel /> : <><CreatePanel /><FindPanel c={c} /></>}
+    </div>
+  );
+}
+
+/** A wallet with no company at all: which of the two pages it wants. */
+function ChooseRole() {
+  useTitle("Get started");
+  return (
+    <div className="wrap narrow" data-testid="choose-role">
       <PayrollHead title="Get started" />
-      {role === "employee" ? <><InvitePanel /><CreatePanel /></> : <><CreatePanel /><InvitePanel /></>}
-      <FindPanel c={c} />
+      <Panel title="Pay a team" foot="For employers." action={<Btn onClick={() => navigate("/employer")} testid="choose-employer">Pay a team</Btn>}>
+        <p className="soft">Create a company, or find the one you have.</p>
+      </Panel>
+      <Panel title="Get paid" foot="For employees." action={<Btn kind="quiet" onClick={() => navigate("/employee")} testid="choose-employee">Get paid</Btn>}>
+        <p className="soft">Open the invite link from your employer.</p>
+      </Panel>
     </div>
   );
 }
@@ -138,14 +162,15 @@ export async function openFromChain(address: string, c: { vault: string; factory
   setBook(newWalletBook(address, c.factory, { name: co.name, vault: c.vault, auditorId: co.auditor_id }, savedTeam(c.vault)));
 }
 
-/** /dashboard, and the old /payroll, for a connected wallet: its dashboard, or the first screen when it has none. */
+/** /dashboard, and the old /payroll, for a connected wallet: its dashboard, or two choices when it has no company. */
 export function ToDashboard() {
   const c = useConnection()!;
   const s = useRoles(c.address, true)!;
   const to = dashboardOf(s.roles);
   useEffect(() => {
-    if (s.status === "ready") navigate(to ?? "/employer", true);
+    if (s.status === "ready" && to) navigate(to, true);
   }, [s.status, to]);
+  if (s.status === "ready" && !to) return <ChooseRole />;
   return <RolesPending s={s} title="Dashboard" />;
 }
 

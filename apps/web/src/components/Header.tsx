@@ -1,5 +1,5 @@
 // The saved wallet shows at once after a reload (no flash of "Connect wallet") and is checked without
-// a popup. A wallet with several roles switches here; "Viewing as" exists only in the demo.
+// a popup. A wallet always has both pages, Employer and Employee; "Viewing as" exists only in the demo.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Go, ProblemSlot } from "./ui.tsx";
 import { short } from "./kit.tsx";
@@ -9,10 +9,7 @@ import { clearProblem, showProblem, useProblem } from "../lib/problem.ts";
 import { useBook } from "../lib/book.ts";
 import { setView, useView, viewName } from "../lib/view.ts";
 import { areaOf } from "../lib/area.ts";
-import { useAudits } from "../lib/audits.ts";
-import type { Role } from "../lib/roles.ts";
 import { navigate } from "../lib/router.ts";
-import { useRoles } from "../lib/use-roles.ts";
 import { WalletStatus } from "./WalletStatus.tsx";
 
 interface Item {
@@ -96,26 +93,12 @@ function ViewingAs() {
   return <Menu label={<><span className="lbl-vh">Viewing as </span>{viewName(view)}</>} items={items} testid="viewing-as" />;
 }
 
-const ROLES: [Role, string][] = [["employer", "Employer"], ["employee", "Employee"], ["auditor", "Auditor"]];
-
-/** Switches dashboards when the wallet has more than one role. */
-function RoleSwitch({ address, path }: { address: string; path: string }) {
-  const s = useRoles(address)!;
-  const audits = useAudits();
-  const has: Record<Role, boolean> = { employer: s.roles.employer.length > 0, employee: s.roles.employee.length > 0, auditor: audits.length > 0 };
-  const mine = ROLES.filter(([r]) => has[r]);
-  if (mine.length < 2) return null;
-  const at = ROLES.find(([r]) => path.startsWith(`/${r}`))?.[0];
-  return <Menu label={ROLES.find(([r]) => r === at)?.[1] ?? "Role"} testid="role" items={mine.map(([r, text]) => ({ key: r, text, radio: true, on: r === at, act: () => navigate(`/${r}`) }))} />;
-}
-
 export function Header({ path }: { path: string }) {
   const conn = useConnection();
   const problem = useProblem("wallet");
   const [copied, setCopied] = useState(false);
   const here = (p: boolean) => (p ? { "aria-current": "page" as const } : {});
   const demo = areaOf(path) === "demo";
-  const dashboard = /^\/(employer|employee|auditor|dashboard)(\/|$)/.test(path);
   const items: Item[] = conn ? [
     { key: "copy", text: copied ? "Address copied" : "Copy address", act: () => void navigator.clipboard?.writeText(conn.address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => undefined) },
     { key: "disconnect", text: "Disconnect wallet", act: () => void disconnectWallet() },
@@ -125,9 +108,13 @@ export function Header({ path }: { path: string }) {
     <header className="wrap top2">
       <Go to="/" className="brand"><i aria-hidden="true" />Private Payday</Go>
       <nav aria-label="Main">
-        {conn && !demo ? <Go to="/dashboard" {...here(dashboard)}>Dashboard</Go> : <Go to="/demo" {...here(demo)}>Try the demo</Go>}
+        {conn ? (
+          <>
+            <Go to="/employer" {...here(/^\/employer(\/|$)/.test(path))}>Employer</Go>
+            <Go to="/employee" {...here(/^\/employee(\/|$)/.test(path))}>Employee</Go>
+          </>
+        ) : <Go to="/demo" {...here(demo)}>Try the demo</Go>}
         <Go to="/check" {...here(path === "/check" || path === "/proof" || path.startsWith("/verify/"))}>Check</Go>
-        {conn && !demo && <RoleSwitch address={conn.address} path={path} />}
       </nav>
       <div className="hright">
         <span className="net">Stellar testnet</span>

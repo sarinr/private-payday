@@ -7,7 +7,7 @@ import { HomePage } from "./pages/Home.tsx";
 import { CheckPage, latestPeriod } from "./pages/Check.tsx";
 import { navigate } from "./lib/router.ts";
 import { DemoPage, demoInTab } from "./pages/Demo.tsx";
-import { ToDashboard } from "./pages/Dashboard.tsx";
+import { ToDashboard, WalletOnly } from "./pages/Dashboard.tsx";
 import { EmployerPage } from "./pages/Employer.tsx";
 import { EmployeePage } from "./pages/Employee.tsx";
 import { AuditorPage } from "./pages/Auditor.tsx";
@@ -63,7 +63,7 @@ export function App() {
   ) : path === "/proof" ? (
     <CheckPage proof />
   ) : path === "/dashboard" || old === "dashboard" ? (
-    connected ? <ToDashboard /> : null
+    connected ? <WalletOnly role="employer">{() => <ToDashboard />}</WalletOnly> : null
   ) : old ? null : /^\/demo\/?$/.test(path) ? (
     <DemoPage />
   ) : /^\/employer(\/payroll)?\/?$/.test(path) ? (
