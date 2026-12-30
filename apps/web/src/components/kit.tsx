@@ -108,8 +108,8 @@ export function SkelPanel({ rows = 3, table, foot = true, big, testid }: { rows?
     <Loading testid={testid ?? "loading"}>
       <section className="panel">
         <div className="panel-body">
-          <Skel w="45%" h={32} style={{ marginBottom: 18 }} />
-          {big && <Skel w={220} h={64} style={{ marginBottom: 12 }} />}
+          <Skel w="45%" h={32} style={{ display: "block", marginBottom: 18 }} />
+          {big && <Skel w={220} h={64} style={{ display: "block", marginBottom: 12 }} />}
           {table ? (
             <div className="skel-table">
               {Array.from({ length: rows + 1 }, (_, i) => <span key={i}><Skel w="30%" /><Skel w="20%" /><Skel w="25%" /></span>)}

@@ -127,11 +127,12 @@ export function Header({ path }: { path: string }) {
       <nav aria-label="Main">
         {conn && !demo ? <Go to="/payroll" {...here(dashboard)}>Dashboard</Go> : <Go to="/demo" {...here(demo)}>Try the demo</Go>}
         <Go to="/check" {...here(path === "/check" || path === "/proof" || path.startsWith("/verify/"))}>Check</Go>
+        {conn && !demo && <RoleSwitch address={conn.address} path={path} />}
       </nav>
       <div className="hright">
         <span className="net">Stellar testnet</span>
         {demo && <span className="demo-tag" data-testid="demo-label">Demo</span>}
-        <span className="hslot">{demo ? <DemoSlot wallet={wallet} /> : <>{conn && <RoleSwitch address={conn.address} path={path} />}{wallet}</>}</span>
+        <span className="hslot">{demo ? <DemoSlot wallet={wallet} /> : wallet}</span>
       </div>
       {problem ? <div className="hproblem"><ProblemSlot shown={problem} /></div> : <WalletStatus />}
     </header>

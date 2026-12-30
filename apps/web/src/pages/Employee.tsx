@@ -83,7 +83,7 @@ function Area({ c }: { c: Connection }) {
     <div className="wrap" data-testid="employee-home">
       <PayrollHead title="My pay" sub={`With your wallet, ${short(c.address)}`} />
       <div className="table-wrap" role="region" aria-label="Companies" tabIndex={0}>
-        <table className="t plain fixed-t" data-testid="companies">
+        <table className="t plain fixed-t jobs-t" data-testid="companies">
           <thead><tr><th scope="col">Company</th><th scope="col">Status</th><th scope="col">Paid in</th></tr></thead>
           <tbody>
             {companies.map((x) => {
@@ -105,7 +105,7 @@ function Area({ c }: { c: Connection }) {
         if (known.some((j) => !j)) return failed ? null : <SkelPanel key={f} rows={2} />;
         return <TokenPay key={f} d={depOf(f)} jobs={known as Job[]} onChange={() => setTick((n) => n + 1)} title={tokens.length > 1} />;
       })}
-      <InvitePanel />
+      <div className="dash-h"><InvitePanel /></div>
     </div>
   );
 }

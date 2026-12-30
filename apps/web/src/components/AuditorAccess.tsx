@@ -21,7 +21,9 @@ export function AuditorAccess() {
   const [saved, setSaved] = useState(false);
   const company = book.company!;
   if (!open) {
-    return <Panel title="Give an auditor access" testid="auditor-access" foot="They read every payment on their own computer, without a wallet." action={<Btn kind="quiet" onClick={() => setOpen(true)} testid="access-open">Make an access file</Btn>} />;
+    return <Panel title="Give an auditor access" testid="auditor-access" foot="They need no wallet." action={<Btn kind="quiet" onClick={() => setOpen(true)} testid="access-open">Make an access file</Btn>}>
+      <p className="soft">A file with a password lets them read every payment of this company.</p>
+    </Panel>;
   }
   const make = () =>
     job.run("Collecting this company's payments…", async (step) => {

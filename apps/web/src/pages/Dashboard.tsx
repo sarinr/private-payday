@@ -74,7 +74,9 @@ export function NoCompany({ c, role }: { c: Connection; role: Role }) {
 
 function CreatePanel() {
   return (
-    <Panel title="Create a company" foot="You pay a team from your wallet." action={<Btn onClick={() => navigate("/employer/payroll")} testid="create-start">Create a company</Btn>} />
+    <Panel title="Create a company" foot="You approve every step in your wallet." action={<Btn onClick={() => navigate("/employer/payroll")} testid="create-start">Create a company</Btn>}>
+      <p className="soft">Invite your team, agree salaries, and pay everyone on payday.</p>
+    </Panel>
   );
 }
 

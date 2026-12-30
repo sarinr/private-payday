@@ -4,7 +4,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { Browser, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures.ts";
-import { WALLET, expectOrError, fundIfAsked, keyMessages, shortAddress, walletPage } from "../wallet.ts";
+import { WALLET, expectOrError, fundIfAsked, keyMessages, shortAddress, shot, walletPage } from "../wallet.ts";
 
 // On failure, print what every open page said.
 test.afterEach(async ({ browser }, info) => {
@@ -71,6 +71,7 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await cy.page.getByTestId("unlock-offer").click({ timeout: 180_000 });
   await ben.page.getByTestId("unlock-offer").or(ben.page.getByTestId("offer")).first().waitFor({ timeout: 180_000 });
   if (await ben.page.getByTestId("unlock-offer").isVisible()) await ben.page.getByTestId("unlock-offer").click();
+  await shot(ben.page, "employee-offer");
   for (const [w, act, salary] of [[ben, "sign-offer", "2,500.00"], [cy, "sign-offer", "2,600.00"], [dee, "decline-offer", "2,700.00"]] as const) {
     await expect(w.page.getByTestId("salary")).toHaveText(salary, { timeout: 180_000 });
     await w.page.getByTestId(act).click();
@@ -79,6 +80,8 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   }
   await expect(dee.page.getByTestId("declined-offer")).toBeAttached({ timeout: 60_000 });
   mark("two signed, one declined");
+
+  await shot(cy.page, "employee-signed");
 
   // The employer reloads: the page is where it was, and asks for the keys only to open the salaries.
   await expectOrError(ep, "money", 120_000);
@@ -94,6 +97,11 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await ep.getByTestId("prepare-confirm").click();
   await expectOrError(ep, "payday-set", 600_000);
   mark("payday set");
+  await ep.getByRole("link", { name: "Back to the dashboard" }).click();
+  await expect(ep.getByTestId("locked")).toHaveText("5,100.00 PTD");
+  await expect(ep.getByTestId("counts")).toContainText("2 signed");
+  await shot(ep, "employer-payday-set");
+  await ep.getByTestId("next-step").click();
   await ep.reload();
   await expectOrError(ep, "payday-set", 60_000);
   await expect(ep.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
@@ -109,6 +117,7 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await ep.getByTestId("access-password").fill("a password for the auditor");
   await expect(ep.getByTestId("access-download")).toBeDisabled();
   await ep.getByTestId("access-agree").check();
+  await shot(ep, "employer-paid-access");
   const [sent] = await Promise.all([ep.waitForEvent("download"), ep.getByTestId("access-download").click()]);
   const auditor = await browser.newContext();
   const ap = await auditor.newPage();
@@ -119,6 +128,7 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await expect(ap.getByTestId("audit-row")).toHaveCount(2, { timeout: 120_000 });
   await expect(ap.getByTestId("audit-total")).toHaveText("5,100.00");
   await expect(ap.getByTestId("audit-missing")).toHaveCount(0);
+  await shot(ap, "auditor-month");
   await expect(ap.getByRole("button", { name: /pay|lock|withdraw|send/i })).toHaveCount(0);
   await ap.reload();
   await expect(ap.getByTestId("open-access")).toBeVisible();
@@ -127,6 +137,7 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
 
   await expect(ben.page.getByTestId("balance")).toContainText("2,500.00 PTD", { timeout: 180_000 });
   await expect(ben.page.getByTestId("state-signed")).toBeVisible();
+  await shot(ben.page, "employee-paid");
   // An invited worker can prove the month that was paid.
   await ben.page.getByTestId("prove-salary").click();
   const [dl] = await Promise.all([ben.page.waitForEvent("download"), ben.page.getByTestId("proof-download").click()]);

@@ -118,9 +118,9 @@ function Home({ c }: { c: Connection }) {
         {actors.locked && book.team.some((m) => m.agreementId) && <Btn kind="link" onClick={actors.unlock} loading={!!actors.unlockJob?.busy} testid="unlock">Show salaries</Btn>}
       </div>
       {actors.locked && actors.unlockJob?.problem && <Panel job={actors.unlockJob} />}
-      {book.team.length === 0 ? <p className="soft">No workers yet.</p> : (
+      {book.team.length === 0 ? (chain ? <p className="soft">No workers yet.</p> : <Skel w="60%" />) : (
         <div className="table-wrap" role="region" aria-label="Team" tabIndex={0}>
-          <table className="t plain fixed-t" data-testid="team-table">
+          <table className="t plain fixed-t dash-t" data-testid="team-table">
             <thead><tr><th scope="col">Worker</th><th scope="col">Status</th><th scope="col">Salary, {unit()}</th></tr></thead>
             <tbody>
               {book.team.map((m, i) => {
@@ -158,7 +158,7 @@ function Home({ c }: { c: Connection }) {
         </div>
       )}
 
-      <AuditorAccess />
+      <div className="dash-h"><AuditorAccess /></div>
       {other && <p className="small"><Btn kind="link" onClick={() => { setBook(newWalletBook(c.address, other.contracts.factory)); navigate("/employer/payroll"); }} testid="other-currency">Create a company in {unit(other)}</Btn></p>}
     </div>
   );

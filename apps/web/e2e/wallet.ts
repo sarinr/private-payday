@@ -60,3 +60,15 @@ export async function fundIfAsked(page: Page, next: string) {
     await expect(gate).toHaveCount(0, { timeout: 90_000 });
   }
 }
+
+/** With SHOTS_DIR set, saves the page at desktop and phone width (for looking at, never compared). */
+export async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS_DIR) return;
+  const before = page.viewportSize();
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
+  }
+  if (before) await page.setViewportSize(before);
+}
