@@ -14,7 +14,7 @@ Private Payday is payroll on Stellar testnet. Salary amounts are not published, 
 | `@payday/core` (`packages/core`) | Commitments, sealed terms, match check, payments, payday plans, private sends, withdrawals, cross-chain funding, contract clients, verification, auditor decryption. No Node-only imports in its main entry |
 | `@payday/cli` (`packages/cli`) | `payday verify`, `proof`, `demo`, `prepare`, `check`, `pay`, `send`, `fund`, `routes` |
 | `@payday/mcp` (`packages/mcp`) | An MCP server with four tools for an AI agent: read the payroll, verify it, check the plan, pay on payday |
-| Web app (`apps/web`) | Static app: payroll for employers, workers and auditors, with a wallet or temporary accounts; public check pages; "Try to underpay someone"; salary proof checker |
+| Web app (`apps/web`) | Static app: dashboards for employers, workers and auditors, and a demo with temporary accounts; public check pages; "Try to underpay someone"; salary proof checker |
 | Scripts (`scripts/`) | Deploy, redeploy, official runs, keepalive, testnet measurements, wasm and build checks |
 
 The CLI, the MCP server and the web app talk to Stellar RPC directly. There is no Private Payday server. Saved copies of official runs and the "Try to underpay" data are committed in `deployments/`.
@@ -266,19 +266,26 @@ React and Vite, static files in `apps/web/dist`, served with the headers in `app
 |---|---|
 | `/` | The official run's live check, and "Try to underpay someone", which submits a real payment one unit short and shows error 20 |
 | `/check`, `/verify/:vault/:period` | Runs `verifyRun` in the browser: the seven checks fill in as they finish, then the verdict. `/verify/:vault` opens the latest month |
-| `/payroll` | Start: Pay a team or Get paid, with a wallet or temporary accounts. Then Team, Money, Payday and Paid, whose step always comes from the chain. With temporary accounts, "Viewing as" switches between the employer, each worker and the auditor |
-| `/join#v=…&i=…` | An invite link (only the vault and a random invite id): the worker joins with a wallet or a temporary account, signs or declines, then My pay |
+| `/employer` | A wallet's company from public data: next payday, money locked, team, months, and one button for the next step. "Give an auditor access". Without a company: create one, open an invite, or find one with the key message |
+| `/employer/payroll` | Team, Money, Payday and Paid, whose step always comes from the chain |
+| `/employee` | The companies the wallet joined, with their status; offers to sign or decline; My pay, once per token |
+| `/auditor` | Opens access files: companies, months, workers, amounts, totals, transactions, CSV. No wallet, nothing that pays |
+| `/demo` | The same payroll with temporary accounts, where "Viewing as" switches between the employer, each worker and the auditor; or a demo company that pays a temporary account or your wallet |
+| `/payroll`, `/guest` | Old addresses: a wallet's dashboard, or the demo |
+| `/join#v=…&i=…` | An invite link (only the vault and a random invite id). A wallet joins and goes on in `/employee`; a temporary account signs or declines and gets paid here |
 | My pay | Balance, payments by month and type, Send privately, Withdraw, Prove my salary, Activity, Download and Load backup |
-| Auditor | Decrypts the vault's payments with the company auditor key, exports CSV |
 | `/proof`, `/prover-check`, `/how` | The salary proof checker, a prover self-test, and How it works |
 
 How the pages behave:
 
+- **Finding companies.** Connecting asks for no signature. The page takes candidates from what this browser saved for the address, from invite links opened here, and from recent `company_created`, `agreement_offered` and `join_requested` events that name the address. It keeps only vaults that one of our factories created. When a read fails and nothing is known, it says so and offers Try again. "Find my company" signs one key message per currency, because the message names the token, and looks at the one address the company can have.
+- **Accounts and areas.** Per address and network, the browser saves only vault, factory and the last role. The keys, the payroll and its salaries leave the page's memory when the wallet disconnects or moves to another account, and the page loads again, so no step of the old account goes on. The demo and the wallet pages never share a page load.
+- **Auditor access file.** AES-GCM with a key from the password (PBKDF2-SHA256, 600,000 rounds). It holds the network, factory, vault, token, company name, auditor id, the company auditor key, and the vault's `item_settled` and `transfer` events that this browser saved. The auditor's page checks that our factory created the vault and that the key matches the point registered for its auditor id. For every payment the contract lists, it looks for a record with the same month, agreement, worker and `c_transfer`. An amount counts as checked when Stellar RPC still has the same events, or when every payment of the month is there and they add up to the public total; otherwise the row says "Can't be checked".
 - **Wallets.** "Connect wallet" opens the Stellar Wallets Kit's own picker. The Kit keeps which wallet and address were connected, so after a reload the header shows the wallet at once; Varial is checked again without a popup, the other wallets at their first signature. The keys from the key message stay in memory; a step that needs them shows "Unlock my payroll" or "Unlock my pay". A wallet employer's salaries and the vault's state are kept encrypted with a key from the signature.
 - **Kept state and backups.** After every read, the page keeps each balance's and the vault's opening with the last ledger read, so it reads only newer events next time and still opens the money after RPC drops old ones. "Download backup" saves the same state to a file (encrypted for wallets; plain text, after a warning, for temporary accounts).
 - **Errors.** One error at a time, in the footer of the panel where the action happened. It says what happened, whether anything was sent, and one next step; technical text is behind Details. When a signed transaction's result is unknown, the page asks the chain before it shows anything.
 - **Never twice.** One run per flow in a tab, whatever remounts. A withdrawal or private send records its hash, deadline and the public commitments before and after it; after a reload the chain says whether it went through before it can run again. If RPC no longer keeps a transaction that old, the commitment on chain decides; if it can't, the page says it can't tell.
-- **No jumps.** Buttons keep their size while busy; long actions show their step in the footer; first loads use skeletons of the final size. The browser tests fail when a page load or a main button press shifts the layout by more than 0.02, and check the header for overlaps every 20 px from 320 to 1100 px.
+- **No jumps.** Buttons keep their size while busy; long actions show their step in the footer; first loads use skeletons of the final size.
 
 Proofs run in a Web Worker; bb.js is served intact from `/bb`. Secrets never go into a URL or a log.
 

@@ -37,9 +37,28 @@ Every claim in the README and the docs, with the test or command that checks it 
 |---|---|---|
 | A worker's balances are rebuilt from token events through payments, a merge, a partial and a full withdrawal, and match the SDK's own openings | `pnpm --filter @payday/core test` (withdraw) | |
 | A paid worker withdrew 1,000 PTD (after a merge) and then the remaining 1,500 PTD with real proofs; their public PTD balance rose by exactly those amounts and the confidential balance ended at 0 (24 Dec 2026) | `pnpm run withdraw:testnet`; `deployments/testnet-demo.withdraw.json` | [merge](https://stellar.expert/explorer/testnet/tx/facb57bbfbba9c4e3b4d5c617db6fb6f0a8a60093fd9c7066973ff230664a3b1), [partial](https://stellar.expert/explorer/testnet/tx/b586bc771f0b14c3b5cc730549129d5b51b01e25430ed2cfd417aec4a222fcbf), [rest](https://stellar.expert/explorer/testnet/tx/721f1d591aa6005abb29f3b5cfdb52ca317ed7c01ec6ae7c9d967169dc363776) |
-| In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/payroll.spec.ts` | |
+| In the web app a worker withdraws part of their pay after a warning that the amount becomes public | `e2e/full/wallet.spec.ts`, `e2e/full/temporary.spec.ts` | |
 
-## Web app flows
+## Browser tests now
+
+Since 30 December 2026, every push runs unit tests and a few quick browser tests in desktop Chrome. Whole payrolls and the other browsers run by hand before a merge to main (`.github/workflows/full.yml`), and one payroll with temporary accounts runs every day (`testnet-demo.yml`).
+
+| Claim | Test |
+|---|---|
+| Home and the check page verify the official run live; a month with no run and an unreachable RPC are never "failed" | `e2e/quick/check.spec.ts` |
+| Old links go to the demo or the wallet's dashboard; payrolls from earlier versions are explained and kept | `e2e/quick/old-links.spec.ts`, `apps/web/test/area.test.ts` |
+| Connecting asks for no key message; a reload keeps the wallet; switching or disconnecting leaves nothing of the old account | `e2e/quick/connect.spec.ts`, `apps/web/test/accounts.test.ts` |
+| Employer, employee, auditor and demo pages open with the right content for a guest and for a wallet; a read error is never "no company" | `e2e/quick/dashboards.spec.ts`, `apps/web/test/roles.test.ts` |
+| An auditor file opens with the right password and key only, holds no spending key, and changed or missing payments are not shown as paid | `apps/web/test/access-file.test.ts` |
+| A Circle USDC company's worker gets USDC, not test dollars, and can prove each paid month | `apps/web/test/months.test.ts` |
+| No axe violations and no sideways scroll on the main screens at 1280 and 360 px | `e2e/quick/a11y.spec.ts` |
+| A full payroll with a wallet: two workers sign, one declines, reloads, payday, salary proof, withdrawal, and an auditor who sees the same total | `e2e/full/wallet.spec.ts`, by hand |
+| A full payroll with temporary accounts, with no salary or key in the console or a URL | `e2e/full/temporary.spec.ts`, by hand and daily |
+| The live check, the refused underpayment and the prover in Firefox, WebKit and a phone size | `e2e/full/smoke.spec.ts`, by hand |
+
+## Web app flows, up to 30 December 2026
+
+Results of the larger browser test set that ran until then. The spec files named here are in [tag v0.2.0](https://github.com/sarinr/private-payday/tree/v0.2.0/apps/web/e2e); most no longer run.
 
 | Claim | Test or command | Result |
 |---|---|---|
@@ -94,7 +113,7 @@ In WebKit (Playwright's Safari engine) the page can crash while proving when sev
 | Stellar Lab's contract page shows "Verified Build" for the deployed vault ([CC7WD4O3…](https://lab.stellar.org/r/testnet/contract/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE)): its wasm matches a GitHub build attestation from the declared repository. Its transaction dashboard reads Stellar RPC (about 7 days) and opens a network prompt from a direct link, so transaction links stay on Stellar Expert, with Horizon for the key ones | Opened in a clean browser, 28 Dec 2026 |
 | Soroban Verifier (57Blocks) rebuilt the same bytes from source for the factory, vault, confidential token and test dollar: it built the v0.2.0 source archive (`git archive` of the tag, SHA-256 `5c9fe31e…c184`, attached to the release) with `--package=<crate>` and the two `--meta` options, and each rebuilt hash equals `deployments/wasm/SHA256SUMS`. Not an audit. Stellar Lab shows "Unverified Source Code" because it doesn't check rebuilds | Dry run first, then a public submission, 28 Dec 2026: [factory](https://results.sv.blocksmith.co/wasms/31f23cfa261b86c43a8131096781026f1a2ca7033bea112163349ad5a93e9736.json), [vault](https://results.sv.blocksmith.co/wasms/84a372e7d3a03af5112b12cbdca11665a98cb917fd4510785ddbd53e1bcc166d.json), [token](https://results.sv.blocksmith.co/wasms/cecc69dc438907b68901a231a31e9672eced74575ed2157895783fb286ca8861.json), [test dollar](https://results.sv.blocksmith.co/wasms/24987b34803177370e20b6badab0c9124857e287b320536d0b761d8f1656ef25.json) |
 | Stellar Expert shows the interface docs; it shows no source link, because it records sources only for builds reported to its own validation endpoint, which its docs describe for its own workflow on mainnet | [vault interface](https://lab.stellar.org/r/testnet/contract/CDPUDYKYERHZZEC52UNCWKIPWTB34DK47PZ7N3WADJHQ6OQ52X7L7WTS?filter=interface) (24 Dec 2026) |
-| `/.well-known/stellar.toml` follows SEP-1, lists the test dollar's contract and is served with `Access-Control-Allow-Origin: *` for that file only | `e2e/stellar-toml.spec.ts` |
+| `/.well-known/stellar.toml` follows SEP-1, lists the test dollar's contract and is served with `Access-Control-Allow-Origin: *` for that file only | `apps/web/test/stellar-toml.test.ts` |
 
 ## Deployment
 
@@ -122,17 +141,17 @@ The rows below up to the issuer flags are the earlier deployment's run (24 Dec 2
 | Verification picks the deployment by asking each known factory; a vault from no known factory fails check 1; an unreadable factory gives `COULD_NOT_CHECK` | `packages/core/test/select.test.ts`; `pnpm test:live` | |
 | The underlying check accepts only the asset contract of the named code and issuer, and no wasm | `packages/cli/test/run.ts` | |
 | Circle's testnet issuer has `auth_revocable` set and neither `auth_clawback_enabled` nor `auth_immutable` | Horizon `accounts/GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (24 Dec 2026) | |
-| The verify pages show Circle testnet USDC amounts, link the two months, and the official page links to them | `e2e/verify.spec.ts` | |
+| The verify pages show Circle testnet USDC amounts, link the two months, and the official page links to them | `e2e/verify.spec.ts` in tag v0.2.0, until 30 Dec 2026 | |
 
 ## Salary proof
 
 | Claim | Test or command |
 |---|---|
 | A worker's proof file is checked against chain data only and gives "Paid" with the worker, company, month and amount; the amount changed by one unit, `r_a` changed, another worker, another agreement, another period, an unpaid item, an unknown factory, a malformed or oversized file, and an RPC failure each give their own result | `packages/core/test/salary-proof.test.ts` (25 tests) |
-| The file holds the network, factory, vault, period, agreement id, worker, `v` and `r_a`, and no key | `packages/core/test/salary-proof.test.ts`; `e2e/payroll.spec.ts` reads the downloaded file |
+| The file holds the network, factory, vault, period, agreement id, worker, `v` and `r_a`, and no key | `packages/core/test/salary-proof.test.ts`; `e2e/full/temporary.spec.ts` reads the downloaded file |
 | End to end on testnet: a paid worker opens their sealed terms from chain, writes a proof, and `pnpm payday proof <file>` says Paid; a copy with the amount changed by 10 units does not match | `pnpm run proof:testnet` (24 Dec 2026; the files are deleted after) |
-| In the browser, the worker sees the warning and downloads the file, which holds the salary; no salary appears in the console or a URL | `e2e/payroll.spec.ts` |
-| `/proof` gives clear messages for broken and oversized files, "could not check" when RPC is down, and sends no file content anywhere | `e2e/proof.spec.ts` |
+| In the browser, the worker sees the warning and downloads the file, which holds the salary; no salary appears in the console or a URL | `e2e/full/temporary.spec.ts` |
+| `/proof` gives clear messages for broken and oversized files, "could not check" when RPC is down, and sends no file content anywhere | `e2e/quick/proof.spec.ts`; the unreachable RPC case ran until 30 Dec 2026 |
 
 ## Verification and the CLI
 
@@ -142,7 +161,7 @@ The rows below up to the issuer flags are the earlier deployment's run (24 Dec 2
 | Verification reports `FAILED` for a wrong delta, a wrong total, a missing roster item and a vault not made by the factory; `INCOMPLETE` for an unfunded or unfinished run; `NO_RUN` (exit 4) for a period with no run | `pnpm --filter @payday/core test` (verify); `pnpm --filter @payday/cli test` |
 | Each of 16 reads, made to fail once, gives `VERIFIED`; made to fail always, gives `COULD_NOT_CHECK` (exit 3) and never `FAILED`; made to return "not found", gives the right verdict for that read | `pnpm --filter @payday/core test` (collect) |
 | Browser network errors ("Failed to fetch", "NetworkError", "Load failed", "Network Error") and timeouts are retried | `pnpm --filter @payday/core test` (collect) |
-| Each check is reported before the verdict | `pnpm --filter @payday/core test` (collect); `e2e/verify.spec.ts` |
+| Each check is reported before the verdict | `pnpm --filter @payday/core test` (collect); `e2e/quick/check.spec.ts` |
 | Checking the official run took 1.8 to 1.9 s in four of five Node runs (4.1 s in the fifth) and 2.4 to 3.4 s in Chromium, Firefox and WebKit, against about 11.6 s in Node before the reads ran in parallel (23 Dec 2026, development machine) | `verifyRun` timed in a script; `e2e/verify.spec.ts` prints the browser time |
 | Without RPC events, check 6 uses the saved copy ("from saved copy"); without both, the result is `VERIFIED (6 of 7 checks)` | `pnpm test:live` (against the official run, with RPC events hidden) |
 | The worker refuses terms with a wrong amount, a wrong blinding value or the wrong key | `pnpm --filter @payday/core test` (terms) |

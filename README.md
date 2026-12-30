@@ -35,17 +35,21 @@ A company that pays its team in stablecoins on a public ledger publishes every s
 | [Payday started by an AI agent](#let-an-ai-agent-run-payday) | An agent can submit payday but has no way to change it |
 | [Private spending and withdrawal](#how-it-works) | Workers send pay on with the amount hidden, or withdraw it to their own account |
 | [Public checks](#verify-a-payroll) | Seven checks anyone can run, from the chain, with no account |
-| [Salary proofs and auditor keys](#prove-a-salary) | A worker proves one salary to someone they choose; an auditor key reads payments but can't move money |
+| [Dashboards for employers and workers](#dashboards) | Connect a wallet and the app finds its companies, offers and pay from public data |
+| [Salary proofs](#prove-a-salary) | A worker proves one salary to someone they choose |
+| [Auditor access](#give-an-auditor-access) | An encrypted file lets an auditor read every payment, and move nothing |
 | [Your own Stellar wallet, or a temporary account](#wallets) | Ten wallets through Stellar Wallets Kit, or a throwaway testnet account in the tab |
 | [Test dollars and Circle testnet USDC](#deployed-contracts) | Both run on the same contracts |
 
 ## Try it
 
-1. Open [private-payday.pages.dev](https://private-payday.pages.dev), choose **Payroll**, then **Pay a team** with **temporary accounts**. No wallet or install is needed. A company with three workers goes from start to paid in about 3 minutes; **Get paid**, where a demo company hires you, takes about 4.
+1. Open [private-payday.pages.dev](https://private-payday.pages.dev), press **Try the demo**, then **Start the demo**. No wallet or install is needed: the page makes temporary accounts and plays your workers. A company with three workers goes from start to paid in about 3 minutes; **Get paid**, where a demo company hires you, takes about 4.
 2. Open the [official payroll's check](https://private-payday.pages.dev/verify/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE/202612). The seven checks run in your browser in a few seconds.
 3. On the home page, press **Send the short payment**. It sends a real payment one unit below a signed salary, and the contract refuses it.
 
-The times were measured with the browser tests; see [EVIDENCE.md](docs/EVIDENCE.md#web-app-flows).
+With your own Stellar wallet, press **Start a payroll** instead: your companies, team and months open in the [employer dashboard](#dashboards), and invited workers get theirs.
+
+The times were measured with the browser tests; see [EVIDENCE.md](docs/EVIDENCE.md#web-app-flows-up-to-30-december-2026).
 
 ## How to run
 
@@ -148,6 +152,23 @@ The same checks run on the site at `/verify/<vault>/<period>`. They read only fr
 | `NO_RUN` | The vault has no payroll for that month | 4 |
 
 A read error never counts as a failed check. Stellar RPC keeps events for about 7 days; after that, check 6 uses the saved copy of the run in `deployments/runs`.
+
+### Dashboards
+
+| Page | For | What it shows |
+|---|---|---|
+| `/employer` | A wallet that runs a company | Next payday, money locked, team and months, and one button for the next step. The payroll itself opens at `/employer/payroll` |
+| `/employee` | A wallet that joined a company | Every company with its status, offers to sign, and the private balance, once per token |
+| `/auditor` | Anyone with an access file | What each company paid, by month, with CSV |
+| `/demo` | Anyone, no wallet | The same payroll with temporary accounts, or a demo company that pays you |
+
+Connecting a wallet never asks for a signature. The page finds companies from what this browser saved, from invite links opened here, and from the last 7 days of events. An employer in a new browser presses **Find my company** and signs one message for each currency. A worker opens their invite link once.
+
+### Give an auditor access
+
+On the employer dashboard, **Make an access file** saves a file encrypted with a password you choose. Send the password separately. The auditor opens the file at `/auditor`; it holds the company's auditor key and the payments this browser has saved, and no key that can move money.
+
+**You can't cancel this access.** Anyone with the file and its password can read every salary the company pays, including future ones. The key is fixed when the company is created.
 
 ### Prove a salary
 
@@ -294,13 +315,15 @@ docs/           architecture, privacy, evidence
 ```
 
 ```sh
-pnpm test                                        # core and CLI tests
+pnpm test                                        # unit tests of every package
 pnpm test:live                                   # verification against testnet
 pnpm --filter @payday/mcp test                   # the MCP server, as an agent starts it
 pnpm test:contracts                              # needs Rust 1.100.1 and Stellar CLI 30.0.1
 pnpm check:wasm                                  # committed builds match the deployments
 pnpm --filter @payday/web dev                    # web app on http://localhost:5173
-pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e   # browser tests on testnet
+pnpm --filter @payday/web build && pnpm --filter @payday/web build:wallet-test
+pnpm --filter @payday/web test:e2e               # quick browser tests, as on every push
+pnpm --filter @payday/web test:full              # whole payrolls on testnet, about 10 minutes
 ```
 
 [AGENTS.md](AGENTS.md) lists every command. [docs/EVIDENCE.md](docs/EVIDENCE.md) links each claim to a test, a command or a transaction.
@@ -350,6 +373,14 @@ pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e   # browse
 - Only Varial was tried by hand. The other wallets listed under [Wallets](#wallets) were not.
 - The key message must be signed as SEP-53 describes. A wallet that signs it another way can't make keys for a new account; it can still open an account whose keys are already registered.
 - Most wallets don't tell the page when they switch account. The page finds out when it checks a signature, before anything is sent; only Varial's switch shows at once.
+
+- "Find my company" finds the first company of a wallet in each currency; the app makes one per currency.
+
+**Auditor access**
+
+- An access file can't be cancelled, and it reads future months too.
+- The file has only the payments the employer's browser saved. The auditor's page reads newer ones from Stellar for about 7 days; for later months, ask for a new file. When payments are missing, the page says how many and doesn't call the sum a total.
+- A payment older than about 7 days can't be read from Stellar again. The page compares it with the contract's record of that payment, and the month's sum with its public total. That doesn't rule out a file in which two workers' amounts were changed and still add up.
 
 **Data**
 

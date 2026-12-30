@@ -9,7 +9,7 @@
 
 | Command | What it does |
 |---|---|
-| `pnpm test` | Core and CLI tests |
+| `pnpm test` | Unit tests: core, CLI, MCP server and web app |
 | `pnpm test:live` | Verification against the official run on testnet |
 | `pnpm check:wasm` | Committed wasm matches `SHA256SUMS` and the deployment |
 | `pnpm check:repo` | No tracked scratch files and no local paths |
@@ -34,17 +34,17 @@
 | `pnpm exec tsx scripts/join-race.ts [--workers 5] [--rounds 3]` | Workers join the same company at the same moment; the ones that lose the shared auditor id retry (up to 8 times) |
 | `pnpm mcp` | The MCP server over stdio (`claude mcp add private-payday -- pnpm --silent mcp`) |
 | `pnpm --filter @payday/mcp test` | Starts the MCP server as an agent would and checks its four tools |
-| `pnpm --filter @payday/web build:wallet-test` | The web app with the test-only wallet, for `e2e/wallet.spec.ts` (`WALLET_BASE_URL`) |
+| `pnpm --filter @payday/web build:wallet-test` | The web app with the test-only wallet, which the browser tests use for wallet flows |
 | `pnpm --filter @payday/web check:csp`, `check:bundle` | The CSP allows exactly what the page uses; the build ships only the offered wallet modules, no test wallet, no WalletConnect, Ledger, Trezor or HOT, nothing remote |
-| `SHIFT_REPORT=<file> playwright test e2e/layout.spec.ts --project chrome --project phone-chrome` | Layout shift on every public page load and main button press (above 0.02 fails, shifts after clicks counted); the payroll and wallet specs measure their own steps |
-| `EVM_KEY_FILE=<file> WALLET_BASE_URL=<url> playwright test e2e/crosschain.spec.ts --project chrome` | A real Base Sepolia transfer into a Circle testnet USDC vault with a reload at every point: one burn, funded once (the key stays in the test process) |
+| `EVM_KEY_FILE=<file> pnpm --filter @payday/web exec playwright test --project manual` | A real Base Sepolia transfer into a Circle testnet USDC vault with a reload at every point: one burn, funded once (the key stays in the test process) |
 | `VIDEO=1` or `VIDEO_DIR=<dir>` with `playwright test` | Records the pages for review (never committed) |
 | `pnpm verify [<vault> <period>]` | Verify a run (default: the official run). Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN |
 | `pnpm companies:testnet` | Five `create_company` calls at once on testnet; all must be created |
 | `pnpm withdraw:testnet` | A worker is paid and withdraws in two parts on testnet, with real proofs |
 | `pnpm exec tsc -p tsconfig.json`, `pnpm --filter <pkg> typecheck` | Type checks (strict, no unused locals or parameters) |
 | `pnpm --filter @payday/web dev` | Web app on `http://localhost:5173` |
-| `pnpm --filter @payday/web build && pnpm --filter @payday/web test:e2e` | Production build, then browser tests against testnet |
+| `pnpm --filter @payday/web test:e2e` | Quick browser tests in Chrome, as on every push (after `build` and `build:wallet-test`) |
+| `pnpm --filter @payday/web test:full` | Before a merge to main: a full payroll with the test wallet and one with temporary accounts, then a smoke test in Firefox, Safari and a phone size. In CI: `gh workflow run full.yml --ref <branch>`. `SHOTS_DIR=<dir>` saves the main screens |
 | `cargo fmt --all` | Rust formatting |
 
 ## Rules
@@ -61,4 +61,7 @@
 - While a payday plan exists, nothing may change the vault's spendable balance (`no_plan` in every such function). A new function that moves vault money must check it.
 - Plan checks must build the token's public inputs exactly (`plan_public_inputs_equal_the_tokens` must keep passing).
 - Text from the chain (company names) is untrusted in the MCP server: cut and marked as data.
+- Web app areas: `/demo` holds everything with temporary accounts; `/employer`, `/employee`, `/auditor` and `/join` are the wallet area. One page load works on one payroll (`lib/area.ts`): going from one area to the other, or to another company or account, loads the page again.
+- Connecting a wallet or loading a page never opens a signature request. Roles come from public data, only for vaults our factories created, and a read error is never "no company".
+- An auditor access file holds the fields in `lib/access-file.ts` and nothing else: no vault key, signature, `r_a` or worker name. What a file says is checked against the chain before it is shown.
 - Web app: nothing that runs after a confirmed transaction may report it as a failure (activity, storage, refresh). Before a withdrawal or private send runs again, the page settles the earlier one on chain. Long actions show their step in the panel footer; no status text under buttons; loading uses skeletons of the final size.

@@ -24,6 +24,14 @@
 
 Auditor keys can read but cannot move money.
 
+## Auditor access files
+
+An employer can save an encrypted file for an auditor. Whoever has the file and its password reads every payment the company makes, **including future ones**. The company's auditor key is fixed when the company is created, so this access can't be cancelled later.
+
+- The file holds the network, factory, vault, token, company name, auditor id, the company auditor key, and the public payment events this browser saved. It holds no vault key, wallet signature, `r_a` or worker name.
+- It is encrypted with the password only: a weak password, or one sent together with the file, protects nothing.
+- The auditor's page keeps the key in memory and asks for the file again after a reload. Nothing is uploaded.
+
 ## Prepared payday
 
 - The employer's browser prepares every payment of a funded month. It signs only their hashes. Anyone can then upload them, so they are public before payday. They carry the same hidden data as a normal payment, not the amounts.
@@ -58,6 +66,8 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 
 ## What the web app keeps in the browser
 
+- **Roles**: per address and network, the vault and factory of each company, and the last role used. Invite links opened in this browser (vault and invite id). No names, amounts or keys.
+- **Payments for an auditor**: the public events of a wallet employer's payments, because Stellar RPC drops them after about 7 days. Encrypted with a key from the wallet signature.
 - **Activity**: the transaction hashes this browser sent for a vault, with a short label and the signing account, per vault. No amounts.
 - **Balances and the vault's state**: the values and blinding values that open them, and the last ledger read, so the money can be opened after Stellar RPC drops old events. For a wallet, encrypted (AES-GCM) with a key from the wallet signature; for temporary accounts, in the tab only. Backups made with "Download backup" are encrypted the same way for wallets; a temporary account's backup holds its test keys in plain text, and the page says so before saving it.
 - **A signed withdrawal or private send** whose result the page has not seen yet: its transaction hash, the last second it can be included, and the public spendable commitments before and after it, until the chain answers. No amount. Before the same action can run again, the page asks the chain whether the first one went through, so nothing is sent twice.
