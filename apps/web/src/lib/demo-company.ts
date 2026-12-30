@@ -118,7 +118,13 @@ export async function runDemoCompany(
   }
   if (!run || run.status === 1) {
     say("funding", "The company opens the month and locks the money…");
-    await openRun(rpc, employer, PERIOD_NOW, paydayAfterSigning(3));
+    try {
+      await openRun(rpc, employer, PERIOD_NOW, paydayAfterSigning(3));
+    } catch (e) {
+      // #13: this month is already open. An open sent before the reload was still queued on a busy network
+      // and has landed since: carry on from the run as it is now.
+      if (!/#13\b/.test(String((e as Error).message))) throw e;
+    }
     run = await vc.run(PERIOD_NOW);
   }
   if (run.status === 0) await lockFromStellar(rpc, employer, PERIOD_NOW, true, (s) => say("funding", s));
