@@ -16,7 +16,7 @@
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
     "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#aad17069714713bcb36fa376d0f2a87743e8e2a7",
-    "viem": "2.58.15"
+    "viem": "2.58.16"
   },
   "devDependencies": {
     "@types/node": "22.19.3",
