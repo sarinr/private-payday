@@ -1,4 +1,4 @@
-// Payroll with the visitor's own wallet: Pay a team, or Get paid. The hidden-amount keys come from one
+// Payroll with the person's own wallet, and "Get paid" by a demo company. The hidden-amount keys come from one
 // key message and stay in memory; after a reload the page asks once, only when a step needs them.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FactoryClient, VaultClient, newAccountKeys } from "@payday/core";
@@ -8,7 +8,7 @@ import { NEW, NEW_CIRCLE } from "../../config.ts";
 import { getRpc } from "../../lib/rpc.ts";
 import { savedTeam, setBook, setSalarySaver, updateBook, useBook, type Book } from "../../lib/book.ts";
 import { readJson, write } from "../../lib/store.ts";
-import { ActorsProvider, type Actors } from "../../lib/actors.tsx";
+import { ActorsProvider, useActors, type Actors } from "../../lib/actors.tsx";
 import { useConnection, walletSigner, type Connection } from "../../lib/wallet.ts";
 import { SIGN_WARNING, type WalletKeys } from "../../lib/keys.ts";
 import { checkExistingAccount, createKeys, heldKeys, keysChecked, onKeys } from "../../lib/wallet-keys.ts";
@@ -17,17 +17,18 @@ import { fundWithFriendbot } from "../../lib/cheat.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { flying, shared } from "../../lib/flight.ts";
 import { explain } from "../../lib/errors.ts";
-import { C, ensureFeeAccount, joinVault, setVaultKeeper, signOffer, tempWho, workerOffers, type OfferView, type VaultKept, type Who } from "../../lib/engine.ts";
+import { C, depOf, ensureFeeAccount, joinVault, setVaultKeeper, signOffer, tempWho, workerOffers, type OfferView, type VaultKept, type Who } from "../../lib/engine.ts";
 import { keepGet, keepPut } from "../../lib/keep.ts";
+import { syncRecords } from "../../lib/records.ts";
 import { demoUnfinished, runDemoCompany } from "../../lib/demo-company.ts";
 import { Btn, Panel, PayrollHead, SkelPanel } from "../../components/kit.tsx";
 import { Go, useTitle } from "../../components/ui.tsx";
 import { ConnectButton } from "../../components/Header.tsx";
 import { EmployerView } from "./Employer.tsx";
-import { MyPay, OfferCard, OfferSkeleton } from "./Worker.tsx";
+import { MyPay, OfferCard, OfferSkeleton, jobOf } from "./Worker.tsx";
 
 /** The wallet's keys for a token while they are in this page's memory. */
-function useHeldKeys(address: string | undefined, token: string): WalletKeys | null {
+export function useHeldKeys(address: string | undefined, token: string): WalletKeys | null {
   const sub = useCallback((cb: () => void) => onKeys(cb), []);
   return useSyncExternalStore(sub, () => (address ? heldKeys(address, token) : null));
 }
@@ -56,7 +57,7 @@ function walletActors(c: Connection, keys: WalletKeys | null, unlock: () => void
 }
 
 /** The first time a step needs keys, before any company exists: explains the key message. */
-function KeysGate({ c, token, job, onUnlock }: { c: Connection; token: string; job: Job; onUnlock: () => void }) {
+export function KeysGate({ c, token, job, onUnlock }: { c: Connection; token: string; job: Job; onUnlock: () => void }) {
   return (
     <Panel
       title="Create your private payday keys"
@@ -75,7 +76,7 @@ function KeysGate({ c, token, job, onUnlock }: { c: Connection; token: string; j
 function CurrencyChoice({ c }: { c: Connection }) {
   const [choice, setChoice] = useState<"usdc" | "ptd">("usdc");
   return (
-    <Panel title="Pay salaries in" testid="currency" foot="The currency can't change once the company exists." action={<Btn onClick={() => setBook(newWalletBook(c.address, "pay", (choice === "usdc" ? NEW_CIRCLE : NEW).contracts.factory))} testid="currency-go">Continue</Btn>}>
+    <Panel title="Pay salaries in" testid="currency" foot="The currency can't change once the company exists." action={<Btn onClick={() => setBook(newWalletBook(c.address, (choice === "usdc" ? NEW_CIRCLE : NEW).contracts.factory))} testid="currency-go">Continue</Btn>}>
       <fieldset className="radios">
         <legend className="vh">Currency</legend>
         <label><input type="radio" name="cur" checked={choice === "usdc"} onChange={() => setChoice("usdc")} /> Circle testnet USDC: from your wallet, or from another chain</label>
@@ -111,8 +112,8 @@ function WalletEmployer({ c, keys, unlockJob, unlock, token }: { c: Connection; 
   return <EmployerView inner />;
 }
 
-export function newWalletBook(address: string, task: Book["task"], factory: string, company?: Book["company"]): Book {
-  return { version: 2, mode: "wallet", task, factory, employer: { address }, workers: [], team: [], ...(company ? { company } : {}) };
+export function newWalletBook(address: string, factory: string, company?: Book["company"], team: Book["team"] = []): Book {
+  return { version: 2, mode: "wallet", task: "pay", factory, employer: { address }, workers: [], team, ...(company ? { company } : {}) };
 }
 
 // ---- Get paid ------------------------------------------------------------
@@ -222,11 +223,11 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
       </Panel>
       <div className="pay-area">
       {!acct ? (
-        <MyPay who={me} keys={null} vault={book.company.vault} company={book.company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
+        <MyPay who={me} keys={null} jobs={[jobOf(book.company.vault, book.company.name)]} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
       ) : offer?.status === 0 ? (
         <OfferCard company={book.company.name} offer={offer} job={offerJob} temp={temp} onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me, book.company!.vault, acct.keys, offer.id); })} />
       ) : offer?.status === 1 ? (
-        <MyPay who={me} keys={acct.keys} vault={book.company.vault} company={book.company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} wallet={wallet} />
+        <MyPay who={me} keys={acct.keys} jobs={[jobOf(book.company.vault, book.company.name, offer)]} others={[]} wallet={wallet} />
       ) : (
         <OfferSkeleton />
       )}
@@ -236,7 +237,7 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
 }
 
 /** A wallet account with no test XLM can't pay fees: offer friendbot first. */
-function FundGate({ address, children }: { address: string; children: ReactNode }) {
+export function FundGate({ address, children }: { address: string; children: ReactNode }) {
   const [funded, setFunded] = useState<boolean | null>(null);
   const job = useJob("fund-gate");
   useEffect(() => {
@@ -255,29 +256,36 @@ function FundGate({ address, children }: { address: string; children: ReactNode 
   );
 }
 
-export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: () => void }) {
+/** The connected wallet's keys for one token, asked for only when a step needs them. */
+export function useWalletSession(token: string) {
   const c = useConnection();
-  const book = useBook();
-  const token = (book?.factory && book.factory === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW).contracts.token;
   const keys = useHeldKeys(c?.address, token);
-  const unlockJob = useJob("unlock");
+  const unlockJob = useJob(`unlock:${token}`);
   const unlock = useCallback(() => {
     void unlockJob.run("Approve the key message in your wallet…", async () => {
       if (!c) throw new Error("Connect your wallet first.");
       await createKeys(c, token, await getRpc());
     });
-  }, [c, token, unlockJob]);
-  const actors = useMemo(() => (c ? walletActors(c, keys, unlock, unlockJob) : null), [c, keys, unlock, unlockJob]);
-  const vault = book?.company?.vault;
-  const demo = !!book?.employer.secret;
-
-  // A wallet employer's salaries: back from the encrypted copy once the keys are in memory, and saved as they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c, token, unlockJob.run]);
+  const [acct, setAcct] = useState<{ of: WalletKeys; keys: KeyPair; auditor: bigint } | null>(null);
   useEffect(() => {
-    if (!keys || !vault || demo) {
-      setSalarySaver(null);
-      setVaultKeeper(null);
-      return;
-    }
+    if (!keys) return setAcct(null);
+    let live = true;
+    void Promise.all([keys.account(), keys.auditor()]).then(([k, a]) => live && setAcct({ of: keys, keys: k, auditor: a }));
+    return () => {
+      live = false;
+    };
+  }, [keys]);
+  const me: Who | null = useMemo(() => (c ? { address: c.address, signer: walletSigner(c), label: "you" } : null), [c]);
+  // Never the account of keys that were just forgotten.
+  return { c, keys, unlock, unlockJob, me, acct: keys && acct?.of === keys ? acct : null };
+}
+
+/** A wallet employer's salaries, vault state and payment records: opened with the keys, kept encrypted. */
+function useEmployerStore(keys: WalletKeys | null, vault: string | undefined, token: string) {
+  useEffect(() => {
+    if (!keys || !vault) return;
     // The vault's opening, kept encrypted with a key from the wallet signature.
     setVaultKeeper({
       get: async (v) => (await keepGet<VaultKept>(`vault:${v}`, keys)) ?? { saved: null },
@@ -300,46 +308,66 @@ export function WalletPayroll({ task, onExit }: { task: Book["task"]; onExit: ()
         if (Object.keys(out).length) void saveSalaries(keys, vault, out);
       });
     });
+    // RPC keeps the payments' events for about 7 days: copied whenever the keys are here.
+    const copy = () => void getRpc().then((rpc) => syncRecords(rpc, vault, token, keys)).catch(() => undefined);
+    copy();
+    const t = setInterval(copy, 5 * 60_000);
     return () => {
       live = false;
+      clearInterval(t);
       setSalarySaver(null);
       setVaultKeeper(null);
     };
-  }, [keys, vault, demo]);
+  }, [keys, vault, token]);
+}
 
-  const [acct, setAcct] = useState<{ keys: KeyPair; auditor: bigint } | null>(null);
-  useEffect(() => {
-    if (!keys) return setAcct(null);
-    void Promise.all([keys.account(), keys.auditor()]).then(([k, a]) => setAcct({ keys: k, auditor: a }));
-  }, [keys]);
-  const me: Who | null = useMemo(() => (c ? { address: c.address, signer: walletSigner(c), label: "you" } : null), [c]);
+/** Everything the wallet employer's pages share, mounted once for the dashboard and the payroll. */
+export function EmployerSession({ children }: { children: ReactNode }) {
+  const book = useBook();
+  const token = depOf(book?.factory).contracts.token;
+  const { c, keys, unlock, unlockJob } = useWalletSession(token);
+  useEmployerStore(keys, book?.company?.vault, token);
+  const actors = useMemo(() => (c ? walletActors(c, keys, unlock, unlockJob) : null), [c, keys, unlock, unlockJob]);
+  return actors ? <ActorsProvider actors={actors}>{children}</ActorsProvider> : null;
+}
 
-  if (!c) {
+/** The step-by-step payroll of a wallet employer, from the currency to paid. */
+export function WalletPay() {
+  const c = useConnection()!;
+  const book = useBook();
+  const actors = useActors();
+  // Once the company exists, its month is the page's only title (EmployerView has its own layout).
+  if (book?.company) return <EmployerView />;
+  return (
+    <div className="wrap">
+      <PayrollHead title="Create a company" sub={`With your wallet, ${c.address.slice(0, 4)}…${c.address.slice(-4)}`} />
+      <FundGate address={c.address}>
+        {!book ? <CurrencyChoice c={c} /> : <WalletEmployer c={c} keys={actors.walletKeys ?? null} unlockJob={actors.unlockJob!} unlock={actors.unlock!} token={depOf(book.factory).contracts.token} />}
+      </FundGate>
+    </div>
+  );
+}
+
+/** The demo company pays the visitor's own wallet. */
+export function WalletGetPaid({ onExit }: { onExit: () => void }) {
+  const book = useBook();
+  const { c, keys, unlock, unlockJob, me, acct } = useWalletSession(NEW.contracts.token);
+  if (!c || !me) {
     return (
       <div className="wrap">
         <PayrollHead title="Your wallet is not connected" />
-        <Panel foot="Nothing was lost: the payroll is on chain, and your keys come from your wallet." action={<ConnectButton className="b b-main" label="Connect wallet" testid="reconnect" />}>
+        <Panel foot="Nothing was lost: your pay is on chain, and your keys come from your wallet." action={<ConnectButton className="b b-main" label="Connect wallet" testid="reconnect" />}>
           <p className="soft">Connect it again to go on.</p>
           <p><Btn kind="link" onClick={onExit}>Start over</Btn></p>
         </Panel>
       </div>
     );
   }
-  // Once the company exists, its month is the page's only title (EmployerView has its own layout).
-  if (task === "pay" && book?.company) return <ActorsProvider actors={actors!}><EmployerView /></ActorsProvider>;
   return (
     <div className="wrap">
-      <PayrollHead title={task === "pay" ? "Pay a team" : "Get paid"} sub={`With your wallet, ${c.address.slice(0, 4)}…${c.address.slice(-4)}`} />
+      <PayrollHead title="Get paid" sub={`With your wallet, ${c.address.slice(0, 4)}…${c.address.slice(-4)}`} />
       <FundGate address={c.address}>
-        <ActorsProvider actors={actors!}>
-          {task === "pay" ? (
-            !book ? <CurrencyChoice c={c} /> : <WalletEmployer c={c} keys={keys} unlockJob={unlockJob} unlock={unlock} token={token} />
-          ) : !book?.company && !keys ? (
-            <KeysGate c={c} token={token} job={unlockJob} onUnlock={unlock} />
-          ) : (
-            <GetPaid me={me!} acct={acct} wallet={keys} unlock={unlock} unlockJob={unlockJob} />
-          )}
-        </ActorsProvider>
+        {!book?.company && !keys ? <KeysGate c={c} token={NEW.contracts.token} job={unlockJob} onUnlock={unlock} /> : <GetPaid me={me} acct={acct} wallet={keys} unlock={unlock} unlockJob={unlockJob} />}
       </FundGate>
     </div>
   );

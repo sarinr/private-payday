@@ -1,6 +1,9 @@
 // Home: headline, the live payroll, the underpay test, four short points.
 import { FUNDING_CHAINS } from "@payday/core";
 import { OFFICIAL } from "../config.ts";
+import { ConnectButton } from "../components/Header.tsx";
+import { navigate } from "../lib/router.ts";
+import { useConnection } from "../lib/wallet.ts";
 import { Go, useTitle } from "../components/ui.tsx";
 import { RunCard, useVerification } from "../components/RunCard.tsx";
 import { Underpay } from "../components/Underpay.tsx";
@@ -13,6 +16,7 @@ const POINTS = [
 ] as const;
 
 export function HomePage() {
+  const conn = useConnection();
   useTitle("Pay your team in stablecoins. Keep salaries private.");
   const v = useVerification(OFFICIAL.vault, OFFICIAL.period);
   return (
@@ -22,7 +26,12 @@ export function HomePage() {
           <h1>Pay your team in stablecoins. Keep salaries private.</h1>
           <p className="lead">Lock the total, set payday, and each worker gets exactly what they agreed.</p>
           <div className="row">
-            <Go to="/payroll" className="b b-main b-a" data-testid="start">Start a payroll</Go>
+            {conn ? <Go to="/payroll" className="b b-main b-a" data-testid="start">Open my dashboard</Go> : (
+              <>
+                <ConnectButton className="b b-main" label="Start a payroll" testid="start" onConnected={() => navigate("/payroll")} />
+                <Go to="/demo" className="b b-quiet b-a" data-testid="demo">Try the demo</Go>
+              </>
+            )}
             <Go to={`/verify/${OFFICIAL.vault}/${OFFICIAL.period}`}>Check this one</Go>
           </div>
         </div>

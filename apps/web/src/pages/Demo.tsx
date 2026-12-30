@@ -1,7 +1,7 @@
-// Payroll: the start screen, then the employer, worker or auditor view. The
-// start choices are kept in this tab, so a reload returns to the same place.
+// The demo: temporary accounts made by this page, or a demo company that pays your wallet. The start
+// choices are kept in this tab, so a reload returns to the same place.
 import { useState, useSyncExternalStore } from "react";
-import { useBook, setBook } from "../lib/book.ts";
+import { demoOpen, useBook, setBook } from "../lib/book.ts";
 import { NEW, NEW_CIRCLE } from "../config.ts";
 import { connectWallet, getConnection, useConnection } from "../lib/wallet.ts";
 import { useView, workerIndex } from "../lib/view.ts";
@@ -15,15 +15,13 @@ import { Go, useTitle } from "../components/ui.tsx";
 import { EmployerView } from "./payroll/Employer.tsx";
 import { WorkerView } from "./payroll/Worker.tsx";
 import { AuditorView } from "./payroll/Auditor.tsx";
-import { TempGetPaid, WalletPayroll } from "./payroll/WalletPayroll.tsx";
+import { TempGetPaid, WalletGetPaid } from "./payroll/WalletPayroll.tsx";
 
 type Task = "pay" | "paid";
-type Account = "wallet" | "temp";
 interface StartState {
   task: Task;
-  account: Account;
-  /** The wallet flow the person went on to, or the temporary "Get paid". */
-  go?: Task | "temp-paid";
+  /** "Get paid" that was started: with the wallet, or with a temporary account. */
+  go?: "paid" | "temp-paid";
 }
 const KEY = "payday.start.v1";
 
@@ -33,7 +31,7 @@ export const MEASURED = { tempPayroll: "about 3 minutes", getPaid: "about 4 minu
 // The start choices live outside the components, so the payroll page can
 // render each flow from one place: a flow never remounts when its payroll
 // is first written to the tab.
-let startState: StartState = readJson<StartState>("session", KEY) ?? { task: "pay", account: "wallet" };
+let startState: StartState = readJson<StartState>("session", KEY) ?? { task: "pay" };
 const startSubs = new Set<() => void>();
 function saveStart(s: StartState) {
   startState = s;
@@ -41,7 +39,7 @@ function saveStart(s: StartState) {
   startSubs.forEach((f) => f());
 }
 function clearStart() {
-  saveStart({ task: startState.task, account: startState.account });
+  saveStart({ task: startState.task });
   remove("session", KEY);
 }
 function useStart(): StartState {
@@ -55,44 +53,42 @@ function useStart(): StartState {
 }
 
 function Start() {
-  useTitle("Start a payroll");
-  const conn = useConnection();
+  useTitle("Try the demo");
   const st = useStart();
   const job = useJob("start");
-  const save = saveStart;
+  const walletJob = useJob("start-wallet");
 
   async function go() {
-    if (st.account === "wallet") {
-      await job.run("Connecting…", async () => {
-        if (!getConnection()) await connectWallet();
-        save({ ...st, go: st.task });
-      });
-      return;
-    }
-    if (st.task === "paid") return save({ ...st, go: "temp-paid" });
+    if (st.task === "paid") return saveStart({ ...st, go: "temp-paid" });
     await job.run("Getting test XLM for the temporary accounts…", async (step) => {
       await newTempBook(await getRpc(), st.task, 3, step);
       clearStart();
+    }, { long: true });
+  }
+  async function withWallet() {
+    await walletJob.run("Connecting…", async () => {
+      if (!getConnection()) await connectWallet();
+      saveStart({ ...st, go: "paid" });
     });
   }
-  const label = st.account === "wallet" ? (conn ? "Continue with my wallet" : "Connect wallet") : "Make temporary accounts";
+  const busy = !!job.busy || !!walletJob.busy;
   return (
     <div className="wrap narrow">
-      <h1 className="h1">What do you want to do?</h1>
-      <div className="choices" role="radiogroup" aria-label="Task">
-        <Choice title="Pay a team" text="You are the employer. Invite workers and run payday." selected={st.task === "pay"} onSelect={() => save({ ...st, task: "pay" })} testid="task-pay" />
-        <Choice title="Get paid" text="A demo company hires you. Sign, get paid, withdraw." selected={st.task === "paid"} onSelect={() => save({ ...st, task: "paid" })} testid="task-paid" />
-      </div>
-      <h2 className="h2">Which account?</h2>
-      <div className="choices" role="radiogroup" aria-label="Account">
-        <Choice title="My wallet" text="You approve every step. The results are in your own account." selected={st.account === "wallet"} onSelect={() => save({ ...st, account: "wallet" })} testid="acct-wallet" />
-        <Choice title="Temporary account" text="Nothing to install. This page makes the accounts for you." selected={st.account === "temp"} onSelect={() => save({ ...st, account: "temp" })} testid="acct-temp" />
+      <h1 className="h1">What do you want to try?</h1>
+      <div className="choices" role="radiogroup" aria-label="Demo">
+        <Choice title="Pay a team" text="You are the employer. This page plays your workers." selected={st.task === "pay"} onSelect={() => saveStart({ ...st, task: "pay" })} testid="task-pay" />
+        <Choice title="Get paid" text="A demo company hires you. Sign, get paid, withdraw." selected={st.task === "paid"} onSelect={() => saveStart({ ...st, task: "paid" })} testid="task-paid" />
       </div>
       <Panel
-        job={job}
+        job={walletJob.busy || walletJob.problem ? walletJob : job}
         testid="start"
-        foot={<span data-testid="measured">{st.account === "temp" ? `Test money only. With temporary accounts, ${st.task === "pay" ? `a payroll from start to paid took ${MEASURED.tempPayroll}` : `getting paid took ${MEASURED.getPaid}`} in our tests.` : "Test money only. Your wallet asks you to approve each step."}</span>}
-        action={<Btn onClick={go} loading={!!job.busy} wallet={st.account === "wallet"} testid="start-go">{label}</Btn>}
+        foot={<span data-testid="measured">{`Nothing to install: this page makes temporary accounts. ${st.task === "pay" ? `A payroll from start to paid took ${MEASURED.tempPayroll}` : `Getting paid took ${MEASURED.getPaid}`} in our tests.`}</span>}
+        action={
+          <div className="row">
+            {st.task === "paid" && <Btn kind="quiet" onClick={withWallet} loading={!!walletJob.busy} disabled={busy} testid="start-wallet">Try it with my wallet</Btn>}
+            <Btn onClick={go} loading={!!job.busy} disabled={busy} testid="start-go">Start the demo</Btn>
+          </div>
+        }
       />
     </div>
   );
@@ -123,6 +119,9 @@ function OldDeployment() {
 const EARLIER = "payday.guest.v1";
 const EARLIER_SEEN = "payday.guest.v1.seen";
 
+/** Whether this tab has a demo to go on with: old /payroll links open it, also with a wallet connected. */
+export const demoInTab = () => demoOpen() || !!startState.go || (!!read("session", EARLIER) && !read("session", EARLIER_SEEN));
+
 /** A payroll from the earlier version of this page in this tab: explained, offered as a file, never deleted. */
 function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
   let c: { name?: string; vault?: string; period?: number } | undefined;
@@ -144,12 +143,11 @@ function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
   );
 }
 
-export function PayrollPage({ path }: { path: string }) {
+export function DemoPage() {
   const book = useBook();
   const st = useStart();
   const conn = useConnection();
   const [, seen] = useState(0);
-  void path;
   if (book && ![NEW.contracts.factory, NEW_CIRCLE.contracts.factory].includes(book.factory)) return <OldDeployment />;
   const earlier = !book && !read("session", EARLIER_SEEN) ? read("session", EARLIER) : null;
   if (earlier) return <EarlierPayroll raw={earlier} onDone={() => seen((n) => n + 1)} />;
@@ -157,15 +155,11 @@ export function PayrollPage({ path }: { path: string }) {
   const flow =
     book?.visitor === "temp" || (!book && st.go === "temp-paid") ? "temp-paid"
     : book?.mode === "temp" ? "temp"
-    : book?.mode === "wallet" ? `wallet-${book.task}`
-    : (st.go === "pay" || st.go === "paid") && conn ? `wallet-${st.go}`
+    : book?.mode === "wallet" || (st.go === "paid" && conn) ? "wallet-paid"
     : "start";
   if (flow === "temp-paid") return <TempGetPaid key="flow" />;
   if (flow === "temp") return <TempPayroll key="flow" />;
-  if (flow.startsWith("wallet-")) {
-    const task = flow === "wallet-pay" ? "pay" : "paid";
-    return <WalletPayroll key="flow" task={task} onExit={() => { setBook(null); clearStart(); }} />;
-  }
+  if (flow === "wallet-paid") return <WalletGetPaid key="flow" onExit={() => { setBook(null); clearStart(); }} />;
   return <Start key="flow" />;
 }
 

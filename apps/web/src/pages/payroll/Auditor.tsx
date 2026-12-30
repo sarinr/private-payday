@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { decryptForAuditor, fetchRunEvents, type AuditRow } from "@payday/core";
 import { useBook } from "../../lib/book.ts";
 import { getRpc } from "../../lib/rpc.ts";
+import { toCsv } from "../../lib/csv.ts";
 import { C, unit } from "../../lib/engine.ts";
 import { Addr, Btn, Panel, PayrollHead, Skel, Tx, money, monthName } from "../../components/kit.tsx";
 import { useTitle } from "../../components/ui.tsx";
@@ -32,7 +33,7 @@ export function AuditorView() {
   }, [book.company]);
   const name = (a: string) => book.team.find((m) => m.worker === a)?.name;
   const total = (rows ?? []).reduce((a, r) => a + r.amount, 0n);
-  const csv = () => ["worker,amount,transaction", ...(rows ?? []).map((r) => `${r.to},${money(r.amount).replace(/,/g, "")},${r.txHash}`)].join("\n");
+  const csv = () => toCsv([["worker", "amount", "transaction"], ...(rows ?? []).map((r) => [r.to, money(r.amount).replace(/,/g, ""), r.txHash])]);
   return (
     <div className="wrap">
       <PayrollHead title={monthName(book.period ?? 202612)} sub={book.company?.name} />

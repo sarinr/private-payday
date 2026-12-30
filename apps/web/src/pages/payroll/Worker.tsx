@@ -57,7 +57,7 @@ const payLabel = (token: string, address: string) => `pay:${token}:${address}`;
  * events since it (Stellar RPC keeps about 7 days), checked against chain.
  * The new state is kept again after every read.
  */
-async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, vault: string, wallet?: WalletKeys | null): Promise<Pay> {
+async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, vaults: string[], wallet?: WalletKeys | null): Promise<Pay> {
   const kept = await keepGet<Kept>(payLabel(token, address), wallet);
   let r;
   try {
@@ -68,8 +68,9 @@ async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, 
   }
   const start = kept && r.source === "saved" ? kept.state.ledger + 1 : undefined;
   const periods = new Map<string, number>();
-  if (r.rows.some((x) => x.other === vault)) {
-    for (const e of await fetchFilteredEvents(rpc, [{ type: "contract", contractIds: [vault], topics: [[sym("item_settled"), "*", "*"]] }], start).catch(() => [])) {
+  const paidBy = vaults.filter((v) => r.rows.some((x) => x.other === v));
+  if (paidBy.length) {
+    for (const e of await fetchFilteredEvents(rpc, [{ type: "contract", contractIds: paidBy.slice(0, 5), topics: [[sym("item_settled"), "*", "*"]] }], start).catch(() => [])) {
       periods.set(e.txHash, Number(decode(e.topics[1]!)));
     }
   }
@@ -88,6 +89,9 @@ async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, 
   await keepPut(payLabel(token, address), { state: { ...r.state, ledger: r.ledger }, rows } satisfies Kept, wallet);
   return { balance: r.total, rows, state: r.state };
 }
+
+/** A company and the signed offer opened with the worker's key. */
+export const jobOf = (vault: string, company: string, o?: OfferView | null): PayJob => ({ vault, company, agreementId: o?.id, salary: o?.v !== undefined && o.rA !== undefined ? { v: o.v, rA: o.rA } : undefined });
 
 /** An offer to sign or decline (also the Join flow's second screen). */
 export function OfferCard({ company, offer, onSign, onDecline, job, testid = "offer", temp, d = dep() }: { d?: Deployment; company: string; offer: OfferView; onSign: () => void; onDecline?: () => void; job: Job; testid?: string; temp?: boolean }) {
@@ -149,8 +153,21 @@ const X = ({ onClick }: { onClick: () => void }) => (
 
 type Mode = null | "send" | "withdraw" | "prove";
 
-export function MyPay({ who, keys, vault, company, agreementId, salary, others, onUnlock, unlockJob, wallet, backupExtra, d = dep() }: { d?: Deployment; who: Who; keys: KeyPair | null; vault: string; company: string; agreementId?: number; salary?: { v: bigint; rA: bigint }; others: { name: string; address: string }[]; onUnlock?: () => void; unlockJob?: Job; wallet?: WalletKeys | null; backupExtra?: Record<string, unknown> }) {
-  const job = useJob("mypay");
+/** A company that pays into this balance. The balance belongs to the account and token, not to a company. */
+export interface PayJob {
+  vault: string;
+  company: string;
+  agreementId?: number;
+  salary?: { v: bigint; rA: bigint };
+}
+
+export function MyPay({ who, keys, jobs, others, onUnlock, unlockJob, wallet, backupExtra, d = dep() }: { d?: Deployment; who: Who; keys: KeyPair | null; jobs: PayJob[]; others: { name: string; address: string }[]; onUnlock?: () => void; unlockJob?: Job; wallet?: WalletKeys | null; backupExtra?: Record<string, unknown> }) {
+  // One scope per token: a problem shows only under the balance it is about.
+  const scope = `mypay:${d.contracts.token}`;
+  const job = useJob(scope);
+  // What this browser sends is listed under the first company: a send or withdrawal belongs to none.
+  const vault = jobs[0]!.vault;
+  const vaults = jobs.map((j) => j.vault).join();
   const [done, setDone] = useState<{ what: string; hash: string } | null>(null);
   const [activity, setActivity] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
@@ -160,31 +177,36 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [tick, setTick] = useState(0);
-  const [months, setMonths] = useState<number[]>([]);
-  const [proveMonth, setProveMonth] = useState<number | null>(null);
+  const [proofs, setProofs] = useState<{ job: PayJob; month: number }[]>([]);
+  const [pick, setPick] = useState<number | null>(null);
   const token = d.contracts.token;
   useEffect(() => {
     if (!keys) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => readPay(rpc, token, who.address, keys, vault, wallet)).then((p) => { if (live) { setPay(p); setReadFailed(false); } }, () => live && setReadFailed(true));
+    const load = () => getRpc().then((rpc) => readPay(rpc, token, who.address, keys, vaults.split(","), wallet)).then((p) => { if (live) { setPay(p); setReadFailed(false); } }, () => live && setReadFailed(true));
     void load();
     const t = setInterval(load, 8000);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [token, who.address, keys, vault, tick, wallet]);
-  // The months this agreement was paid in, from the contract: each can be proved.
+  }, [token, who.address, keys, vaults, tick, wallet]);
+  // The months each agreement was paid in, from the contract: each can be proved.
   const paidCount = pay?.rows.filter((r) => r.kind === "received").length ?? 0;
+  const provable = jobs.filter((j) => j.agreementId && j.salary);
+  const provableKey = provable.map((j) => `${j.vault}:${j.agreementId}`).join();
   useEffect(() => {
-    if (!agreementId || !paidCount) return;
+    if (!provableKey || !paidCount) return;
     let live = true;
-    void getRpc().then((rpc) => paidMonths(new VaultClient(rpc, vault), agreementId)).then((m) => live && setMonths(m), () => undefined);
+    void getRpc()
+      .then((rpc) => Promise.all(provable.map(async (j) => (await paidMonths(new VaultClient(rpc, j.vault), j.agreementId!)).map((month) => ({ job: j, month })))))
+      .then((x) => live && setProofs(x.flat()), () => undefined);
     return () => {
       live = false;
     };
-  }, [vault, agreementId, paidCount]);
-  const period = proveMonth ?? months.at(-1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provableKey, paidCount]);
+  const proof = proofs[pick ?? proofs.length - 1];
   // A withdrawal or send signed before a reload: say whether it went through.
   useEffect(() => {
     let live = true;
@@ -193,22 +215,22 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
       .then((rpc) => settlePending(rpc, token, who.address, (p) => {
         if (told || !live) return;
         told = true;
-        showProblem({ scope: "mypay", p: { message: `Checking on Stellar whether your earlier ${p.kind === "withdraw" ? "withdrawal" : "private send"} went through. This takes up to two minutes; nothing is sent twice.`, details: "", info: true } });
+        showProblem({ scope, p: { message: `Checking on Stellar whether your earlier ${p.kind === "withdraw" ? "withdrawal" : "private send"} went through. This takes up to two minutes; nothing is sent twice.`, details: "", info: true } });
       }))
       .then((o) => {
         if (!live || o.state === "none") return;
         const what = o.p.kind === "withdraw" ? "withdrawal" : "private send";
         if (o.state === "done") {
           logActivity(o.p.vault ?? vault, who.address, o.p.kind === "withdraw" ? "You withdrew" : "You sent privately", who.label, o.p.hash);
-          showProblem({ scope: "mypay", p: { message: `Your ${what} went through.`, details: "", info: true } });
-        } else if (o.state === "unknown") showProblem({ scope: "mypay", p: { message: `We can't tell whether your earlier ${what} went through.`, next: "Check your balance and the payments list before you send again.", details: o.p.hash, info: true } });
-        else showProblem({ scope: "mypay", p: { message: `Your earlier ${what} did not go through. Nothing was sent.`, details: "", info: true } });
+          showProblem({ scope, p: { message: `Your ${what} went through.`, details: "", info: true } });
+        } else if (o.state === "unknown") showProblem({ scope, p: { message: `We can't tell whether your earlier ${what} went through.`, next: "Check your balance and the payments list before you send again.", details: o.p.hash, info: true } });
+        else showProblem({ scope, p: { message: `Your earlier ${what} did not go through. Nothing was sent.`, details: "", info: true } });
         setTick((n) => n + 1);
       }, () => undefined);
     return () => {
       live = false;
     };
-  }, [token, who.address, who.label, vault]);
+  }, [token, scope, who.address, who.label, vault]);
 
   const want = parseMoney(amount) ?? 0n;
   const bal = pay?.balance ?? 0n;
@@ -226,12 +248,12 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
       logActivity(o.p.vault ?? vault, who.address, o.p.kind === "withdraw" ? "You withdrew" : "You sent privately", who.label, o.p.hash);
       setMode(null);
       setTick((n) => n + 1);
-      showProblem({ scope: "mypay", p: { message: o.p.kind === kind ? `Your earlier ${kind === "withdraw" ? "withdrawal" : "private send"} went through, so nothing more was sent.` : "Your earlier action went through. Check your balance, then try again.", details: "", info: true } });
+      showProblem({ scope, p: { message: o.p.kind === kind ? `Your earlier ${kind === "withdraw" ? "withdrawal" : "private send"} went through, so nothing more was sent.` : "Your earlier action went through. Check your balance, then try again.", details: "", info: true } });
       return false;
     }
     if (o.state === "unknown") {
       setMode(null);
-      showProblem({ scope: "mypay", p: { message: "We can't tell whether your earlier attempt went through.", next: "Check your balance and the payments list; if it is not there, try again.", details: o.p.hash, info: true } });
+      showProblem({ scope, p: { message: "We can't tell whether your earlier attempt went through.", next: "Check your balance and the payments list; if it is not there, try again.", details: o.p.hash, info: true } });
       return false;
     }
     return true;
@@ -268,7 +290,7 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
         <div className="row" style={{ marginTop: 20 }}>
           <Btn onClick={() => { job.clear(); setDone(null); setMode("send"); }} disabled={!bal || !!job.busy} testid="send-open">Send privately</Btn>
           <Btn kind="quiet" onClick={() => { job.clear(); setDone(null); setMode("withdraw"); }} disabled={!bal || !!job.busy} testid="withdraw-open">Withdraw</Btn>
-          <Btn kind="quiet" onClick={() => { job.clear(); setDone(null); setMode("prove"); }} disabled={!salary || !period || !!job.busy} testid="prove-salary">Prove my salary</Btn>
+          <Btn kind="quiet" onClick={() => { job.clear(); setDone(null); setMode("prove"); }} disabled={!proof || !!job.busy} testid="prove-salary">Prove my salary</Btn>
         </div>
       </Panel>
 
@@ -323,14 +345,14 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
       </Modal>
 
       <Modal open={mode === "prove"} onClose={close} label="Prove my salary" testid="proof-warning">
-        <Panel title="Prove my salary" foot={<b className="warn-t">Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.</b>} action={salary && period && agreementId ? <Btn onClick={() => { download(`payday-salary-proof-${period}.json`, makeSalaryProof({ network: d.network.passphrase, factory: d.contracts.factory, vault, period, agreement_id: agreementId, worker: who.address, v: salary.v, rA: salary.rA })); setMode(null); }} testid="proof-download">Download the proof</Btn> : undefined}>
+        <Panel title="Prove my salary" foot={<b className="warn-t">Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.</b>} action={proof ? <Btn onClick={() => { download(`payday-salary-proof-${proof.month}.json`, makeSalaryProof({ network: d.network.passphrase, factory: d.contracts.factory, vault: proof.job.vault, period: proof.month, agreement_id: proof.job.agreementId!, worker: who.address, v: proof.job.salary!.v, rA: proof.job.salary!.rA })); setMode(null); }} testid="proof-download">Download the proof</Btn> : undefined}>
           <X onClick={close} />
           <p className="soft">It holds no key. Whoever you give it to can check it on the Check page, and can forward it.</p>
-          {months.length > 1 && (
+          {proofs.length > 1 && (
             <div className="field">
               <label className="lbl" htmlFor="prove-month">Month</label>
-              <select id="prove-month" className="inp" value={period} onChange={(e) => setProveMonth(Number(e.target.value))} data-testid="proof-month">
-                {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+              <select id="prove-month" className="inp" value={pick ?? proofs.length - 1} onChange={(e) => setPick(Number(e.target.value))} data-testid="proof-month">
+                {proofs.map((p, i) => <option key={`${p.job.vault}:${p.month}`} value={i}>{jobs.length > 1 ? `${p.job.company}, ` : ""}{monthName(p.month)}</option>)}
               </select>
             </div>
           )}
@@ -354,7 +376,7 @@ export function MyPay({ who, keys, vault, company, agreementId, salary, others, 
                 <tr key={`${r.hash}:${r.kind}`} data-testid={`pay-row-${r.kind}`}>
                   <td data-testid="pay-month">{r.month ? monthName(r.month) : "—"}</td>
                   <td>{KIND[r.kind]}</td>
-                  <th scope="row">{r.kind === "withdrawn" ? "Your account" : r.kind === "deposited" ? "—" : r.other === vault ? company : r.other ? <Addr id={r.other} /> : "—"}</th>
+                  <th scope="row">{r.kind === "withdrawn" ? "Your account" : r.kind === "deposited" ? "—" : jobs.find((j) => j.vault === r.other)?.company ?? (r.other ? <Addr id={r.other} /> : "—")}</th>
                   <td>{hide ? <Cover /> : `${r.kind === "sent" || r.kind === "withdrawn" ? "−" : ""}${money(r.amount)}`}</td>
                   <td><Tx hash={r.hash} /></td>
                 </tr>
@@ -428,7 +450,7 @@ export function WorkerView({ index }: { index: number }) {
       ) : !active ? (
         <Empty title="No offer yet" text="The employer sends salary offers from the Team step." action={<Btn kind="quiet" onClick={() => setView("employer")}>View as Employer</Btn>} />
       ) : (
-        <MyPay who={who} keys={keys} vault={book.company!.vault} company={book.company!.name} agreementId={active.id} salary={active.v !== undefined && active.rA !== undefined ? { v: active.v, rA: active.rA } : undefined} others={others} />
+        <MyPay who={who} keys={keys} jobs={[jobOf(book.company!.vault, book.company!.name, active)]} others={others} />
       )}
       </div>
     </div>

@@ -1,18 +1,19 @@
 // The employer's steps: Team, Money, Payday, Paid. The step comes from the chain, so a reload
 // continues where the payroll is.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { VaultClient } from "@payday/core";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";
-import { clearStart } from "../Payroll.tsx";
+import { clearStart } from "../Demo.tsx";
 import { useActors } from "../../lib/actors.tsx";
 import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { openedMonths } from "../../lib/months.ts";
+import { syncRecords } from "../../lib/records.ts";
 import { stepOf } from "../../lib/steps.ts";
 import { setView } from "../../lib/view.ts";
-import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { C, PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
@@ -187,7 +188,7 @@ function Team({ chain }: { chain: ChainState | null }) {
 }
 
 /** A worker's name, or their short address with "Add a name" when the page found them on chain. */
-function WorkerName({ m, onName }: { m: Member; onName?: (n: string) => void }) {
+export function WorkerName({ m, onName }: { m: Member; onName?: (n: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [v, setV] = useState("");
   if (m.name) return <>{m.name}</>;
@@ -481,7 +482,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
  * Under a day away: a live countdown as the main value. A day or more: the date, "in 12 days".
  * The ticking digits are hidden from screen readers; they hear the time once, and "open" when it is.
  */
-function PaydayWhen({ at, left }: { at: number; left: number }) {
+export function PaydayWhen({ at, left }: { at: number; left: number }) {
   const days = Math.round(left / 86400);
   return (
     <div className="when" data-testid="payday-when">
@@ -560,7 +561,7 @@ function Paid({ chain }: { chain: ChainState }) {
 }
 
 /** The payroll's months: open an earlier one, or come back to the latest. */
-function MonthMenu({ months, current, onPick }: { months: number[]; current: number; onPick: (p: number) => void }) {
+export function MonthMenu({ months, current, onPick }: { months: number[]; current: number; onPick: (p: number) => void }) {
   const [open, setOpen] = useState(false);
   if (months.length < 2) return <h1>{monthName(current)}</h1>;
   return (
@@ -625,15 +626,20 @@ function StepSkeleton({ step }: { step: number }) {
   return <SkelPanel rows={3} table />;
 }
 
-/** `inner`: inside a page that already has the layout and title (a wallet payroll before its company exists). */
-export function EmployerView({ inner }: { inner?: boolean } = {}) {
+/** The vault whose months were already placed in this page load: once, so a month the person opened stays open. */
+let placed: string | null = null;
+
+/** Keeps the payroll in this tab in step with the chain: the month, the team and the months menu. */
+export function useEmployerSync(chain: ChainState | null) {
   const book = useBook()!;
-  const { chain, error } = useChain();
-  const [activity, setActivity] = useState(false);
-  const [agent, setAgent] = useState(false);
-  const step = stepOf(book, chain);
-  const actors = useActors();
-  useTitle(book.company ? `${book.company.name}: payroll` : "Start a payroll");
+  const { walletKeys } = useActors();
+  // Payments were made: their events are copied while RPC still has them.
+  const settled = chain?.run?.settled ?? 0;
+  const paidVault = book.company?.vault;
+  useEffect(() => {
+    if (!walletKeys || !settled || !paidVault) return;
+    void getRpc().then((rpc) => syncRecords(rpc, paidVault, C().token, walletKeys)).catch(() => undefined);
+  }, [walletKeys, settled, paidVault]);
   useEffect(() => {
     if (book.company && !book.period) updateBook((b) => (b.period = PERIOD_NOW));
   }, [book.company, book.period]);
@@ -659,11 +665,10 @@ export function EmployerView({ inner }: { inner?: boolean } = {}) {
   }, [chain, book.company, book.team]);
   // A wallet employer back in a new tab: every opened month goes in the menu; the page opens
   // an unfinished one, otherwise the next.
-  const placed = useRef<string | null>(null);
   const vault = book.company?.vault;
   useEffect(() => {
-    if (!vault || book.mode !== "wallet" || placed.current === vault) return;
-    placed.current = vault;
+    if (!vault || book.mode !== "wallet" || placed === vault) return;
+    placed = vault;
     void (async () => {
       const vc = new VaultClient(await getRpc(), vault);
       const next = Number(await vc.nextPeriod());
@@ -677,8 +682,20 @@ export function EmployerView({ inner }: { inner?: boolean } = {}) {
         b.months = [...new Set([...(b.months ?? []), ...months])].sort();
         b.period = unfinished ? last : next;
       });
-    })().catch(() => (placed.current = null));
+    })().catch(() => (placed = null));
   }, [vault, book.mode]);
+}
+
+/** `inner`: inside a page that already has the layout and title (a wallet payroll before its company exists). */
+export function EmployerView({ inner }: { inner?: boolean } = {}) {
+  const book = useBook()!;
+  const { chain, error } = useChain();
+  const [activity, setActivity] = useState(false);
+  const [agent, setAgent] = useState(false);
+  const step = stepOf(book, chain);
+  const actors = useActors();
+  useTitle(book.company ? `${book.company.name}: payroll` : "Start a payroll");
+  useEmployerSync(chain);
   // Before the first chain read: the Team step if no offer was sent yet (it needs no chain data), else a skeleton.
   const guess = book.team.some((m) => m.agreementId) ? (book.autoPrepare || book.plan ? 2 : 1) : 0;
   const loading = !!book.company && !chain && guess > 0;
@@ -692,6 +709,7 @@ export function EmployerView({ inner }: { inner?: boolean } = {}) {
   );
   return (
     <div className={inner ? undefined : "wrap"}>
+      {book.mode === "wallet" && book.company && <p className="back"><Go to="/employer">Back to the dashboard</Go></p>}
       {head}
       <Steps at={chain || !book.company ? step : guess} />
       <div>

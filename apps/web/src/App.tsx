@@ -1,12 +1,17 @@
 import { useEffect } from "react";
-import { restoreWallet } from "./lib/wallet.ts";
+import { restoreWallet, useConnection } from "./lib/wallet.ts";
 import { usePath } from "./lib/router.ts";
 import { HowItWorks } from "./components/HowItWorks.tsx";
 import { ProverCheck } from "./pages/ProverCheck.tsx";
 import { HomePage } from "./pages/Home.tsx";
 import { CheckPage, latestPeriod } from "./pages/Check.tsx";
 import { navigate } from "./lib/router.ts";
-import { PayrollPage } from "./pages/Payroll.tsx";
+import { DemoPage, demoInTab } from "./pages/Demo.tsx";
+import { ToDashboard } from "./pages/Dashboard.tsx";
+import { EmployerPage } from "./pages/Employer.tsx";
+import { EmployeePage } from "./pages/Employee.tsx";
+import { AuditorPage } from "./pages/Auditor.tsx";
+import { oldPath } from "./lib/area.ts";
 import { JoinPage } from "./pages/Join.tsx";
 import { Header } from "./components/Header.tsx";
 import { Go, Out, useTitle } from "./components/ui.tsx";
@@ -41,6 +46,10 @@ export function App() {
   useEffect(() => {
     void restoreWallet();
   }, []);
+  const old = oldPath(path, { connected: !!useConnection(), demoOpen: demoInTab() });
+  useEffect(() => {
+    if (old === "/demo") navigate("/demo", true);
+  }, [old]);
   const page = verify ? (
     <CheckPage key={`${verify[1]}-${verify[2]}`} vault={verify[1]!} period={Number(verify[2])} />
   ) : verifyLatest ? (
@@ -51,8 +60,16 @@ export function App() {
     <CheckPage />
   ) : path === "/proof" ? (
     <CheckPage proof />
-  ) : path === "/payroll" || path === "/guest" || path.startsWith("/payroll/") ? (
-    <PayrollPage path={path} />
+  ) : old === "dashboard" ? (
+    <ToDashboard />
+  ) : old ? null : /^\/demo\/?$/.test(path) ? (
+    <DemoPage />
+  ) : /^\/employer(\/payroll)?\/?$/.test(path) ? (
+    <EmployerPage steps={path.startsWith("/employer/payroll")} />
+  ) : /^\/employee\/?$/.test(path) ? (
+    <EmployeePage />
+  ) : /^\/auditor\/?$/.test(path) ? (
+    <AuditorPage />
   ) : path === "/join" ? (
     <JoinPage />
   ) : path === "/how" ? (
@@ -71,6 +88,7 @@ export function App() {
         <p>Test money only. Unaudited code.</p>
         <nav aria-label="More">
           <Go to="/how">How it works</Go>
+          <Go to="/auditor">For auditors</Go>
           <Go to="/prover-check">Prover check</Go>
           <Out href="https://github.com/sarinr/private-payday">Source code</Out>
         </nav>
