@@ -1,6 +1,6 @@
-// Everything the static app needs comes from the repository: the deployments,
-// the saved copies of official runs (check 6 fallback) and the "Try to underpay" data.
-import type { Deployment, SavedRun } from "@payday/core";
+// Everything the static app needs comes from the repository: the deployments and the "Try to underpay"
+// data here, the saved copies of official runs in lib/saved-run.ts.
+import type { Deployment } from "@payday/core";
 import current from "../../../deployments/testnet-demo-v02.json";
 import currentCircle from "../../../deployments/testnet-circle-v02.json";
 import cheat from "../../../deployments/testnet-demo-v02.cheat.json";
@@ -29,10 +29,5 @@ export const CHEAT = cheat as unknown as {
 };
 export const RPC_URL = NEW.network.rpc;
 export const FRIENDBOT_URL = "https://friendbot.stellar.org";
-
-const saved = import.meta.glob("../../../deployments/runs/*.json", { eager: true, import: "default" }) as Record<string, SavedRun>;
-export function savedRun(vault: string, period: number): SavedRun | undefined {
-  return Object.values(saved).find((s) => s.vault === vault && s.period === period);
-}
 
 export { accountLink, contractLink, txLink } from "@payday/core";

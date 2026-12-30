@@ -1,7 +1,7 @@
 // The employer's steps: Team, Money, Payday, Paid. The step comes from the chain, so a reload
 // continues where the payroll is.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultClient, type Run } from "@payday/core";
+import { VaultClient } from "@payday/core";
 import { getRpc } from "../../lib/rpc.ts";
 import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";
 import { clearStart } from "../Payroll.tsx";
@@ -9,6 +9,8 @@ import { useActors } from "../../lib/actors.tsx";
 import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
+import { openedMonths } from "../../lib/months.ts";
+import { stepOf } from "../../lib/steps.ts";
 import { setView } from "../../lib/view.ts";
 import { PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
@@ -17,25 +19,6 @@ import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
 import { AgentPanel } from "./Agent.tsx";
 import { EmployerBackup } from "../../components/EmployerBackup.tsx";
-
-const prevPeriod = (p: number) => (p % 100 === 1 ? p - 89 : p - 1);
-
-/** Which step the payroll is at, from chain. */
-export function stepOf(b: ReturnType<typeof getBook>, c: ChainState | null): number {
-  if (!b?.company || !c) return 0;
-  const offered = b.team.filter((m) => m.agreementId);
-  const signed = offered.filter((m) => c.agreements[m.agreementId!]?.status === 1);
-  // A declined offer is settled: the month goes on with those who signed.
-  const waiting = offered.filter((m) => c.agreements[m.agreementId!]?.status === 0);
-  // A later month starts on Team, to add or leave out workers, until the employer continues.
-  const later = b.mode === "wallet" && !c.run && c.opened;
-  if (later && b.teamReady !== b.period) return 0;
-  const confirmed = later && b.teamReady === b.period;
-  if (!signed.length || (!confirmed && (waiting.length || offered.length < b.team.filter((m) => m.worker).length))) return 0;
-  if (!c.run || c.run.status === 0 || c.run.status === 1) return 1;
-  if (c.run.status === 2) return 2;
-  return 3;
-}
 
 function Approvals({ n, what }: { n: number; what: string }) {
   const a = useActors();
@@ -685,14 +668,9 @@ export function EmployerView({ inner }: { inner?: boolean } = {}) {
       const vc = new VaultClient(await getRpc(), vault);
       const next = Number(await vc.nextPeriod());
       if (!next) return;
-      const months: number[] = [];
-      let lastRun: Run | null = null;
-      for (let p = prevPeriod(next); months.length < 36; p = prevPeriod(p)) {
-        const r = await vc.runOrNull(p);
-        if (!r) break;
-        lastRun ??= r;
-        months.unshift(p);
-      }
+      const runs = await openedMonths(vc);
+      const months = runs.map((r) => Number(r.period));
+      const lastRun = runs.at(-1);
       const last = months.at(-1);
       const unfinished = !!lastRun && (lastRun.status === 0 || lastRun.status === 2);
       updateBook((b) => {

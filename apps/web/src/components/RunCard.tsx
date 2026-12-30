@@ -1,7 +1,8 @@
 // The payroll card (Home and Check) and the seven checks (Check only).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { verifyAnyRun, type Check, type VerificationReport } from "@payday/core";
-import { DEPLOYMENTS, savedRun } from "../config.ts";
+import { DEPLOYMENTS } from "../config.ts";
+import { savedRun } from "../lib/saved-run.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { explain, type Problem } from "../lib/errors.ts";
 import { Addr, Btn, Skel, Tx, amountWith, monthName } from "./kit.tsx";
