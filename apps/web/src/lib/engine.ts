@@ -481,6 +481,10 @@ async function vaultState(rpc: Rpc, vault: string, vk: KeyPair): Promise<Opening
 
 /** Prepares every payment in the browser and signs the plan once (one approval). */
 export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, period: number, onStep: (s: string) => void): Promise<void> {
+  // A plan signed before a reload can still be on its way (a busy network queues it). Wait for it: if it lands,
+  // its payments are the ones kept in this tab, and preparing new ones would not match the signed hashes.
+  const pending = getBook()!.plan?.signed;
+  if (pending && pending.period === period && (await planSignLanded(rpc, pending, onStep))) return;
   const b = getBook()!;
   const vault = b.company!.vault;
   const vc = new VaultClient(rpc, vault);
@@ -509,8 +513,21 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   const kept = await keeper.get(vault);
   await keeper.put(vault, { ...kept, afterPlan: plan.end });
   onStep("Signing the plan…");
-  const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan");
+  const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan", undefined, {
+    onSigned: (hash, until) => updateBook((x) => x.plan && (x.plan.signed = { hash, until, period })),
+  });
   note(who, "Payday prepared and signed", sent.hash);
+}
+
+/** Whether a signed plan transaction went through: asks until it is found or its time limit has passed. */
+async function planSignLanded(rpc: Rpc, tx: { hash: string; until: number }, onStep: (s: string) => void): Promise<boolean> {
+  onStep("Checking on Stellar whether the signed plan went through…");
+  for (;;) {
+    const s = await rpc.txStatus(tx.hash).catch(() => "NOT_FOUND" as const);
+    if (s === "SUCCESS") return true;
+    if (s === "FAILED" || Math.floor(Date.now() / 1000) > tx.until + 10) return false;
+    await new Promise((r) => setTimeout(r, 4000));
+  }
 }
 
 /** Anyone: uploads what is missing and checks the plan until it is armed. Resumes after a reload. */

@@ -48,7 +48,7 @@ export interface Book {
   period?: number;
   payBy?: number;
   /** Prepared payments (public once uploaded): base64 transfer data and hex delta, in plan order. */
-  plan?: { ids: number[]; data: string[]; deltas: string[] };
+  plan?: { ids: number[]; data: string[]; deltas: string[]; signed?: { hash: string; until: number; period: number } };
   /** The employer cleared the employer and vault keys ("Go offline"). */
   offline?: boolean;
   funding?: { source: "stellar" | number; fast?: boolean; burning?: { account: string; nonce: number; fromBlock: number }; burnTx?: string; mintTx?: string };
