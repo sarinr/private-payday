@@ -42,11 +42,18 @@ export interface Seen {
   noaccess?: boolean;
 }
 
+/** An extension that restarts may never answer a question it was asked: give up after `ms`. */
+const within = <T>(p: Promise<T>, ms: number): Promise<T> => {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("no answer")), ms)))]).finally(() => clearTimeout(t));
+};
+
 /**
  * Asks once, or twice when no address comes back: the wallet's API also gives an empty address when it was
  * only slow. Null when the wallet does not answer at all, which says nothing about the account.
  */
-export async function look(p: Probe, pause = 300): Promise<Seen | null> {
+export async function look(asked: Probe, pause = 300, limit = 4000): Promise<Seen | null> {
+  const p: Probe = { answers: () => within(asked.answers(), limit), address: () => within(asked.address(), limit), network: () => within(asked.network(), limit) };
   for (let i = 0; i < 2; i++) {
     if (i) await new Promise((r) => setTimeout(r, pause));
     if (!(await p.answers().catch(() => false))) return null;
