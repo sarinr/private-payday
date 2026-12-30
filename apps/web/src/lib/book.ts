@@ -67,8 +67,8 @@ export interface Book {
   teamReady?: number;
   /** Temporary accounts: the vault's kept opening (JSON), so later months work after RPC drops old events. */
   vaultKept?: string;
-  /** "Get paid": the demo company's stage, so a reload continues it. */
-  demo?: { done?: boolean };
+  /** The demo is finished: "Get paid" when its company has paid; a payroll with temporary accounts when `month` closed. */
+  demo?: { done?: boolean; month?: number };
 }
 
 /** The demo's payroll. The wallet area keeps one per account and factory, and which one is open. */

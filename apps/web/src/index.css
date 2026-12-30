@@ -612,8 +612,6 @@ main { min-height: 100vh; }
 @media (max-width: 400px) { .run-t th:nth-child(1) { width: 38%; } .run-t th:nth-child(2) { width: 17%; } .run-t th:nth-child(3) { width: 19%; } .run-t th, .run-t td { padding-left: 4px; padding-right: 4px; font-size: 14px; } .run-t th:first-child, .run-t td:first-child { padding-left: 12px; } }
 /* Dashboards and the demo's label. */
 .demo-tag { padding: 4px 10px; border: 1.5px solid var(--wait); border-radius: 3px; color: var(--wait); font-size: 14px; font-weight: 650; }
-.top2 nav { align-items: center; }
-@media (max-width: 640px) { .top2 nav .menu { margin-left: auto; } }
 .big3, .two .big3 { color: var(--ink); font-size: 34px; line-height: 1.1; font-weight: 760; letter-spacing: -0.02em; }
 .two .when .big2 { color: var(--ink); }
 .dash-h { margin-top: 40px; }
@@ -635,3 +633,4 @@ main { min-height: 100vh; }
   .jobs-t th:nth-child(1) { width: 40%; } .jobs-t th:nth-child(3) { width: 22%; }
   .audit-t th:nth-child(1) { width: 27%; } .audit-t th:nth-child(3) { width: 25%; }
 }
+.again { margin-top: 8px; margin-bottom: 40px; }

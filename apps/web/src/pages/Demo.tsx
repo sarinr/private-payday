@@ -3,17 +3,20 @@
 import { useState, useSyncExternalStore } from "react";
 import { demoOpen, useBook, setBook } from "../lib/book.ts";
 import { NEW, NEW_CIRCLE } from "../config.ts";
-import { connectWallet, getConnection, useConnection } from "../lib/wallet.ts";
+import { connectWallet, getConnection, isAway, useConnection } from "../lib/wallet.ts";
 import { useView, workerIndex } from "../lib/view.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { read, readJson, remove, write } from "../lib/store.ts";
 import { download } from "../lib/session.ts";
 import { newTempBook } from "../lib/engine.ts";
 import { useJob } from "../lib/job.ts";
+import { useFlying } from "../lib/flight.ts";
+import { clearDemo, demoFinished } from "../lib/demo-data.ts";
 import { Btn, Choice, Panel } from "../components/kit.tsx";
 import { Go, useTitle } from "../components/ui.tsx";
 import { EmployerView } from "./payroll/Employer.tsx";
 import { WorkerView } from "./payroll/Worker.tsx";
+import { Away } from "./Dashboard.tsx";
 import { AuditorView } from "./payroll/Auditor.tsx";
 import { TempGetPaid, WalletGetPaid } from "./payroll/WalletPayroll.tsx";
 
@@ -143,7 +146,19 @@ function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
   );
 }
 
+/** The demo, and a way to a new one once it is finished. */
 export function DemoPage() {
+  const book = useBook();
+  const running = useFlying();
+  return (
+    <>
+      <DemoFlow />
+      {demoFinished(book) && <div className="wrap again"><Btn kind="quiet" disabled={running} onClick={() => { clearDemo(); clearStart(); location.reload(); }} testid="demo-again">Start another demo</Btn></div>}
+    </>
+  );
+}
+
+function DemoFlow() {
   const book = useBook();
   const st = useStart();
   const conn = useConnection();
@@ -159,6 +174,7 @@ export function DemoPage() {
     : "start";
   if (flow === "temp-paid") return <TempGetPaid key="flow" />;
   if (flow === "temp") return <TempPayroll key="flow" />;
+  if (flow === "wallet-paid" && conn && isAway(conn.status)) return <Away status={conn.status} />;
   if (flow === "wallet-paid") return <WalletGetPaid key="flow" onExit={() => { setBook(null); clearStart(); }} />;
   return <Start key="flow" />;
 }
