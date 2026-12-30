@@ -3,15 +3,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { Keypair, Networks, TransactionBuilder, Account, Operation } from "@stellar/stellar-sdk";
 import { TxFailed } from "@payday/core";
+import { t } from "./harness.ts";
 import { explain } from "../src/lib/errors.ts";
-import { messageSignedBy, signedAsBuilt } from "../src/lib/wallet.ts";
+import { WalletError, messageSignedBy, signedAsBuilt } from "../src/lib/wallet.ts";
 
-let n = 0;
-const t = (name: string, fn: () => void) => {
-  fn();
-  n++;
-  console.log(`  ✓ ${name}`);
-};
 const rejected = (code: string, fee = "515027") => new TxFailed(`send_offers: rejected before inclusion: ${code} fee ${fee}`, undefined, undefined, undefined, code);
 
 t("tx_bad_auth whose fee contains 502 is about the account, not the network", () => {
@@ -48,4 +43,14 @@ const msg = "Private Payday: create my private payday keys";
 const sep53 = (k: Keypair) => new Uint8Array(k.sign(Buffer.from(createHash("sha256").update(`Stellar Signed Message:\n${msg}`).digest())));
 t("a SEP-53 message signature by the connected account passes", () => assert.ok(messageSignedBy(msg, sep53(a), a.publicKey())));
 t("a message signature by another account fails", () => assert.ok(!messageSignedBy(msg, sep53(b), a.publicKey())));
-console.log(`\n${n} passed`);
+t("a wallet that can't sign messages is told so, with another way", () => {
+  const p = explain(new WalletError("x", "nomessage"));
+  assert.match(p.message, /This wallet can't sign messages, so it can't create private payday keys/);
+  assert.ok(p.next);
+});
+t("declining is a note, not an error; closing the picker says nothing", () => {
+  const p = explain(new WalletError("x", "rejected"));
+  assert.ok(p.declined && /You declined\. Nothing was sent\./.test(p.message));
+  assert.ok(explain(new WalletError("x", "cancelled")).cancelled);
+});
+t("the wrong network is refused with the next step", () => assert.match(explain(new WalletError("x", "network")).message, /not on Stellar testnet/));
