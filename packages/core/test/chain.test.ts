@@ -1,5 +1,5 @@
 // Network answers: a transaction result is never a network failure, tx_bad_seq builds again,
-// and HTTP 429/502/503/504 are retried only as real status codes.
+// TRY_AGAIN_LATER sends the same signed transaction again, and HTTP 429/502/503/504 are retried only as real status codes.
 import { Account, Contract, Keypair, SorobanDataBuilder, xdr } from "@stellar/stellar-sdk";
 import { check } from "./harness.ts";
 import { Rpc, TxFailed, isTransient, keypairSigner, resultCodeOf } from "../src/chain.ts";
@@ -18,18 +18,19 @@ for (const n of ["502", "503", "504", "429"]) {
 }
 
 /** An Rpc whose server answers sendTransaction from `answers`, one per attempt. */
-function fakeRpc(answers: ("SUCCESS" | "txBadSeq" | "txBadAuth" | "txTooLate")[]) {
+function fakeRpc(answers: ("SUCCESS" | "TRY_AGAIN_LATER" | "txBadSeq" | "txBadAuth" | "txTooLate")[]) {
   const r = new Rpc("http://localhost:1");
   r.passphrase = "Test SDF Network ; September 2015";
+  r.tryAgain = { attempts: 3, delayMs: 1 };
   let seq = 1n;
   const built: string[] = [];
   const s = r.server as unknown as Record<string, unknown>;
   s.getAccount = async (a: string) => new Account(a, String(seq++));
   s.simulateTransaction = async () => ({ id: "1", latestLedger: 1, minResourceFee: "100", transactionData: new SorobanDataBuilder(), result: { auth: [], retval: xdr.ScVal.scvVoid() }, events: [], _parsed: true });
   s.sendTransaction = async (tx: { hash(): Buffer }) => {
-    built.push(tx.hash().toString("hex"));
+    built.push(Buffer.from(tx.hash()).toString("hex"));
     const a = answers.shift()!;
-    return a === "SUCCESS" ? { status: "PENDING", hash: built.at(-1) } : { status: "ERROR", hash: built.at(-1), errorResult: result(a) };
+    return a === "SUCCESS" ? { status: "PENDING", hash: built.at(-1) } : a === "TRY_AGAIN_LATER" ? { status: a, hash: built.at(-1) } : { status: "ERROR", hash: built.at(-1), errorResult: result(a) };
   };
   s.pollTransaction = async () => ({ status: "SUCCESS", ledger: 5, returnValue: xdr.ScVal.scvVoid(), resultXdr: { feeCharged: 100n } });
   return { r, built };
@@ -47,4 +48,15 @@ for (const code of ["txBadAuth", "txTooLate"] as const) {
   const e = await r.send(signer, op, "f").catch((x) => x);
   const want = code === "txBadAuth" ? "tx_bad_auth" : "tx_too_late";
   check(`${want} is sent once and fails with its code`, e instanceof TxFailed && e.resultCode === want && built.length === 1 && !isTransient(e), String(e?.message));
+}
+{
+  const { r, built } = fakeRpc(["TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "SUCCESS"]);
+  const sent = await r.send(signer, op, "f").catch((e) => e);
+  check("TRY_AGAIN_LATER sends the same signed transaction again until the network takes it", !(sent instanceof Error) && built.length === 3 && new Set(built).size === 1, String(sent));
+}
+{
+  const { r, built } = fakeRpc(["TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "SUCCESS"]);
+  const e = await r.send(signer, op, "f").catch((x) => x);
+  const u = (e as { unsettledTx?: { hash: string } })?.unsettledTx;
+  check("a network that stays busy fails after the last attempt, with the hash to check before sending again", e instanceof Error && !(e instanceof TxFailed) && built.length === 4 && u?.hash === built[0], String(e?.message));
 }

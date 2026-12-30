@@ -134,6 +134,8 @@ export class Rpc {
   readonly server: rpc.Server;
   passphrase = "";
   protocol = 0;
+  /** How many times, and how far apart (growing to 4x), a transaction answered TRY_AGAIN_LATER is sent again: about 105 s in all. */
+  tryAgain = { attempts: 12, delayMs: 2500 };
   /** XLM fees charged per signing account, in stroops, for every transaction this client submitted (failed ones too). */
   readonly spent = new Map<string, bigint>();
   /** Fees charged per transaction label, in stroops. */
@@ -273,7 +275,14 @@ export class Rpc {
 
   private async submitSigned(signed: ReturnType<typeof TransactionBuilder.fromXDR>, signer: Signer, label: string, expectFailure: boolean): Promise<Sent> {
     const envelopeBytes = Buffer.from(signed.toXDR(), "base64").length;
-    const sent = await withRetry(label, () => this.server.sendTransaction(signed));
+    let sent = await withRetry(label, () => this.server.sendTransaction(signed));
+    // TRY_AGAIN_LATER: the network's queue was full and it did not take the transaction. Sending the same
+    // signed transaction again is safe: it has one hash and one sequence number, so it applies at most once.
+    for (let i = 1; sent.status === "TRY_AGAIN_LATER" && i <= this.tryAgain.attempts; i++) {
+      await new Promise((r) => setTimeout(r, this.tryAgain.delayMs * Math.min(i, 4)));
+      sent = await withRetry(label, () => this.server.sendTransaction(signed));
+    }
+    if (sent.status === "TRY_AGAIN_LATER") throw new Error(`${label}: the network is busy and did not take the transaction (TRY_AGAIN_LATER)`);
     if (sent.status === "ERROR") {
       const code = resultCodeOf(sent.errorResult);
       throw new TxFailed(`${label}: rejected before inclusion: ${code ?? JSON.stringify(sent.errorResult)}`, undefined, undefined, undefined, code);
