@@ -107,7 +107,13 @@ export async function runDemoCompany(
   if (run && run.status === 0 && now() + toSign() + 30 > Number(run.pay_by) && now() + 10 < Number(run.pay_by)) {
     // Opened before a reload but not funded, and payday is now too close: open it again later.
     say("funding", "Payday came too close while the page reloaded, so the month is opened again with a later payday…");
-    await rpc.send(employer.signer, vc.cancelRunOp(PERIOD_NOW), "cancel_run");
+    try {
+      await rpc.send(employer.signer, vc.cancelRunOp(PERIOD_NOW), "cancel_run");
+    } catch (e) {
+      // #16: the run is no longer Open. A lock sent before the reload was still queued on a busy network and
+      // has landed since: carry on from the run as it is now.
+      if (!/#16\b/.test(String((e as Error).message))) throw e;
+    }
     run = await vc.run(PERIOD_NOW);
   }
   if (!run || run.status === 1) {
