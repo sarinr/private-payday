@@ -143,7 +143,7 @@ function Company({ a, menu }: { a: Access; menu?: React.ReactNode }) {
           {m.rows.length === 0 ? <p className="soft">Nobody was paid this month yet.</p> : (
             <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
               <table className="t fixed-t audit-t">
-                <thead><tr><th scope="col">Worker</th><th scope="col">Paid, {u}</th><th scope="col">Checked by</th><th scope="col">Payment</th></tr></thead>
+                <thead><tr><th scope="col">Worker</th><th scope="col">Paid, {u}</th><th scope="col">Checked</th><th scope="col">Payment</th></tr></thead>
                 <tbody>
                   {m.rows.map((r) => (
                     <tr key={r.agreementId} data-testid="audit-row">

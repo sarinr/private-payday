@@ -630,6 +630,8 @@ main { min-height: 100vh; }
   .months-t th, .months-t td { padding-left: 4px; padding-right: 4px; font-size: 14px; }
   .months-t th:nth-child(1) { width: 29%; } .months-t th:nth-child(2) { width: 18%; } .months-t th:nth-child(3) { width: 23%; } .months-t th:nth-child(4) { width: 14%; }
   .months-t .b { font-size: 14px; }
+  .pay-t th, .pay-t td { white-space: normal !important; padding-left: 2px !important; padding-right: 4px !important; font-size: 14px !important; }
+  .pay-t th:nth-child(1) { width: 23%; } .pay-t th:nth-child(2) { width: 23%; } .pay-t th:nth-child(3) { width: 20%; } .pay-t th:nth-child(4) { width: 23%; }
   .jobs-t th:nth-child(1) { width: 40%; } .jobs-t th:nth-child(3) { width: 22%; }
   .audit-t th:nth-child(1) { width: 27%; } .audit-t th:nth-child(3) { width: 25%; }
 }

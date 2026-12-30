@@ -51,7 +51,7 @@ export function AuditorAccess() {
         {!actors.locked && (
           <>
             <label className="lbl" htmlFor="access-pw">Password for the file, at least {MIN_PASSWORD} characters</label>
-            <input id="access-pw" className="inp" type="password" autoComplete="new-password" value={password} onChange={(e) => { setPassword(e.target.value); setSaved(false); }} data-testid="access-password" />
+            <input id="access-pw" className="inp" autoComplete="off" spellCheck={false} value={password} onChange={(e) => { setPassword(e.target.value); setSaved(false); }} data-testid="access-password" />
             <div className="radios"><label><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} data-testid="access-agree" /> I understand that I can't take this access back</label></div>
           </>
         )}
