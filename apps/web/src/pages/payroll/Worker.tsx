@@ -365,7 +365,7 @@ export function MyPay({ who, keys, jobs, others, onUnlock, unlockJob, wallet, ba
       </div>
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
         <table className="t plain fixed-t pay-t">
-          <thead><tr><th scope="col">Month</th><th scope="col">Type</th><th scope="col">With</th><th scope="col">Amount</th><th scope="col">Transaction</th></tr></thead>
+          <thead><tr><th scope="col">Month</th><th scope="col">Type</th><th scope="col">With</th><th scope="col">Amount</th><th scope="col">Link</th></tr></thead>
           <tbody>
             {pay === null ? (
               <tr><td><Skel w={100} /></td><td><Skel w={70} /></td><td><Skel w={100} /></td><td><Skel w={80} /></td><td><Skel w={40} /></td></tr>

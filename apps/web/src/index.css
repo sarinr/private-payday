@@ -615,6 +615,7 @@ main { min-height: 100vh; }
 .top2 nav { align-items: center; }
 @media (max-width: 640px) { .top2 nav .menu { margin-left: auto; } }
 .big3, .two .big3 { color: var(--ink); font-size: 34px; line-height: 1.1; font-weight: 760; letter-spacing: -0.02em; }
+.two .when .big2 { color: var(--ink); }
 .dash-h { margin-top: 40px; }
 .dash-note { margin-top: 12px; }
 .back { margin-top: 24px; }
@@ -624,9 +625,11 @@ main { min-height: 100vh; }
 .big3 + .soft, .when + .soft { margin-top: 6px; }
 @media (max-width: 640px) {
   .months-t th, .months-t td, .jobs-t th, .jobs-t td, .audit-t th, .audit-t td { white-space: normal !important; }
-  .months-t .b { white-space: normal; text-align: left; }
+  .months-t .b, .months-t .b * { white-space: normal; text-align: left; }
   .dash-t th:nth-child(1) { width: 38%; }
-  .months-t th:nth-child(1) { width: 27%; } .months-t th:nth-child(2) { width: 20%; } .months-t th:nth-child(3) { width: 23%; } .months-t th:nth-child(4) { width: 13%; }
+  .months-t th, .months-t td { padding-left: 4px; padding-right: 4px; font-size: 14px; }
+  .months-t th:nth-child(1) { width: 29%; } .months-t th:nth-child(2) { width: 18%; } .months-t th:nth-child(3) { width: 23%; } .months-t th:nth-child(4) { width: 14%; }
+  .months-t .b { font-size: 14px; }
   .jobs-t th:nth-child(1) { width: 40%; } .jobs-t th:nth-child(3) { width: 22%; }
   .audit-t th:nth-child(1) { width: 27%; } .audit-t th:nth-child(3) { width: 25%; }
 }

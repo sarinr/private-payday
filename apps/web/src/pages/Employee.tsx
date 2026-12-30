@@ -75,6 +75,7 @@ function Area({ c }: { c: Connection }) {
   const s = useRoles(c.address, true)!;
   const companies = s.roles.employee;
   const [tick, setTick] = useState(0);
+  const [adding, setAdding] = useState(false);
   const { jobs, failed } = useJobs(c.address, companies, tick);
   useLastRole(c.address, "employee", companies.length > 0);
   if (!companies.length) return s.status === "ready" ? <NoCompany c={c} role="employee" /> : <RolesPending s={s} title="My pay" />;
@@ -99,13 +100,13 @@ function Area({ c }: { c: Connection }) {
           </tbody>
         </table>
       </div>
-      <p className="soft small dash-note">{failed ? "Stellar testnet did not answer. The page keeps trying." : "A company is missing? Open your invite link once to add the company here."}</p>
+      <p className="soft small dash-note">{failed ? "Stellar testnet did not answer. The page keeps trying." : <>A company is missing? Open your invite link once to add the company here. {!adding && <Btn kind="link" onClick={() => setAdding(true)} testid="invite-add-company">Paste the link</Btn>}</>}</p>
+      {adding && <InvitePanel />}
       {tokens.map((f) => {
         const known = companies.filter((x) => x.factory === f).map((x) => jobs[x.vault]);
         if (known.some((j) => !j)) return failed ? null : <SkelPanel key={f} rows={2} />;
         return <TokenPay key={f} d={depOf(f)} jobs={known as Job[]} onChange={() => setTick((n) => n + 1)} title={tokens.length > 1} />;
       })}
-      <div className="dash-h"><InvitePanel /></div>
     </div>
   );
 }
@@ -136,7 +137,7 @@ function TokenPay({ d, jobs, onChange, title }: { d: Deployment; jobs: Job[]; on
   const paying = jobs.filter((j) => j.state === "signed" || j.state === "ended");
   if (!me || (!offers.length && !paying.length)) return null;
   return (
-    <section className="pay-area dash-h" aria-label={`Pay in ${unit(d)}`}>
+    <section className="dash-h" aria-label={`Pay in ${unit(d)}`}>
       {title && <h2 className="h3">{unit(d)}</h2>}
       {offers.length > 0 && !acct ? (
         <Panel testid="offer-locked" job={unlockJob} foot={SIGN_WARNING} action={<Btn onClick={unlock} loading={!!unlockJob.busy || !!keys} wallet testid="unlock-offer">{offers.length === 1 ? "Unlock my offer" : "Unlock my offers"}</Btn>}>
