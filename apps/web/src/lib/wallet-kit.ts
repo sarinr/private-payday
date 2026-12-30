@@ -1,8 +1,8 @@
 // Stellar Wallets Kit 2.8.0 (Creit Tech, MIT) with its own picker, in this site's colours.
 import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit/sdk";
-import { KitEventType, Networks } from "@creit.tech/stellar-wallets-kit/types";
+import { Networks, type ModuleInterface } from "@creit.tech/stellar-wallets-kit/types";
 import { activeAddress, closeEvent } from "@creit.tech/stellar-wallets-kit/state";
-import { VarialModule, VARIAL_ID } from "@creit.tech/stellar-wallets-kit/modules/varial";
+import { VarialModule } from "@creit.tech/stellar-wallets-kit/modules/varial";
 import { xBullModule } from "@creit.tech/stellar-wallets-kit/modules/xbull";
 import { HanaModule } from "@creit.tech/stellar-wallets-kit/modules/hana";
 import { BitgetModule } from "@creit.tech/stellar-wallets-kit/modules/bitget";
@@ -13,6 +13,7 @@ import { KleverModule } from "@creit.tech/stellar-wallets-kit/modules/klever";
 import { OneKeyModule } from "@creit.tech/stellar-wallets-kit/modules/onekey";
 import { ScopulyModule } from "@creit.tech/stellar-wallets-kit/modules/scopuly";
 import { NETWORK_PASSPHRASE, WalletError, type SavedWallet, type WalletAdapter, type WalletCheck } from "./wallet.ts";
+import { look, silentProbe, standing, watch, type Probe } from "./wallet-watch.ts";
 
 /** Night shift, the site's only colour scheme. */
 const THEME = {
@@ -68,6 +69,14 @@ export function kitAdapter(): WalletAdapter {
   Object.defineProperty(xbull, "isAvailable", { value: async () => !!(window as { xBullSDK?: unknown }).xBullSDK });
   StellarWalletsKit.init({ modules, network: Networks.TESTNET, theme: THEME, authModal: { showInstallLabel: true, hideUnsupportedWallets: false } });
   const byId = (id: string) => modules.find((m) => m.productId === id);
+  const selected = () => {
+    const id = selectedId();
+    return id ? byId(id) : undefined;
+  };
+  const probeOf = (id: string | undefined): Probe | null => {
+    const m = id ? byId(id) : undefined;
+    return m ? silentProbe(m) : null;
+  };
   return {
     saved(): SavedWallet | null {
       try {
@@ -124,20 +133,15 @@ export function kitAdapter(): WalletAdapter {
       if (!m) return "missing";
       StellarWalletsKit.setWallet(w.id);
       if (!(await m.isAvailable().catch(() => false))) return "missing";
-      // Only Varial can say its account and network without a prompt; the
-      // others are checked at their first signature.
-      if (w.id !== VARIAL_ID) return "ok";
-      const v = m as VarialModule;
-      const addr = await v.getAddress({ skipRequestAccess: true }).then((r) => r.address, () => "");
-      if (!addr) return "locked";
-      if (addr !== w.address) return "other";
-      const net = await v.getNetwork().then((r) => r.networkPassphrase, () => undefined);
-      return net && net !== NETWORK_PASSPHRASE ? "network" : "ok";
+      const probe = probeOf(w.id);
+      if (!probe) return "ok";
+      const seen = await look(probe);
+      return seen ? (standing(w.address, seen) ?? "missing") : "missing";
     },
-    // The Kit's getAddress answers from its own memory. Varial can say its current account.
     async address() {
       try {
-        if (selectedId() === VARIAL_ID) return (await (byId(VARIAL_ID) as VarialModule).getAddress({ skipRequestAccess: true })).address;
+        const probe = probeOf(selectedId());
+        if (probe) return await probe.address();
         return (await StellarWalletsKit.getAddress()).address;
       } catch {
         return undefined;
@@ -145,7 +149,8 @@ export function kitAdapter(): WalletAdapter {
     },
     async network() {
       try {
-        if (selectedId() === VARIAL_ID) return (await (byId(VARIAL_ID) as VarialModule).getNetwork()).networkPassphrase;
+        const probe = probeOf(selectedId());
+        if (probe) return await probe.network();
         return (await StellarWalletsKit.getNetwork()).networkPassphrase;
       } catch {
         return undefined;
@@ -165,6 +170,13 @@ export function kitAdapter(): WalletAdapter {
         fail(e);
       }
     },
+    async requestAccess() {
+      try {
+        return (await StellarWalletsKit.selectedModule.getAddress()).address;
+      } catch (e) {
+        fail(e);
+      }
+    },
     adopt(w) {
       // The Kit keeps and saves its own copy of the address.
       activeAddress.value = w.address;
@@ -179,23 +191,16 @@ export function kitAdapter(): WalletAdapter {
       }
     },
     onChange(cb) {
-      const off = StellarWalletsKit.on(KitEventType.STATE_UPDATED, (ev) => cb({ address: ev.payload?.address ?? undefined, network: ev.payload?.networkPassphrase }));
-      // The Kit reports only its own state: ask Varial itself when the page gets focus, and every few seconds.
-      const ask = async () => {
-        if (document.hidden || selectedId() !== VARIAL_ID) return;
-        const v = byId(VARIAL_ID) as VarialModule;
-        const address = await v.getAddress({ skipRequestAccess: true }).then((r) => r.address, () => undefined);
-        const network = await v.getNetwork().then((r) => r.networkPassphrase, () => undefined);
-        if (address || network) cb({ address, network });
-      };
-      const t = setInterval(() => void ask(), 3000);
-      window.addEventListener("focus", ask);
-      document.addEventListener("visibilitychange", ask);
+      const stop = watch(() => probeOf(selectedId()), cb);
+      let live = true;
+      for (const m of modules as ModuleInterface[]) {
+        m.onChange?.((e) => {
+          if (live && selected() === m && !e.error && e.address) cb({ address: e.address, network: e.networkPassphrase });
+        });
+      }
       return () => {
-        off();
-        clearInterval(t);
-        window.removeEventListener("focus", ask);
-        document.removeEventListener("visibilitychange", ask);
+        live = false;
+        stop();
       };
     },
   };

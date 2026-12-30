@@ -2,6 +2,7 @@
 // The test sets window.__testWallet before the page loads.
 import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import { WalletError, type SavedWallet, type WalletAdapter } from "./wallet.ts";
+import { look, standing, watch, type Probe, type Seen } from "./wallet-watch.ts";
 
 const SAVED = "payday.testwallet.saved";
 
@@ -11,9 +12,11 @@ interface TestWalletConfig {
   signsMessages: boolean;
   /** Reject the next N signature requests. */
   rejectNext?: number;
-  /** The wallet is locked: it gives no address until unlocked. */
+  /** The wallet is locked: it gives an empty address until unlocked. */
   locked?: boolean;
-  /** Like Varial: the page can read the current account. Otherwise, like other Kit wallets, only the one saved at connection. */
+  /** Accounts that approved this site; the wallet gives an empty address for any other. Without it, all did. */
+  approved?: string[];
+  /** The page can ask for the current account without a popup. Otherwise only the one saved at connection is known. */
   live?: boolean;
 }
 
@@ -32,15 +35,21 @@ export function testAdapter(): WalletAdapter {
     if (!window.__testWallet) throw new WalletError("The test wallet is not set up.", "unavailable");
     return window.__testWallet;
   };
-  let listener: ((s: { address?: string; network?: string }) => void) | null = null;
+  let listener: ((s: Seen) => void) | null = null;
   const live = () => Keypair.fromSecret(cfg().secret).publicKey();
+  const approved = () => !cfg().approved || cfg().approved!.includes(live());
+  const probe: Probe = {
+    answers: async () => !!window.__testWallet,
+    address: async () => (cfg().locked || !approved() ? "" : live()),
+    network: async () => cfg().network,
+  };
   // The Kit keeps the address of the connection in its own memory.
   let remembered: string | undefined;
   window.__testWalletChange = (s) => {
     const c = cfg();
     if (s.secret) c.secret = s.secret;
     if (s.network) c.network = s.network;
-    if (!s.silent) listener?.({ address: live(), network: c.network });
+    if (!s.silent) listener?.(approved() && !c.locked ? { address: live(), network: c.network } : { network: c.network, noaccess: true });
   };
   const maybeReject = () => {
     const c = cfg();
@@ -65,14 +74,11 @@ export function testAdapter(): WalletAdapter {
       return { id: "test", name: "Test wallet", address: remembered };
     },
     async check(w) {
-      const c = window.__testWallet;
-      if (!c) return "missing";
-      if (c.locked) return "locked";
-      if (Keypair.fromSecret(c.secret).publicKey() !== w.address) return "other";
-      return c.network === "Test SDF Network ; September 2015" ? "ok" : "network";
+      const seen = await look(probe, 50);
+      return seen ? (standing(w.address, seen) ?? "missing") : "missing";
     },
     async address() {
-      return cfg().live ? live() : remembered;
+      return cfg().live ? probe.address() : remembered;
     },
     async network() {
       return cfg().network;
@@ -102,19 +108,23 @@ export function testAdapter(): WalletAdapter {
       const sig = Keypair.fromSecret(c.secret).sign(hash(Buffer.from(`Stellar Signed Message:\n${message}`)));
       return Buffer.from(sig).toString("base64");
     },
+    async requestAccess() {
+      maybeReject();
+      const c = cfg();
+      c.locked = false;
+      if (c.approved && !approved()) c.approved.push(live());
+      return live();
+    },
     adopt(w) {
       remembered = w.address;
     },
     async disconnect() {},
     onChange(cb) {
       listener = cb;
-      // Like the page's Varial watcher: the current account, read every second.
-      const t = setInterval(() => {
-        if (window.__testWallet?.live) cb({ address: live(), network: cfg().network });
-      }, 1000);
+      const stop = watch(() => (window.__testWallet?.live ? probe : null), cb, 1000);
       return () => {
         listener = null;
-        clearInterval(t);
+        stop();
       };
     },
   };

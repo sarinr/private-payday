@@ -2,7 +2,7 @@
 // signed twice and compared. Keys stay in this module's memory only.
 import { confidentialAccount, pointBytes, type Rpc } from "@payday/core";
 import { WalletKeys, keyMessage, sameBytes, signatureBytes } from "./keys.ts";
-import { getConnection, messageSignedBy, onAway, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
+import { getConnection, isAway, messageSignedBy, onAway, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
 import { read, write } from "./store.ts";
 
 /** The connected account's keys, one set per token. */
@@ -58,7 +58,8 @@ export async function createKeys(c: Connection, token: string, rpc: Rpc): Promis
 
 function hold(address: string, token: string, keys: WalletKeys) {
   // An account that was disconnected while its wallet was signing keeps nothing.
-  if (getConnection()?.address !== address) return;
+  const c = getConnection();
+  if (c?.address !== address || isAway(c.status)) return;
   if (held?.address !== address) held = { address, keys: new Map() };
   held.keys.set(token, keys);
   heldSubs.forEach((s) => s());

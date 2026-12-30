@@ -3,15 +3,16 @@ import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 import { t } from "./harness.ts";
 import { getBook, moveWalletBook, newPageLoad, openCompany, setBook, updateBook } from "../src/lib/book.ts";
-import { connectWallet, disconnectWallet, getConnection, useThisAccount } from "../src/lib/wallet.ts";
+import { connectThisAccount, connectWallet, disconnectWallet, getConnection, recheckWallet, useThisAccount } from "../src/lib/wallet.ts";
 import { createKeys, heldKeys } from "../src/lib/wallet-keys.ts";
 import "../src/lib/wallet-test.ts";
 
 const A = Keypair.random();
 const B = Keypair.random();
 const TESTNET = "Test SDF Network ; September 2015";
-const testWallet = { secret: A.secret(), network: TESTNET, signsMessages: true };
-Object.assign(globalThis, { window: { __testWallet: testWallet } });
+const testWallet: { secret: string; network: string; signsMessages: boolean; approved?: string[]; locked?: boolean; rejectNext?: number } = { secret: A.secret(), network: TESTNET, signsMessages: true };
+const events = { addEventListener() {}, removeEventListener() {} };
+Object.assign(globalThis, { window: { __testWallet: testWallet, ...events }, document: { hidden: false, ...events } });
 
 await t("a wallet payroll that was open before the update continues", async () => {
   await connectWallet();
@@ -50,6 +51,51 @@ await t("the wallet moves to another account: the keys leave memory before anyon
   window.__testWalletChange!({ secret: B.secret() });
   assert.equal(getConnection()?.status, "other");
   assert.equal(heldKeys(A.publicKey(), TOKEN), null);
+});
+await t("an account that has not approved this site: keys dropped, nothing cleared, and it goes on when the person switches back", async () => {
+  window.__testWalletChange!({ secret: A.secret() });
+  assert.equal(getConnection()?.status, "ok");
+  await createKeys(getConnection()!, TOKEN, rpc);
+  testWallet.approved = [A.publicKey()];
+  window.__testWalletChange!({ secret: B.secret() });
+  assert.equal(getConnection()?.status, "noaccess");
+  assert.equal(getConnection()?.address, A.publicKey());
+  assert.equal(heldKeys(A.publicKey(), TOKEN), null);
+  // A transaction already sent keeps its record in the payroll.
+  assert.ok(getBook());
+  updateBook((b) => (b.payBy = 7));
+  await assert.rejects(createKeys(getConnection()!, TOKEN, rpc), /another account/);
+  window.__testWalletChange!({ secret: A.secret() });
+  assert.equal(getConnection()?.status, "ok");
+  assert.equal(getBook()?.payBy, 7);
+});
+await t("a locked wallet is the same state, also when the page loads", async () => {
+  testWallet.locked = true;
+  await recheckWallet();
+  assert.equal(getConnection()?.status, "noaccess");
+});
+await t("connect this account: the same account goes on; declining changes nothing", async () => {
+  testWallet.rejectNext = 1;
+  await assert.rejects(connectThisAccount(), /declined/);
+  assert.equal(getConnection()?.status, "noaccess");
+  await connectThisAccount();
+  assert.equal(getConnection()?.status, "ok");
+  assert.ok(getBook());
+});
+await t("connect this account: another one becomes the connected account", async () => {
+  window.__testWalletChange!({ secret: B.secret() });
+  assert.equal(getConnection()?.status, "noaccess");
+  await connectThisAccount();
+  assert.equal(getConnection()?.address, B.publicKey());
+  assert.equal(getBook(), null);
+  assert.deepEqual(kept(), []);
+  // Back to the state before: A connected, the wallet on B, which is approved.
+  await disconnectWallet();
+  window.__testWallet!.secret = A.secret();
+  await connectWallet();
+  setBook({ version: 2, mode: "wallet", task: "pay", factory: "F1", employer: { address: A.publicKey() }, workers: [], team: [] });
+  window.__testWalletChange!({ secret: B.secret() });
+  assert.equal(getConnection()?.status, "other");
 });
 await t("using the new account: no payroll and no keys of the old one, and its late steps change nothing", async () => {
   await useThisAccount();

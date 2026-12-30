@@ -5,8 +5,9 @@ import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import type { Signer } from "@payday/core";
 import { clearProblem } from "./problem.ts";
 import { remove, write } from "./store.ts";
+import { TESTNET, standing, type Seen } from "./wallet-watch.ts";
 
-export const NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
+export const NETWORK_PASSPHRASE = TESTNET;
 
 export interface SavedWallet {
   id: string;
@@ -14,8 +15,13 @@ export interface SavedWallet {
   address: string;
 }
 
-/** What a silent check on load found: no popup is ever opened for it. */
-export type WalletCheck = "ok" | "locked" | "missing" | "other" | "network";
+/**
+ * What a silent check found: no popup is ever opened for it. "noaccess": the wallet gives no address,
+ * because it is locked or its current account has not approved this site (it does not say which).
+ */
+export type WalletCheck = "ok" | "noaccess" | "missing" | "other" | "network";
+/** The connected account is not the one the wallet is on, as far as the page can tell. */
+export const isAway = (s: Connection["status"]) => s === "other" || s === "noaccess";
 
 export interface WalletAdapter {
   /** The wallet and address saved by the last connection, read without prompting. */
@@ -32,8 +38,10 @@ export interface WalletAdapter {
   disconnect(): Promise<void>;
   /** Makes `address` the connected account (the wallet switched to it). */
   adopt(w: SavedWallet): void;
-  /** Called when the wallet reports another account or network. */
-  onChange(cb: (s: { address?: string; network?: string }) => void): () => void;
+  /** Asks the wallet for access to its current account. Opens its popup: only after a click. */
+  requestAccess(): Promise<string>;
+  /** Called with what the wallet says about its account and network, whenever the page can see it. */
+  onChange(cb: (s: Seen) => void): () => void;
 }
 
 export class WalletError extends Error {
@@ -112,18 +120,13 @@ function listen(a: WalletAdapter) {
   unlisten?.();
   unlisten = a.onChange((s) => {
     const cur = getConnection();
-    if (!cur) return;
-    const address = s.address && s.address !== cur.address ? s.address : undefined;
-    const network = s.network && s.network !== NETWORK_PASSPHRASE ? s.network : undefined;
-    if (address || network) {
-      changed = { address, network };
-      // The wallet is on another account: the keys of this one leave the page at once.
-      if (address && cur.status !== "other") for (const cb of awaySubs) cb();
-      setConnection({ ...cur, status: address ? "other" : "network" });
-    } else if (changed) {
-      changed = null;
-      setConnection({ ...cur, status: "ok" });
-    }
+    const now = cur && standing(cur.address, s);
+    if (!cur || !now) return;
+    changed = now === "ok" ? null : { address: now === "other" ? s.address : undefined, network: now === "network" ? s.network : undefined };
+    if (now === cur.status) return;
+    // The wallet left this account: its keys leave the page at once.
+    if (isAway(now) && !isAway(cur.status)) for (const cb of awaySubs) cb();
+    setConnection({ ...cur, status: now });
   });
 }
 
@@ -164,6 +167,15 @@ export async function recheckWallet(): Promise<void> {
   if (getConnection() === c) setConnection({ ...c, status });
 }
 
+/** "Connect this account": asks the wallet for access to the account it is on, then uses that account. */
+export async function connectThisAccount(): Promise<void> {
+  const c = conn;
+  if (!c) return;
+  const address = await (await adapter()).requestAccess();
+  if (address === c.address) return recheckWallet();
+  await useThisAccount(address);
+}
+
 /** Set when the wallet switched account or network after connecting: flows stop on it. */
 let changed: { address?: string; network?: string } | null = null;
 export function walletChange() {
@@ -177,11 +189,11 @@ export function clearWalletChange() {
  * The wallet switched account and the person keeps the new one: everything of the old account
  * (keys, payroll in this tab) is cleared first, as on disconnect, so two accounts never mix.
  */
-export async function useThisAccount(): Promise<void> {
+export async function useThisAccount(granted?: string): Promise<void> {
   const c = conn;
   if (!c) return;
   const a = await adapter();
-  const address = changed?.address ?? (await a.address().catch(() => undefined));
+  const address = granted ?? changed?.address ?? (await a.address().catch(() => undefined));
   if (!address || address === c.address) return recheckWallet();
   for (const cb of disconnectSubs) cb();
   changed = null;
@@ -252,7 +264,7 @@ async function guard(c: Connection) {
   const a = await adapter();
   const [addr, net] = await Promise.all([a.address().catch(() => undefined), a.network().catch(() => undefined)]);
   if (changed?.network || (net && net !== NETWORK_PASSPHRASE)) throw new WalletError("Your wallet switched away from Stellar testnet. Switch back to Testnet to go on.", "network");
-  if (changed?.address || (addr && addr !== c.address)) throw new WalletError(`Your wallet switched to another account. Switch back to ${shortAddress(c.address)} to go on.`, "account");
+  if (changed?.address || conn?.status === "noaccess" || (addr && addr !== c.address)) throw new WalletError(`Your wallet switched to another account. Switch back to ${shortAddress(c.address)} to go on.`, "account");
 }
 
 export const signedByOther = (c: Connection) => new WalletError(`Your wallet signed with another account. Switch to ${shortAddress(c.address)} and try again.`, "account");
