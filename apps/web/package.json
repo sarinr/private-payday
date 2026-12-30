@@ -9,7 +9,7 @@
     "build": "node scripts/copy-bb.mjs && node scripts/stellar-toml.mjs && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "tsx test/run.ts",
+    "test": "node test/main.mjs",
     "test:e2e": "playwright test --project quick",
     "test:full": "playwright test --project full --project smoke-firefox --project smoke-safari --project smoke-phone",
     "check:host": "node scripts/check-host-limits.mjs",

@@ -1,4 +1,4 @@
-import type { Book } from "./book.ts";
+import type { Book, Member } from "./book.ts";
 import type { ChainState } from "./chain-state.ts";
 
 /** Which step the payroll is at, from chain. */
@@ -16,4 +16,43 @@ export function stepOf(b: Book | null, c: ChainState | null): number {
   if (!c.run || c.run.status === 0 || c.run.status === 1) return 1;
   if (c.run.status === 2) return 2;
   return 3;
+}
+
+export type MemberState = "invited" | "joined" | "offered" | "signed" | "declined";
+
+/** Where one member of the team is, from the chain. */
+export function memberState(m: Member, c: ChainState | null): MemberState {
+  const a = m.agreementId ? c?.agreements[m.agreementId] : undefined;
+  if (a?.status === 1) return "signed";
+  if (a?.status === 2) return "declined";
+  if (m.agreementId) return "offered";
+  return m.worker || (m.invite && c?.joins[m.invite]?.length) ? "joined" : "invited";
+}
+
+export function teamCounts(b: Book, c: ChainState | null): Record<MemberState, number> {
+  const n = { invited: 0, joined: 0, offered: 0, signed: 0, declined: 0 };
+  for (const m of b.team) n[memberState(m, c)]++;
+  return n;
+}
+
+/** The dashboard's one main button, and a sentence about where the month is. */
+export function nextStep(b: Book, c: ChainState, month: string, now: number): { text: string; note: string } {
+  const step = stepOf(b, c);
+  if (step === 0) {
+    const n = teamCounts(b, c);
+    const ready = b.team.filter((m) => m.worker && !m.agreementId).length;
+    if (ready) return { text: ready === 1 ? "Send the offer" : `Send ${ready} offers`, note: "Workers joined and wait for an offer." };
+    if (n.joined) return { text: "Confirm who joined", note: "Check the address before you send an offer." };
+    if (n.offered) return { text: "Open the team", note: `Waiting for ${n.offered === 1 ? "1 signature" : `${n.offered} signatures`}.` };
+    if (n.signed) return { text: `Continue to ${month}`, note: "The team carries over. You can add workers first." };
+    return { text: "Add a worker", note: n.invited ? "Waiting for workers to join from their invite links." : "Workers join from an invite link." };
+  }
+  if (step === 1) return { text: `Lock ${month}'s pay`, note: "Everyone who gets paid this month has signed." };
+  if (step === 2) {
+    const due = now >= Number(c.run!.pay_by);
+    if (c.plan && c.plan.armed_at > 0n) return due ? { text: "Pay now", note: "Payday is open." } : { text: "Open payday", note: "Payday is set. The payments can't be changed." };
+    if (c.plan) return { text: "Finish payday", note: "The plan is signed. Its payments still need to be checked." };
+    return due || c.run!.settled > 0 ? { text: "Pay now", note: "This month is paid one payment at a time." } : { text: "Prepare payday", note: "The money is locked." };
+  }
+  return { text: "Open the payments", note: `Everyone is paid for ${month}.` };
 }

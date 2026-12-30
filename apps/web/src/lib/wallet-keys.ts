@@ -2,17 +2,19 @@
 // signed twice and compared. Keys stay in this module's memory only.
 import { confidentialAccount, pointBytes, type Rpc } from "@payday/core";
 import { WalletKeys, keyMessage, sameBytes, signatureBytes } from "./keys.ts";
-import { messageSignedBy, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
+import { getConnection, messageSignedBy, onAway, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
 import { read, write } from "./store.ts";
 
-let held: { address: string; token: string; keys: WalletKeys } | null = null;
+/** The connected account's keys, one set per token. */
+let held: { address: string; keys: Map<string, WalletKeys> } | null = null;
 const heldSubs = new Set<() => void>();
 onDisconnect(() => forgetKeys());
+onAway(() => forgetKeys());
 
 export class KeysRefused extends Error {}
 
 export function heldKeys(address: string, token: string): WalletKeys | null {
-  return held && held.address === address && held.token === token ? held.keys : null;
+  return held?.address === address ? (held.keys.get(token) ?? null) : null;
 }
 
 export function forgetKeys() {
@@ -50,9 +52,35 @@ export async function createKeys(c: Connection, token: string, rpc: Rpc): Promis
   }
   const keys = await WalletKeys.from(a, token);
   if (!messageSignedBy(msg, a, c.address) && !(await registeredWith(rpc, token, c.address, keys))) throw signedByOther(c);
-  held = { address: c.address, token, keys };
-  heldSubs.forEach((s) => s());
+  hold(c.address, token, keys);
   return keys;
+}
+
+function hold(address: string, token: string, keys: WalletKeys) {
+  // An account that was disconnected while its wallet was signing keeps nothing.
+  if (getConnection()?.address !== address) return;
+  if (held?.address !== address) held = { address, keys: new Map() };
+  held.keys.set(token, keys);
+  heldSubs.forEach((s) => s());
+}
+
+/**
+ * "Find my company": one key message for this token, then the only address the wallet's company can have.
+ * The keys are kept only when the company exists, which also shows that this wallet always makes the same ones.
+ */
+export async function keysOfCompany(c: Connection, token: string, exists: (keys: WalletKeys) => Promise<string | null>): Promise<string | null> {
+  const have = heldKeys(c.address, token);
+  if (have) return exists(have);
+  const msg = keyMessage(token);
+  const sig = signatureBytes(await signMessageWith(c, msg));
+  if (!messageSignedBy(msg, sig, c.address)) throw signedByOther(c);
+  const keys = await WalletKeys.from(sig, token);
+  const vault = await exists(keys);
+  if (vault) {
+    write("local", `payday.keycheck.${c.address}.${token}`, "same");
+    hold(c.address, token, keys);
+  }
+  return vault;
 }
 
 async function registeredWith(rpc: Rpc, token: string, address: string, keys: WalletKeys): Promise<boolean> {

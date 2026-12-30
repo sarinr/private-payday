@@ -10,21 +10,28 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export const toJson = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? { $b: x.toString(16) } : x));
 export const fromJson = <T>(s: string): T => JSON.parse(s, (_k, x) => (x && typeof x === "object" && typeof x.$b === "string" ? BigInt(`0x${x.$b}`) : x)) as T;
 
-export async function seal(keys: WalletKeys, label: string, value: unknown): Promise<string> {
+export async function sealWith(key: CryptoKey, value: unknown): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keys.storeKey(label), new TextEncoder().encode(toJson(value))));
-  return `${b64(iv)}.${b64(ct)}`;
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(toJson(value))));
+  // In pieces: a long list of payments is more than one call takes as arguments.
+  let bin = "";
+  for (let i = 0; i < ct.length; i += 8192) bin += String.fromCharCode(...ct.subarray(i, i + 8192));
+  return `${b64(iv)}.${btoa(bin)}`;
 }
 
-export async function unseal<T>(keys: WalletKeys, label: string, text: string): Promise<T | null> {
+/** The value, or null when the key is not the one it was sealed with. */
+export async function openWith<T>(key: CryptoKey, text: string): Promise<T | null> {
   try {
     const [iv, ct] = text.split(".");
-    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv!) }, await keys.storeKey(label), unb64(ct!));
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv!) }, key, unb64(ct!));
     return fromJson<T>(new TextDecoder().decode(pt));
   } catch {
     return null;
   }
 }
+
+export const seal = async (keys: WalletKeys, label: string, value: unknown) => sealWith(await keys.storeKey(label), value);
+export const unseal = async <T>(keys: WalletKeys, label: string, text: string) => openWith<T>(await keys.storeKey(label), text);
 
 const slot = (label: string) => `payday.keep.v1.${label}`;
 

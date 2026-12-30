@@ -117,6 +117,8 @@ function listen(a: WalletAdapter) {
     const network = s.network && s.network !== NETWORK_PASSPHRASE ? s.network : undefined;
     if (address || network) {
       changed = { address, network };
+      // The wallet is on another account: the keys of this one leave the page at once.
+      if (address && cur.status !== "other") for (const cb of awaySubs) cb();
       setConnection({ ...cur, status: address ? "other" : "network" });
     } else if (changed) {
       changed = null;
@@ -186,7 +188,17 @@ export async function useThisAccount(): Promise<void> {
   const w = { id: c.walletId, name: c.walletName, address };
   a.adopt(w);
   if (import.meta.env.MODE === "wallet-test") write("local", TEST_SAVED, JSON.stringify(w));
-  setConnection({ ...c, address, status: await a.check(w).catch(() => "missing" as const) });
+  setConnection({ ...c, address, status: "checking" });
+  startAgain();
+}
+
+/** A new page load drops everything the old account had in memory, also a step that was still running. */
+const startAgain = () => typeof location !== "undefined" && location.reload();
+
+const awaySubs = new Set<() => void>();
+/** Called when the wallet moves to another account while the page is open. */
+export function onAway(cb: () => void) {
+  awaySubs.add(cb);
 }
 
 const disconnectSubs = new Set<() => void>();
@@ -196,13 +208,14 @@ export function onDisconnect(cb: () => void) {
 }
 
 export async function disconnectWallet() {
-  const a = await adapter();
-  await a.disconnect().catch(() => undefined);
-  if (import.meta.env.MODE === "wallet-test") remove("local", TEST_SAVED);
+  // Off the screen first; the wallet's own disconnect may take a moment.
   unlisten?.();
   changed = null;
   for (const cb of disconnectSubs) cb();
   setConnection(null);
+  if (import.meta.env.MODE === "wallet-test") remove("local", TEST_SAVED);
+  await (await adapter()).disconnect().catch(() => undefined);
+  startAgain();
 }
 
 // ---- "Approve in wallet" -----------------------------------------------------

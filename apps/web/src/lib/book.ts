@@ -1,8 +1,9 @@
 // The payroll this tab works on. Temporary accounts: sessionStorage, test keys included. Wallets: nothing
 // secret is stored; salaries are kept encrypted with a key from the wallet signature.
 import { useSyncExternalStore } from "react";
-import { read, readJson, remove, write } from "./store.ts";
-import { onDisconnect } from "./wallet.ts";
+import { currentArea } from "./area.ts";
+import { keysWith, read, readJson, remove, write } from "./store.ts";
+import { getConnection, onDisconnect } from "./wallet.ts";
 
 export interface Party {
   address: string;
@@ -70,16 +71,47 @@ export interface Book {
   demo?: { done?: boolean };
 }
 
-const KEY = "payday.book.v2";
+/** The demo's payroll. The wallet area keeps one per account and factory, and which one is open. */
+const DEMO = "payday.book.v2";
+const WALLET = "payday.wbook.v1.";
+const slotOf = (address: string, factory: string) => `${WALLET}${address}.${factory}`;
+const openOf = (address: string) => `${WALLET}open.${address}`;
 let mem: Book | null = null;
-let loaded = false;
+let memSlot: string | null | undefined;
 const subs = new Set<() => void>();
 
+/** Before the demo moved to its own area, a wallet employer's payroll was kept in the demo's slot. */
+export function moveWalletBook(): void {
+  const b = readJson<Book>("session", DEMO);
+  if (b?.mode !== "wallet" || b.employer.secret) return;
+  write("session", slotOf(b.employer.address, b.factory), JSON.stringify(b));
+  write("session", openOf(b.employer.address), b.factory);
+  remove("session", DEMO);
+}
+moveWalletBook();
+
+function slot(): string | null {
+  if (currentArea() === "demo") return DEMO;
+  const address = getConnection()?.address;
+  const factory = address && read("session", openOf(address));
+  return factory ? slotOf(address, factory) : null;
+}
+
 function load(): Book | null {
-  if (loaded) return mem;
-  loaded = true;
-  mem = readJson<Book>("session", KEY);
+  const s = slot();
+  if (s !== memSlot) {
+    memSlot = s;
+    mem = s ? readJson<Book>("session", s) : null;
+  }
   return mem;
+}
+
+/** A demo payroll is open in this tab. */
+export const demoOpen = () => !!read("session", DEMO);
+
+/** Makes another company of the account the open one. The caller loads the page again: one page load, one payroll. */
+export function openCompany(address: string, factory: string) {
+  write("session", openOf(address), factory);
 }
 
 /** What is written to sessionStorage: with a wallet, salaries and blinding values are left out. */
@@ -101,10 +133,18 @@ export function setSalarySaver(f: ((b: Book) => void) | null) {
 
 /** Never throws: storage that is blocked or full keeps the payroll in this page's memory. */
 export function setBook(b: Book | null) {
+  if (currentArea() === "wallet") {
+    const address = getConnection()?.address;
+    // A step of an account that is no longer connected changes nothing.
+    if (b && b.employer.address !== address) return;
+    if (b && address) write("session", openOf(address), b.factory);
+  }
+  const s = slot();
   mem = b;
-  loaded = true;
-  if (!b) remove("session", KEY);
-  else write("session", KEY, JSON.stringify(persistable(b)));
+  memSlot = s;
+  if (s && b) write("session", s, JSON.stringify(persistable(b)));
+  else if (s) remove("session", s);
+  if (!b && currentArea() === "wallet") memSlot = undefined;
   // A wallet employer's names and invites outlive the tab (no salaries, no keys).
   if (b?.mode === "wallet" && !b.employer.secret && b.company) {
     write("local", `payday.team.${b.company.vault}`, JSON.stringify(b.team.map(({ name, invite, worker, agreementId }) => ({ name, invite, worker, agreementId }))));
@@ -126,9 +166,15 @@ export function updateBook(f: (b: Book) => void) {
   setBook(c);
 }
 
-// Disconnecting a wallet clears its payroll from this tab (names and invites stay saved per vault).
+// Disconnecting or switching account clears the wallet's payrolls from this tab, also a demo company that
+// was paying the wallet (names and invites stay saved per vault).
 onDisconnect(() => {
-  if (load()?.mode === "wallet") setBook(null);
+  for (const k of keysWith("session", WALLET)) remove("session", k);
+  if (readJson<Book>("session", DEMO)?.mode === "wallet" && readJson<Book>("session", DEMO)?.visitor !== "temp") remove("session", DEMO);
+  memSlot = undefined;
+  mem = null;
+  salarySaver = null;
+  for (const s of subs) s();
 });
 
 export function useBook(): Book | null {
