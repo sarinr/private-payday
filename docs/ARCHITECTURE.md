@@ -290,6 +290,14 @@ How the pages behave:
 
 Proofs run in a Web Worker; bb.js is served intact from `/bb`. Secrets never go into a URL or a log.
 
+## Package versions
+
+Every package is on its latest stable version, and CI runs on the latest LTS of Node (26), with one job on Node 22.12, the oldest the README allows. Kept back on purpose:
+
+- **soroban-sdk 28:** OpenZeppelin's contracts 0.8.0 accept only `^28`.
+- **Rust 1.100.1 and Stellar CLI 30.0.1:** they reproduce the deployed wasm byte for byte.
+- **stellar-confidential-token-sdk:** pinned to a commit of its GitHub repository, the newest one. The npm package of the same name comes from another repository.
+
 ## Deployment
 
 `scripts/deploy.ts` deploys from the committed wasm, in this order: test dollar (test dollar profile only), verifier, the six verification keys from OpenZeppelin v0.8.0 (sha256-checked), the deployer's verifier `manager` role revoked and admin renounced, auditor registry, default worker auditor (id 0), token, vault code, factory, the plan-check comparison, auditor `manager` granted to the factory, the deployer's auditor `manager` role revoked and admin renounced. It reads the roles back and writes `deployments/<profile>.json`. The default auditor's secret is written to `.secrets/` (git-ignored) and never printed.
