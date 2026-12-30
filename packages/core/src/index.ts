@@ -7,6 +7,7 @@ export * from "./vault.ts";
 export * from "./payment.ts";
 export * from "./verify.ts";
 export * from "./auditor.ts";
+export * from "./audit-records.ts";
 export * from "./wallet.ts";
 export * from "./withdraw.ts";
 export * from "./history.ts";
