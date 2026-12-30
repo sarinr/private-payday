@@ -34,7 +34,8 @@ jobs:
         run: pnpm --filter @payday/web exec playwright test --project full
       - name: Smoke test (Firefox, Safari, phone)
         if: always()
-        run: pnpm --filter @payday/web exec playwright test --project smoke-firefox --project smoke-safari --project smoke-phone
+        # One browser at a time: WebKit can crash while proving when another prover runs on the machine.
+        run: pnpm --filter @payday/web exec playwright test --workers 1 --project smoke-firefox --project smoke-safari --project smoke-phone
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
