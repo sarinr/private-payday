@@ -634,3 +634,4 @@ main { min-height: 100vh; }
   .audit-t th:nth-child(1) { width: 27%; } .audit-t th:nth-child(3) { width: 25%; }
 }
 .again { margin-top: 8px; margin-bottom: 40px; }
+.hbtn .dot { display: inline-block; flex: none; width: 9px; height: 9px; padding: 0; vertical-align: middle; }
