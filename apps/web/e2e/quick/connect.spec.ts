@@ -25,8 +25,9 @@ test("connect: no key message by itself; the wallet is shown at once after a rel
 
 test("switching account: the page says so, and nothing of the old account stays", async ({ browser }) => {
   const { ctx, page } = await walletPage(browser, { live: true });
-  await page.goto(`${WALLET}/payroll`);
-  await page.getByTestId("start-go").click();
+  await page.goto(`${WALLET}/employer`);
+  await page.getByTestId("guest-connect").click();
+  await page.getByTestId("create-start").click();
   await fundIfAsked(page, "currency-go");
   await page.getByText("Test dollars from this demo's faucet").click();
   await page.getByTestId("currency-go").click();
@@ -37,6 +38,7 @@ test("switching account: the page says so, and nothing of the old account stays"
   await page.getByTestId("wallet-use-this").click();
   await expect(page.getByTestId("wallet-status")).toHaveCount(0);
   await expect(page.getByTestId("wallet-menu")).toContainText(shortAddress(next.publicKey()));
-  expect(await page.evaluate(() => sessionStorage.getItem("payday.book.v2"))).toBeNull();
+  await expect(page.getByTestId("create-keys")).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("payday.wbook")))).toEqual([]);
   await ctx.close();
 });

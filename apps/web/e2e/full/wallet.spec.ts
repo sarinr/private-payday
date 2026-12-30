@@ -1,5 +1,5 @@
-// One full payroll with the test wallet on testnet (offer, sign, decline, payday, withdraw), with reloads
-// in the middle, and a wallet that signs with another account than the connected one.
+// One full payroll with the test wallet on testnet (offer, sign, decline, payday, withdraw, the auditor's
+// file), with reloads in the middle, and a wallet that signs with another account than the connected one.
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Browser, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -15,8 +15,9 @@ test.afterEach(async ({ browser }, info) => {
 /** A new wallet employer, up to the company's name. */
 async function newEmployer(browser: Browser) {
   const w = await walletPage(browser);
-  await w.page.goto(`${WALLET}/payroll`);
-  await w.page.getByTestId("start-go").click();
+  await w.page.goto(WALLET);
+  await w.page.getByTestId("start").click();
+  await w.page.getByTestId("create-start").click();
   await fundIfAsked(w.page, "currency-go");
   // Test dollars: the test wallet holds no Circle testnet USDC.
   await w.page.getByText("Test dollars from this demo's faucet").click();
@@ -40,7 +41,8 @@ async function join(browser: Browser, link: string, kind: "wallet" | "temp") {
   const page = w.page ?? (await w.ctx.newPage());
   await page.goto(link);
   await page.getByTestId(kind === "wallet" ? "join-wallet" : "join-temp").click();
-  await expectOrError(page, "join-waiting", 300_000);
+  // A wallet goes on in its dashboard, a temporary account on the invite page.
+  await expectOrError(page, kind === "wallet" ? "state-waiting" : "join-waiting", 300_000);
   return { ctx: w.ctx, page };
 }
 
@@ -67,6 +69,8 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   // Cy comes back after a reload: the offer is announced without a key message, and opened with one.
   await cy.page.reload();
   await cy.page.getByTestId("unlock-offer").click({ timeout: 180_000 });
+  await ben.page.getByTestId("unlock-offer").or(ben.page.getByTestId("offer")).first().waitFor({ timeout: 180_000 });
+  if (await ben.page.getByTestId("unlock-offer").isVisible()) await ben.page.getByTestId("unlock-offer").click();
   for (const [w, act, salary] of [[ben, "sign-offer", "2,500.00"], [cy, "sign-offer", "2,600.00"], [dee, "decline-offer", "2,700.00"]] as const) {
     await expect(w.page.getByTestId("salary")).toHaveText(salary, { timeout: 180_000 });
     await w.page.getByTestId(act).click();
@@ -97,7 +101,32 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await expectOrError(ep, "paid", 300_000);
   mark("paid");
 
+  // The dashboard after payday, and the auditor's file.
+  await ep.getByRole("link", { name: "Back to the dashboard" }).click();
+  await expect(ep.getByTestId("months-table")).toContainText("2 of 2", { timeout: 60_000 });
+  await ep.getByTestId("access-open").click();
+  await ep.getByTestId("access-unlock").click();
+  await ep.getByTestId("access-password").fill("a password for the auditor");
+  await expect(ep.getByTestId("access-download")).toBeDisabled();
+  await ep.getByTestId("access-agree").check();
+  const [sent] = await Promise.all([ep.waitForEvent("download"), ep.getByTestId("access-download").click()]);
+  const auditor = await browser.newContext();
+  const ap = await auditor.newPage();
+  await ap.goto(`${WALLET}/auditor`);
+  await ap.getByTestId("access-file").setInputFiles((await sent.path())!);
+  await ap.getByTestId("access-open-password").fill("a password for the auditor");
+  await ap.getByTestId("access-read").click();
+  await expect(ap.getByTestId("audit-row")).toHaveCount(2, { timeout: 120_000 });
+  await expect(ap.getByTestId("audit-total")).toHaveText("5,100.00");
+  await expect(ap.getByTestId("audit-missing")).toHaveCount(0);
+  await expect(ap.getByRole("button", { name: /pay|lock|withdraw|send/i })).toHaveCount(0);
+  await ap.reload();
+  await expect(ap.getByTestId("open-access")).toBeVisible();
+  await auditor.close();
+  mark("the auditor sees the same total");
+
   await expect(ben.page.getByTestId("balance")).toContainText("2,500.00 PTD", { timeout: 180_000 });
+  await expect(ben.page.getByTestId("state-signed")).toBeVisible();
   // An invited worker can prove the month that was paid.
   await ben.page.getByTestId("prove-salary").click();
   const [dl] = await Promise.all([ben.page.waitForEvent("download"), ben.page.getByTestId("proof-download").click()]);

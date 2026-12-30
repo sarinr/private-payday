@@ -7,7 +7,9 @@ import { expect, test } from "../fixtures.ts";
 const SCREENS: [string, (p: Page) => Promise<void>][] = [
   ["/", (p) => expect(p.getByTestId("start")).toBeVisible()],
   ["/check", (p) => expect(p.getByTestId("check-go")).toBeVisible()],
-  ["/payroll", (p) => expect(p.getByTestId("start-go")).toBeVisible()],
+  ["/demo", (p) => expect(p.getByTestId("start-go")).toBeVisible()],
+  ["/employer", (p) => expect(p.getByTestId("guest-panel")).toBeVisible()],
+  ["/auditor", (p) => expect(p.getByTestId("open-access")).toBeVisible()],
   ["/proof", (p) => expect(p.getByRole("heading", { name: "Check a salary proof" })).toBeVisible()],
   ["/how", (p) => expect(p.getByRole("heading", { name: "How it works" })).toBeVisible()],
 ];

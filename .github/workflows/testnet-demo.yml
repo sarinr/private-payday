@@ -53,7 +53,7 @@ jobs:
       - name: Web app against testnet (a full payroll with temporary accounts, no leaks)
         run: |
           pnpm --filter @payday/web build
-          pnpm --filter @payday/web exec playwright test --project full temporary
+          pnpm --filter @payday/web exec playwright test temporary --project full
 
       - uses: actions/upload-artifact@v4
         if: always()

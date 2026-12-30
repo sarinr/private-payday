@@ -33,8 +33,7 @@ test("a payroll with temporary accounts, from start to checked, with no leaks", 
   page.on("request", (r) => urls.push(r.url()));
   page.on("framenavigated", (f) => urls.push(f.url()));
 
-  await page.goto("/payroll");
-  await page.getByTestId("acct-temp").click();
+  await page.goto("/demo");
   await page.getByTestId("start-go").click();
   await expect(page.getByTestId("company-name")).toBeVisible({ timeout: 180_000 });
   await page.getByTestId("create-company").click();
