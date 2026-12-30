@@ -1,6 +1,6 @@
 // Old links keep working, and a payroll from an earlier deployment is explained.
 import { readFileSync } from "node:fs";
-import { expect, test } from "./fixtures.ts";
+import { expect, test } from "../fixtures.ts";
 
 test("old links open the right place", async ({ page }) => {
   await page.goto("/guest");

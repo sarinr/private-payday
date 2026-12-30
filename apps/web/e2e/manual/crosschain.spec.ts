@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { createPublicClient, createWalletClient, defineChain, erc20Abi, http, pad, privateKeyToAccount, toHex, type Hex } from "@payday/core/evm";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, test } from "../fixtures.ts";
 
 const BASE = process.env.WALLET_BASE_URL;
 const KEY_FILE = process.env.EVM_KEY_FILE;
@@ -16,8 +16,7 @@ const baseSepolia = defineChain({ id: 84532, name: "Base Sepolia", nativeCurrenc
 
 test.skip(!BASE || !KEY_FILE, "set WALLET_BASE_URL and EVM_KEY_FILE");
 
-test("fund from Base Sepolia with a reload at every point: one burn, funded once", async ({ browser }, info) => {
-  test.skip(info.project.name !== "chrome", "one real transfer, in Chrome");
+test("fund from Base Sepolia with a reload at every point: one burn, funded once", async ({ browser }) => {
   test.setTimeout(1_800_000);
   const t0 = Date.now();
   const mark = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`);

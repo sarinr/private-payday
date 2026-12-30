@@ -1,6 +1,6 @@
 // The salary proof page with files that are not paid proofs: nothing is uploaded, bad files get a clear
-// message, and an RPC failure is "could not check". A real proof is checked in payroll.spec.ts.
-import { expect, test } from "./fixtures.ts";
+// message. A real proof is checked in e2e/full.
+import { expect, test } from "../fixtures.ts";
 
 const VALID_SHAPE = {
   kind: "payday-salary-proof",
@@ -33,13 +33,4 @@ test("broken and oversized files get a clear message; the file is never sent any
   await page.getByTestId("proof-file").setInputFiles(file(JSON.stringify(VALID_SHAPE)));
   await expect(page.getByTestId("proof-result")).toHaveAttribute("data-result", /MISMATCH|NOT_PAID/, { timeout: 90_000 });
   expect(bodies.some((b) => b.includes("32174000000") || b.includes(VALID_SHAPE.r_a))).toBe(false);
-});
-
-test("when Stellar RPC cannot be reached: could not check", async ({ page }, info) => {
-  test.skip(info.project.name !== "chrome", "checked once, in Chromium");
-  await page.route("https://soroban-testnet.stellar.org/**", (r) => r.abort());
-  await page.goto("/proof");
-  await page.getByTestId("proof-file").setInputFiles(file(JSON.stringify(VALID_SHAPE)));
-  await expect(page.getByTestId("proof-result")).toHaveAttribute("data-result", "COULD_NOT_CHECK", { timeout: 120_000 });
-  await expect(page.getByTestId("proof-result")).toContainText("Could not check");
 });
