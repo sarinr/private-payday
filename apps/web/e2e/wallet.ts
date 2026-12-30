@@ -15,6 +15,8 @@ export interface TestWallet {
   rejectNext?: number;
   locked?: boolean;
   live?: boolean;
+  /** Accounts that approved this site; without it, all did. */
+  approved?: string[];
 }
 
 /** Gives a context the test wallet. What a test changes with `changeWallet` survives a reload. */

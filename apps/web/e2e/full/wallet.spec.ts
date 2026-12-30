@@ -17,6 +17,7 @@ async function newEmployer(browser: Browser) {
   const w = await walletPage(browser);
   await w.page.goto(WALLET);
   await w.page.getByTestId("start").click();
+  await w.page.getByTestId("choose-employer").click();
   await w.page.getByTestId("create-start").click();
   await fundIfAsked(w.page, "currency-go");
   // Test dollars: the test wallet holds no Circle testnet USDC.

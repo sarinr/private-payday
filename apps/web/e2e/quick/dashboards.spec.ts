@@ -23,9 +23,10 @@ async function returning(browser: Browser, roles: { employer: object[]; employee
 test("employer: a guest is asked to connect; the company shows from public data, with no key message", async ({ browser, page }) => {
   await page.goto("/employer");
   await expect(page.getByTestId("guest-panel")).toBeVisible();
+  await expect(page).toHaveTitle(/^Pay your team/);
   await expect(page.getByTestId("guest-panel").getByRole("link", { name: "Try the demo" })).toBeVisible();
   const w = await returning(browser, { employer: [OFFICIAL], employee: [OFFICIAL] });
-  await w.page.getByRole("link", { name: "Dashboard" }).click();
+  await w.page.goto(`${WALLET}/dashboard`);
   await expect(w.page).toHaveURL(/\/employer$/);
   await expect(w.page.getByTestId("months-table")).toContainText("Paid", { timeout: 60_000 });
   await expect(w.page.getByTestId("team-table").getByRole("row")).toHaveCount(6);
@@ -37,10 +38,12 @@ test("employer: a guest is asked to connect; the company shows from public data,
   await expect(w.page.getByTestId("team")).toBeVisible({ timeout: 60_000 });
   await w.page.getByRole("link", { name: "Back to the dashboard" }).click();
   await expect(w.page.getByTestId("overview")).toBeVisible();
-  // Two roles: the header switches.
-  await w.page.getByTestId("role").click();
-  await w.page.getByTestId("role-employee").click();
+  const nav = w.page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link")).toHaveText(["Employer", "Employee", "Check"]);
+  await expect(nav.getByRole("link", { name: "Employer" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Employee" }).click();
   await expect(w.page).toHaveURL(/\/employee$/);
+  await expect(nav.getByRole("link", { name: "Employee" })).toHaveAttribute("aria-current", "page");
   expect(await keyMessages(w.page)).toBe(0);
   await w.ctx.close();
 });
@@ -61,6 +64,13 @@ test("employee: companies with their status; a testnet that does not answer is n
   await n.ctx.unroute("https://soroban-testnet.stellar.org/**");
   await n.page.getByTestId("roles-retry").click();
   await expect(n.page.getByTestId("no-company")).toBeVisible({ timeout: 90_000 });
+  // Each page offers only its own way in.
+  await expect(n.page.getByTestId("invite-open")).toBeVisible();
+  await expect(n.page.getByTestId("create-start").or(n.page.getByTestId("find-company"))).toHaveCount(0);
+  await n.page.getByRole("link", { name: "Employer" }).click();
+  await expect(n.page.getByTestId("create-start")).toBeVisible();
+  await expect(n.page.getByTestId("find-company")).toBeVisible();
+  await expect(n.page.getByTestId("invite-open")).toHaveCount(0);
   await n.ctx.close();
 });
 

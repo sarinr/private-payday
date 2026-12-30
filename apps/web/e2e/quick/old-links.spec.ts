@@ -20,10 +20,11 @@ test("old links: guests go to the demo, a wallet to its dashboard; the other pag
   const w = await walletPage(browser);
   await w.page.goto(WALLET);
   await w.page.getByTestId("connect").click();
-  await expect(w.page.getByTestId("no-company")).toBeVisible();
+  await expect(w.page.getByTestId("choose-role")).toBeVisible();
   await w.page.goto(`${WALLET}/payroll`);
-  await expect(w.page.getByTestId("no-company")).toBeVisible();
-  await expect(w.page).toHaveURL(/\/employer$/);
+  await expect(w.page.getByTestId("choose-role")).toBeVisible();
+  await w.page.getByTestId("choose-employee").click();
+  await expect(w.page).toHaveURL(/\/employee$/);
   await w.ctx.close();
 });
 

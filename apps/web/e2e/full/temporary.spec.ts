@@ -1,5 +1,6 @@
-// One full payroll with temporary accounts on testnet: offers, prepared payday with a reload in the
+// The demo on testnet, with temporary accounts. One full payroll: offers, prepared payday with a reload in the
 // middle, the auditor view, withdrawal, salary proof, the public check, and no salary or key in logs or URLs.
+// Then "Get paid" by a demo company.
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures.ts";
@@ -56,11 +57,13 @@ test("a payroll with temporary accounts, from start to checked, with no leaks", 
   await page.waitForTimeout(8_000);
   await page.reload();
   await expectOrError(page, "payday-set", 600_000);
+  await expect(page.getByTestId("demo-again")).toHaveCount(0);
   await page.getByTestId("go-offline").click();
   await expect(page.getByTestId("offline")).toBeVisible();
   await expect(page.getByTestId("pay-team")).toBeEnabled({ timeout: 420_000 });
   await page.getByTestId("pay-team").click();
   await expectOrError(page, "paid", 300_000);
+  await expect(page.getByTestId("demo-again")).toBeVisible();
   mark("paid");
 
   await viewAs(page, "auditor");
@@ -94,4 +97,28 @@ test("a payroll with temporary accounts, from start to checked, with no leaks", 
   const said = `${consoleText.join("\n")}\n${urls.join("\n")}`;
   for (const f of [...SALARIES.flatMap((s) => [units(s), s, shown(s)]), ...keys]) expect(said).not.toContain(f);
   for (const s of SALARIES) expect(publicText).not.toContain(shown(s));
+});
+
+test("get paid by a demo company with a temporary account, with a reload, a withdrawal and a new demo", async ({ page }) => {
+  test.setTimeout(1_200_000);
+  await page.goto("/demo");
+  await page.getByTestId("task-paid").click();
+  await page.getByTestId("start-go").click();
+  await page.getByTestId("get-paid-go").click();
+  await expectOrError(page, "offer", 600_000);
+  await expect(page.getByTestId("salary")).toHaveText("3,150.00");
+  await page.getByTestId("sign-offer").click();
+  await expectOrError(page, "my-pay", 180_000);
+  await page.reload();
+  // A running demo can't be cleared.
+  await expect(page.getByTestId("my-pay")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("demo-again")).toHaveCount(0);
+  await expect(page.getByTestId("balance")).toContainText("3,150.00", { timeout: 900_000 });
+  await page.getByTestId("withdraw-open").click();
+  await page.getByTestId("withdraw-amount").fill("150");
+  await page.getByTestId("withdraw-confirm").click();
+  await expect(page.getByTestId("balance")).toContainText("3,000.00", { timeout: 300_000 });
+  await page.getByTestId("demo-again").click();
+  await expect(page.getByTestId("start-go")).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /book|visitor|keep/.test(k)))).toEqual([]);
 });
