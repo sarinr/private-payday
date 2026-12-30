@@ -1,16 +1,20 @@
-# Core library and CLI on every push and pull request. No caches.
+# Typecheck and unit tests on every push. No caches.
 name: ci
 
 on:
   push:
-  pull_request:
+    branches: ["**"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typescript:
-    name: Core and CLI tests
+    name: Typecheck and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -29,5 +33,7 @@ jobs:
           pnpm exec tsc -p tsconfig.json
           pnpm --filter @payday/core typecheck
           pnpm --filter @payday/cli typecheck
+          pnpm --filter @payday/web typecheck
+          pnpm --filter @payday/mcp typecheck
       - name: Tests
         run: pnpm -r test

@@ -1,15 +1,19 @@
-# Contracts on every push and pull request. No caches: every run starts cold.
+# Contracts on every push. No caches: every run starts cold.
 # On push to main and on manual runs, the rebuilt wasm is then attested
 # (SEP-55): one build provenance attestation per file.
 name: contracts
 
 on:
   push:
-  pull_request:
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: contracts-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   contracts:

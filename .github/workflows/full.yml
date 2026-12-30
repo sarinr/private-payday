@@ -1,0 +1,42 @@
+# By hand before a merge to main: one full payroll with a wallet and one with temporary accounts on
+# testnet, then a short smoke test in Firefox, Safari (WebKit) and a phone size.
+name: full
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full
+  cancel-in-progress: false
+
+jobs:
+  full:
+    name: Full payrolls and smoke tests (testnet)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: |
+          pnpm --filter @payday/web build
+          pnpm --filter @payday/web build:wallet-test
+      - name: Browsers
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium firefox webkit
+      - name: Full payrolls (Chrome)
+        run: pnpm --filter @payday/web exec playwright test --project full
+      - name: Smoke test (Firefox, Safari, phone)
+        if: always()
+        run: pnpm --filter @payday/web exec playwright test --project smoke-firefox --project smoke-safari --project smoke-phone
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results
+          path: apps/web/test-results

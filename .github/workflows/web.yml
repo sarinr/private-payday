@@ -1,24 +1,23 @@
-# Web app on every push and pull request: build, then the browser tests that only read from testnet.
+# Web app on every push: checks, build and about 10 quick browser tests in desktop Chrome.
+# Whole payrolls and the other browsers: full.yml, by hand before a merge to main.
 name: web
 
 on:
   push:
-  pull_request:
+    branches: ["**"]
 
 permissions:
   contents: read
 
-# The wallet flows join companies on testnet through one shared auditor id: two runs at once
-# (a push and its pull request) slow each other's joins past the retries. One run at a time.
 concurrency:
-  group: web-testnet
-  cancel-in-progress: false
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web:
-    name: Web app (build, checks, public pages, wallet flows)
+    name: Web app (typecheck, build, bundle checks, quick tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,20 +27,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck and build
         run: |
-          pnpm --filter @payday/web typecheck
           pnpm --filter @payday/web build
           pnpm --filter @payday/web build:wallet-test
       - name: Content-Security-Policy and bundle checks
         run: |
           pnpm --filter @payday/web check:csp
           pnpm --filter @payday/web check:bundle
-      - name: Browsers
-        run: pnpm --filter @payday/web exec playwright install --with-deps chromium firefox webkit
-      - name: Public pages, old links, accessibility, prover, layout shift (Chromium, desktop and phone)
-        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts e2e/layout.spec.ts e2e/header.spec.ts e2e/tables.spec.ts e2e/temp-decline.spec.ts --project chrome --project phone-chrome
-      - name: Public pages in Firefox and WebKit, desktop and phone
-        run: pnpm --filter @payday/web exec playwright test e2e/verify.spec.ts e2e/old-links.spec.ts e2e/a11y.spec.ts e2e/proof.spec.ts e2e/prover.spec.ts e2e/stellar-toml.spec.ts e2e/header.spec.ts e2e/tables.spec.ts --project firefox --project phone-firefox --project safari --project phone-safari
-      - name: Wallet flows with the test-only wallet build
-        run: |
-          (cd apps/web && DIST=dist-wallet-test PORT=4182 node scripts/serve-dist.mjs &) && sleep 1
-          WALLET_BASE_URL=http://localhost:4182 BASE_URL=http://localhost:4182 pnpm --filter @payday/web exec playwright test e2e/wallet.spec.ts e2e/wallet-switch.spec.ts e2e/wallet-return.spec.ts e2e/wallet-returning.spec.ts e2e/history.spec.ts --project chrome --workers 3
+      - name: Chromium
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium
+      - name: Quick browser tests
+        run: pnpm --filter @payday/web test:e2e

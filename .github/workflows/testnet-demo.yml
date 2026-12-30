@@ -48,12 +48,12 @@ jobs:
           pnpm test:live
 
       - name: Browsers
-        run: pnpm --filter @payday/web exec playwright install --with-deps chromium firefox webkit
+        run: pnpm --filter @payday/web exec playwright install --with-deps chromium
 
-      - name: Web app against testnet (verify page, Try to cheat, full guest payroll, no leaks)
+      - name: Web app against testnet (a full payroll with temporary accounts, no leaks)
         run: |
           pnpm --filter @payday/web build
-          GUEST_BROWSERS=firefox pnpm --filter @payday/web exec playwright test --project chrome --project firefox --project safari
+          pnpm --filter @payday/web exec playwright test --project full temporary
 
       - uses: actions/upload-artifact@v4
         if: always()
