@@ -22,7 +22,7 @@ function GuestPanel({ role }: { role: "employer" | "employee" }) {
   return (
     <div className="wrap narrow">
       <PayrollHead title={role === "employer" ? "Pay your team" : "My pay"} />
-      <Panel testid="guest-panel" foot={<>No wallet? <Go to="/demo">Try the demo</Go></>} action={<ConnectButton className="b b-main" testid="guest-connect" />}>
+      <Panel testid="guest-panel" foot={<span>No wallet? <Go to="/demo">Try the demo</Go></span>} action={<ConnectButton className="b b-main" testid="guest-connect" />}>
         <p className="soft">{role === "employer" ? "Connect your wallet to create a company or open yours." : "Connect your wallet to see your offers and your pay."}</p>
       </Panel>
     </div>
