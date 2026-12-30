@@ -19,6 +19,8 @@ export function usePath(): string {
       setPath(location.pathname);
     };
     addEventListener("popstate", on);
+    // A page can redirect while it mounts, before this listener exists.
+    setPath(location.pathname);
     return () => removeEventListener("popstate", on);
   }, []);
   return path;
