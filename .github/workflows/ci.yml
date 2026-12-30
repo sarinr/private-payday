@@ -22,7 +22,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.12
+          node-version: 26
       - name: No scratch files or local paths
         run: sh scripts/check-repo.sh
       - run: pnpm install --frozen-lockfile
@@ -37,3 +37,24 @@ jobs:
           pnpm --filter @payday/mcp typecheck
       - name: Tests
         run: pnpm -r test
+
+  # The oldest Node the README allows.
+  oldest:
+    name: Node 22.12 (typecheck, unit tests, pnpm verify)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.12
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: |
+          pnpm exec tsc -p tsconfig.json
+          pnpm -r typecheck
+      - name: Unit tests
+        run: pnpm -r test
+      - name: The official payroll
+        run: pnpm verify
