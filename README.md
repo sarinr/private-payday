@@ -58,7 +58,7 @@ You need Node.js 22.12 or later, pnpm 12.3.4 or later, and internet access. You 
 ```sh
 git clone https://github.com/sarinr/private-payday.git
 cd private-payday
-npm install -g pnpm@12.3.4   # skip if `pnpm --version` is 12.3.4 or later
+npm install -g pnpm@12.31.0   # skip if `pnpm --version` is 12.3.4 or later
 pnpm install
 pnpm demo
 ```

@@ -2,7 +2,7 @@
 
 ## Setup
 
-- Node.js 22.12 or later and pnpm 12.3.4 or later (`npm install -g pnpm@12.3.4`): `pnpm install`.
+- Node.js 22.12 or later and pnpm 12.3.4 or later (`npm install -g pnpm@12.31.0`): `pnpm install`.
 - Contracts only: Rust 1.100.1 (`rust-toolchain.toml`, target `wasm32v1-none`) and Stellar CLI 30.0.1.
 
 ## Commands
