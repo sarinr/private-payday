@@ -90,7 +90,7 @@ Results of the larger browser test set that ran until then. The spec files named
 
 ## Browser proving
 
-In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened twice more on 24 Dec 2026, once in a live run with five payrolls proving in parallel and once in the first attempt of the CI testnet-demo run (the rerun passed). In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. The runs are under [History](#history).
+In WebKit (Playwright's Safari engine) the page can crash while proving when several provers run on one machine. Capping the prover at 4 threads made this rarer, not impossible: it happened twice more on 24 Dec 2026, once in a live run with five payrolls proving in parallel and once in the first attempt of the CI testnet-demo run (the rerun passed). On 30 Dec 2026 it crashed in CI once beside another browser and once, in 18 runs, with nothing else running. Twelve runs each with 4 and with 2 threads then passed, so fewer threads are not shown to help. In Firefox the prover once stopped answering; the page restarted it and the payroll finished late. The runs are under [History](#history).
 
 ## Contracts
 

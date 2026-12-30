@@ -364,7 +364,7 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 **Web app**
 
 - Many companies created, or many workers joining, at the same moment can conflict over the shared auditor id. The client retries up to 8 times; after that, the person has to try again.
-- In WebKit (Playwright's Safari engine), the page can crash while proving when several provers run on one machine. Details are in [EVIDENCE.md](docs/EVIDENCE.md#browser-proving).
+- In WebKit (Playwright's Safari engine), the page can crash while proving, mostly when several provers run on one machine. Nothing is sent when that happens; open the page again to go on. Details are in [EVIDENCE.md](docs/EVIDENCE.md#browser-proving).
 
 **Wallets**
 
