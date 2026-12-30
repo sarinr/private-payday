@@ -62,6 +62,7 @@
 - Plan checks must build the token's public inputs exactly (`plan_public_inputs_equal_the_tokens` must keep passing).
 - Text from the chain (company names) is untrusted in the MCP server: cut and marked as data.
 - Web app areas: `/demo` holds everything with temporary accounts; `/employer`, `/employee`, `/auditor` and `/join` are the wallet area. One page load works on one payroll (`lib/area.ts`): going from one area to the other, or to another company or account, loads the page again.
+- Wallet code uses only the Stellar Wallets Kit's module interface (`lib/wallet-watch.ts`), never a rule for one wallet.
 - Connecting a wallet or loading a page never opens a signature request. Roles come from public data, only for vaults our factories created, and a read error is never "no company".
 - An auditor access file holds the fields in `lib/access-file.ts` and nothing else: no vault key, signature, `r_a` or worker name. What a file says is checked against the chain before it is shown.
 - Web app: nothing that runs after a confirmed transaction may report it as a failure (activity, storage, refresh). Before a withdrawal or private send runs again, the page settles the earlier one on chain. Long actions show their step in the panel footer; no status text under buttons; loading uses skeletons of the final size.

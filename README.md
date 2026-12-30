@@ -162,7 +162,7 @@ A read error never counts as a failed check. Stellar RPC keeps events for about 
 | `/auditor` | Anyone with an access file | What each company paid, by month, with CSV |
 | `/demo` | Anyone, no wallet | The same payroll with temporary accounts, or a demo company that pays you |
 
-Connecting a wallet never asks for a signature. The page finds companies from what this browser saved, from invite links opened here, and from the last 7 days of events. An employer in a new browser presses **Find my company** and signs one message for each currency. A worker opens their invite link once.
+A connected wallet always has both pages, **Employer** and **Employee**. Connecting never asks for a signature. The page finds companies from what this browser saved, from invite links opened here, and from the last 7 days of events. An employer in a new browser presses **Find my company** and signs one message for each currency. A worker opens their invite link once.
 
 ### Give an auditor access
 
@@ -209,7 +209,7 @@ The MCP server has four tools: `payroll_status`, `verify_payroll`, `check_plan` 
 
 The wallet flow was tested by hand with Varial on the preview: paying a team and getting paid from start to finish; an employer with a paid month coming back; switching accounts in the wallet while the page was open; a new offer that starts in the next month; a worker's page after refreshes; and a declined offer. The other wallets were not tested by hand; they are offered because their modules meet the rules above.
 
-Before sending, the page checks that the wallet signed the transaction it built, with the connected account, and that the key message was signed by that account. A wallet that signed with another account is stopped with a message to switch back. With Varial, the page also notices a switch while it is open.
+Before sending, the page checks that the wallet signed the transaction it built, with the connected account, and that the key message was signed by that account. A wallet that signed with another account is stopped with a message to switch back. When a wallet can say its current account without a popup, the page also notices a switch while it is open, hides the old account and drops its keys. A wallet that is locked, or on an account that has not been connected to this site, looks the same from outside: the page says so and offers **Connect this account**.
 
 The wallet signs each step that needs its permission. One fixed message, signed twice the first time, creates the keys that hide amounts. The keys stay in the page's memory and are never stored or sent. After a refresh, the page asks for the message again only when a step needs it.
 
@@ -372,7 +372,7 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 - Wallets that sign the key message differently each time can't be used; the page checks this the first time and explains it.
 - Only Varial was tried by hand. The other wallets listed under [Wallets](#wallets) were not.
 - The key message must be signed as SEP-53 describes. A wallet that signs it another way can't make keys for a new account; it can still open an account whose keys are already registered.
-- Most wallets don't tell the page when they switch account. The page finds out when it checks a signature, before anything is sent; only Varial's switch shows at once.
+- Most wallets can't tell the page about an account switch without opening a popup. For those, the page finds out when it checks a signature, before anything is sent. Of the offered wallets, the modules of Varial, Cactus Link, D'CENT and Scopuly can; only Varial was tried.
 
 - "Find my company" finds the first company of a wallet in each currency; the app makes one per currency.
 

@@ -1,5 +1,5 @@
-# By hand before a merge to main: one full payroll with a wallet and one with temporary accounts on
-# testnet, then a short smoke test in Firefox, Safari (WebKit) and a phone size.
+# By hand before a merge to main: one full payroll with a wallet, one with temporary accounts and "Get paid"
+# on testnet, then a short smoke test in Firefox, Safari (WebKit) and a phone size.
 name: full
 
 on:

@@ -48,12 +48,15 @@ Since 30 December 2026, every push runs unit tests and a few quick browser tests
 | Home and the check page verify the official run live; a month with no run and an unreachable RPC are never "failed" | `e2e/quick/check.spec.ts` |
 | Old links go to the demo or the wallet's dashboard; payrolls from earlier versions are explained and kept | `e2e/quick/old-links.spec.ts`, `apps/web/test/area.test.ts` |
 | Connecting asks for no key message; a reload keeps the wallet; switching or disconnecting leaves nothing of the old account | `e2e/quick/connect.spec.ts`, `apps/web/test/accounts.test.ts` |
+| A wallet that is locked, or on an account that has not approved this site, is noticed without a refresh and without a popup; switching back goes on | `e2e/quick/connect.spec.ts`, `apps/web/test/wallet-watch.test.ts` |
+| A month that closed with someone unpaid says how many were paid | `apps/web/test/dashboard.test.ts` |
 | Employer, employee, auditor and demo pages open with the right content for a guest and for a wallet; a read error is never "no company" | `e2e/quick/dashboards.spec.ts`, `apps/web/test/roles.test.ts` |
 | An auditor file opens with the right password and key only, holds no spending key, and changed or missing payments are not shown as paid | `apps/web/test/access-file.test.ts` |
 | A Circle USDC company's worker gets USDC, not test dollars, and can prove each paid month | `apps/web/test/months.test.ts` |
 | No axe violations and no sideways scroll on the main screens at 1280 and 360 px | `e2e/quick/a11y.spec.ts` |
 | A full payroll with a wallet: two workers sign, one declines, reloads, payday, salary proof, withdrawal, and an auditor who sees the same total | `e2e/full/wallet.spec.ts`, by hand |
 | A full payroll with temporary accounts, with no salary or key in the console or a URL | `e2e/full/temporary.spec.ts`, by hand and daily |
+| "Get paid" by a demo company with a temporary account, a reload, a withdrawal, and a new demo after it | `e2e/full/temporary.spec.ts`, by hand and daily |
 | The live check, the refused underpayment and the prover in Firefox, WebKit and a phone size | `e2e/full/smoke.spec.ts`, by hand |
 
 ## Web app flows, up to 30 December 2026
