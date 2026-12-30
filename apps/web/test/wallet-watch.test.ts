@@ -28,6 +28,12 @@ await t("a wallet that stopped answering says nothing about the account", async 
   assert.equal(await after(say([""], { answers: [true, false] })), null);
   assert.equal(await after(say([""], { answers: [true, true, false] })), null);
 });
+await t("a question that is never answered does not stop the next one", async () => {
+  const never = () => new Promise<never>(() => undefined);
+  assert.equal(await look({ ...say(["A"]), answers: never }, 0, 5), null);
+  // The address came, only the network did not: the account is still known.
+  assert.deepEqual(await look({ ...say(["A"]), network: never }, 0, 5), { address: "A", network: undefined });
+});
 await t("a refused address read counts as empty", async () => assert.equal(await after({ ...say([""]), address: async () => { throw { code: -3 }; } }), "noaccess"));
 await t("another network is said as such, also when the address is empty there", async () => {
   assert.equal(await after(say(["A"], { network: "Public" })), "network");
