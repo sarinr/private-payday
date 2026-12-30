@@ -1,12 +1,12 @@
 // A real Base Sepolia transfer into a Circle testnet USDC vault, with a reload at every point: one burn, funded once.
-// Needs WALLET_BASE_URL and EVM_KEY_FILE; the throwaway EVM key signs in this test process and never enters the page.
+// Needs EVM_KEY_FILE; the throwaway EVM key signs in this test process and never enters the page.
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { createPublicClient, createWalletClient, defineChain, erc20Abi, http, pad, privateKeyToAccount, toHex, type Hex } from "@payday/core/evm";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
+import { WALLET, fundIfAsked } from "../wallet.ts";
 
-const BASE = process.env.WALLET_BASE_URL;
 const KEY_FILE = process.env.EVM_KEY_FILE;
 const TESTNET = "Test SDF Network ; September 2015";
 const RPC = "https://sepolia.base.org";
@@ -14,7 +14,7 @@ const USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 const TOKEN_MESSENGER = "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA";
 const baseSepolia = defineChain({ id: 84532, name: "Base Sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 
-test.skip(!BASE || !KEY_FILE, "set WALLET_BASE_URL and EVM_KEY_FILE");
+test.skip(!KEY_FILE, "set EVM_KEY_FILE");
 
 test("fund from Base Sepolia with a reload at every point: one burn, funded once", async ({ browser }) => {
   test.setTimeout(1_800_000);
@@ -67,12 +67,10 @@ test("fund from Base Sepolia with a reload at every point: one burn, funded once
   });
 
   // A Circle testnet USDC payroll with one worker (a temporary account from an invite link), salary 1.00.
-  await ep.goto(`${BASE}/payroll`);
-  await ep.getByTestId("acct-wallet").click();
-  await ep.getByTestId("start-go").click();
-  const gate = ep.getByTestId("fund-gate");
-  await expect(gate.or(ep.getByTestId("currency-go"))).toBeVisible({ timeout: 60_000 });
-  if (await gate.isVisible()) await ep.getByTestId("friendbot").click();
+  await ep.goto(`${WALLET}/employer`);
+  await ep.getByTestId("guest-connect").click();
+  await ep.getByTestId("create-start").click();
+  await fundIfAsked(ep, "currency-go");
   await ep.getByTestId("currency-go").click();
   await ep.getByTestId("create-keys").click();
   await ep.getByTestId("company-name").fill("Bridge Co");
@@ -80,20 +78,19 @@ test("fund from Base Sepolia with a reload at every point: one burn, funded once
   await expect(ep.getByTestId("team")).toBeVisible({ timeout: 300_000 });
   await ep.getByTestId("invite-name").fill("Ann");
   await ep.getByTestId("invite-add").click();
-  const link = await ep.evaluate(() => {
-    const b = JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; team: { invite: string }[] };
-    return `/join#v=${b.company.vault}&i=${b.team[0]!.invite}`;
-  });
+  const link = await ep.getByTestId("invite-made-link").innerText();
   const wk = await browser.newContext();
   const wp = await wk.newPage();
-  await wp.goto(`${BASE}${link}`);
+  await wp.goto(link);
   await wp.getByTestId("join-temp").click();
   await expect(ep.getByTestId("confirm-join")).toBeVisible({ timeout: 300_000 });
   await ep.getByTestId("confirm-join").click();
   await ep.getByTestId("salary-0").fill("1.00");
   await ep.getByTestId("send-offers").click();
   await expect(wp.getByTestId("sign-offer")).toBeVisible({ timeout: 180_000 });
+  await expect(wp.getByTestId("offer")).toContainText("USDC a month");
   await wp.getByTestId("sign-offer").click();
+  await expect(wp.getByTestId("balance")).toHaveText("0.00 USDC", { timeout: 180_000 });
   await expect(ep.getByTestId("money")).toBeVisible({ timeout: 180_000 });
   mark("money step");
 
@@ -132,7 +129,7 @@ test("fund from Base Sepolia with a reload at every point: one burn, funded once
   const usdcAfter = await pub.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [account.address] });
   mark(`burns from this account since the start: ${[...new Set(burns)].join(", ")}`);
   mark(`EVM USDC ${Number(usdcBefore) / 1e6} -> ${Number(usdcAfter) / 1e6}; transactions sent: ${sent.join(", ")}`);
-  const book = await ep.evaluate(() => JSON.parse(sessionStorage.getItem("payday.book.v2") ?? "{}") as { company: { vault: string }; funding?: { burnTx?: string; mintTx?: string } });
+  const book = await ep.evaluate(() => JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find((k) => /^payday\.wbook\.v1\.G/.test(k))!) ?? "{}") as { company: { vault: string }; funding?: { burnTx?: string; mintTx?: string } });
   mark(`vault ${book.company.vault}; burn ${book.funding?.burnTx}; Stellar delivery ${book.funding?.mintTx ?? "(by the page, see Activity)"}`);
   expect(new Set(burns).size).toBe(1);
   expect(usdcBefore - usdcAfter).toBeLessThan(1_010_000n);
