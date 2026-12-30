@@ -25,6 +25,7 @@ import {
   scValToNative,
   toBytes32,
   uploadBatches,
+  type Deployment,
   type Opening,
   type SavedVaultState,
   type PlanPayment,
@@ -41,13 +42,12 @@ import { R_MOD, type WalletKeys } from "./keys.ts";
 import { fromJson, toJson } from "./keep.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
-export function dep() {
-  const f = getBook()?.factory;
-  return f === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW;
-}
+export const dep = () => depOf(getBook()?.factory);
+/** The deployment of a factory. Screens outside this tab's payroll (an invite, My pay) pass it on explicitly. */
+export const depOf = (factory?: string): Deployment => (factory === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW);
 export const C = () => dep().contracts;
-/** The unit of the payroll this tab works on. */
-export const unit = () => dep().underlying_asset?.symbol ?? "PTD";
+/** The unit of a deployment; by default, of the payroll this tab works on. */
+export const unit = (d = dep()) => d.underlying_asset?.symbol ?? "PTD";
 const big = (h: string) => BigInt("0x" + h);
 const hex32 = (x: bigint) => hex(toBytes32(x));
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -202,7 +202,7 @@ export async function findWalletCompany(rpc: Rpc, employer: string, keys: Wallet
 export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret: bigint, vault: string, inviteId: Uint8Array, factory = C().factory): Promise<string> {
   const vc = new VaultClient(rpc, vault);
   // Registered already (an earlier attempt went through): only the join request may be missing.
-  const registered = await confidentialAccount(rpc, C().token, who.address).then(() => true, () => false);
+  const registered = await confidentialAccount(rpc, depOf(factory).contracts.token, who.address).then(() => true, () => false);
   if (!registered) {
     const reg = await buildRegistration(workerProvers, keys, who.address);
     try {

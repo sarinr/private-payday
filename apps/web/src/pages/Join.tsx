@@ -12,7 +12,7 @@ import { fundWithFriendbot } from "../lib/cheat.ts";
 import { connectWallet, getConnection, useConnection, walletSigner } from "../lib/wallet.ts";
 import { SIGN_WARNING } from "../lib/keys.ts";
 import { checkExistingAccount, createKeys, heldKeys, onKeys } from "../lib/wallet-keys.ts";
-import { agreementsOf, currentOffer, declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
+import { agreementsOf, currentOffer, depOf, declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
 import { Btn, Empty, Loading, Panel, Skel, SkelLines } from "../components/kit.tsx";
 import { useTitle } from "../components/ui.tsx";
 import { readBackupFile } from "../components/Backup.tsx";
@@ -142,6 +142,8 @@ export function JoinPage() {
   if (!inv) return <div className="wrap narrow"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
   if (!company || !checked) return <div className="wrap narrow"><JoinSkeleton /></div>;
   const known = !!company.factory;
+  // The invited company fixes the token: never the payroll this tab may also have open.
+  const d = depOf(company.factory);
 
   async function joinWithWallet() {
     setWhich("wallet");
@@ -271,12 +273,13 @@ export function JoinPage() {
       ) : view === "locked-pay" ? (
         <>
           <h1 className="h1">{company.name}</h1>
-          <MyPay who={me.who} keys={null} vault={inv.vault} company={company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
+          <MyPay d={d} who={me.who} keys={null} vault={inv.vault} company={company.name} others={[]} onUnlock={unlock} unlockJob={unlockJob} />
         </>
       ) : view === "offer" ? (
         <>
           <h1 className="h1">Your offer from {company.name}</h1>
           <OfferCard
+            d={d}
             company={company.name}
             offer={offer!}
             job={offerJob}
@@ -287,7 +290,7 @@ export function JoinPage() {
       ) : (
         <>
           <h1 className="h1">My pay</h1>
-          <MyPay who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer!.id} salary={offer!.v !== undefined && offer!.rA !== undefined ? { v: offer!.v, rA: offer!.rA } : undefined} others={[]} wallet={me.temp ? undefined : heldKeys(me.who.address, company.token)} backupExtra={me.temp ? { joiner: readJson<Joiner>("session", KEY) } : undefined} />
+          <MyPay d={d} who={me.who} keys={me.keys} vault={inv.vault} company={company.name} agreementId={offer!.id} salary={offer!.v !== undefined && offer!.rA !== undefined ? { v: offer!.v, rA: offer!.rA } : undefined} others={[]} wallet={me.temp ? undefined : heldKeys(me.who.address, company.token)} backupExtra={me.temp ? { joiner: readJson<Joiner>("session", KEY) } : undefined} />
         </>
       )}
     </div>

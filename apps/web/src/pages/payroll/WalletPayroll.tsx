@@ -226,7 +226,7 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
       ) : offer?.status === 0 ? (
         <OfferCard company={book.company.name} offer={offer} job={offerJob} temp={temp} onSign={() => void offerJob.run("Signing…", async () => { await signOffer(await getRpc(), me, book.company!.vault, acct.keys, offer.id); })} />
       ) : offer?.status === 1 ? (
-        <MyPay who={me} keys={acct.keys} vault={book.company.vault} company={book.company.name} period={book.period} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} wallet={wallet} />
+        <MyPay who={me} keys={acct.keys} vault={book.company.vault} company={book.company.name} agreementId={offer.id} salary={offer.v !== undefined && offer.rA !== undefined ? { v: offer.v, rA: offer.rA } : undefined} others={[]} wallet={wallet} />
       ) : (
         <OfferSkeleton />
       )}

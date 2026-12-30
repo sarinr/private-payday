@@ -1,7 +1,7 @@
 // A worker sees only their own pay: the offer, then My pay with Send privately, Withdraw and Prove my
 // salary. A send or withdrawal whose result is unknown is settled on chain before it can run again.
 import { useEffect, useState } from "react";
-import { BalanceUnknown, fetchFilteredEvents, makeSalaryProof, readAccountState, scValToNative, withdrawToSelf, sendPrivately, xdr, type AccountState, type HistoryRow, type Rpc, type SavedAccountState } from "@payday/core";
+import { BalanceUnknown, VaultClient, fetchFilteredEvents, makeSalaryProof, readAccountState, scValToNative, withdrawToSelf, sendPrivately, xdr, type AccountState, type Deployment, type HistoryRow, type Rpc, type SavedAccountState } from "@payday/core";
 import type { KeyPair } from "stellar-confidential-token-sdk";
 import { useBook } from "../../lib/book.ts";
 import { useActors } from "../../lib/actors.tsx";
@@ -13,10 +13,11 @@ import { logActivity } from "../../lib/activity.ts";
 import { clearPending, markPending, settlePending } from "../../lib/pending.ts";
 import { workerProvers } from "../../prover/client.ts";
 import { download } from "../../lib/session.ts";
-import { C, dep, declineOfferAs, signOffer, unit, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
+import { dep, declineOfferAs, signOffer, unit, workerOffers, type OfferView, type Who } from "../../lib/engine.ts";
 import { Addr, Btn, CopyText, Empty, Loading, Modal, Panel, PayrollHead, Skel, SkelLines, Tx, money, monthName, parseMoney } from "../../components/kit.tsx";
 import { contractLink } from "../../config.ts";
 import { Cover, useTitle } from "../../components/ui.tsx";
+import { paidMonths } from "../../lib/months.ts";
 import { keepGet, keepPut } from "../../lib/keep.ts";
 import { BackupLinks } from "../../components/Backup.tsx";
 import { PayActivity } from "../../components/Activity.tsx";
@@ -49,18 +50,18 @@ const monthOf = (t: number) => {
   return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
 };
 const monthCache = new Map<string, number>();
-const payLabel = (address: string) => `pay:${C().token}:${address}`;
+const payLabel = (token: string, address: string) => `pay:${token}:${address}`;
 
 /**
  * The balance and payments, from the state kept in this browser plus only the
  * events since it (Stellar RPC keeps about 7 days), checked against chain.
  * The new state is kept again after every read.
  */
-async function readPay(rpc: Rpc, address: string, keys: KeyPair, vault: string, wallet?: WalletKeys | null): Promise<Pay> {
-  const kept = await keepGet<Kept>(payLabel(address), wallet);
+async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, vault: string, wallet?: WalletKeys | null): Promise<Pay> {
+  const kept = await keepGet<Kept>(payLabel(token, address), wallet);
   let r;
   try {
-    r = await readAccountState(rpc, C().token, address, keys, kept?.state);
+    r = await readAccountState(rpc, token, address, keys, kept?.state);
   } catch (e) {
     if (e instanceof BalanceUnknown) return { balance: null, rows: kept?.rows ?? [] };
     throw e;
@@ -84,12 +85,12 @@ async function readPay(rpc: Rpc, address: string, keys: KeyPair, vault: string, 
   );
   const seen = new Set(fresh.map((x) => `${x.hash}:${x.kind}`));
   const rows = [...(kept?.rows ?? []).filter((x) => !seen.has(`${x.hash}:${x.kind}`)), ...fresh].sort((x, y) => y.ledger - x.ledger);
-  await keepPut(payLabel(address), { state: { ...r.state, ledger: r.ledger }, rows } satisfies Kept, wallet);
+  await keepPut(payLabel(token, address), { state: { ...r.state, ledger: r.ledger }, rows } satisfies Kept, wallet);
   return { balance: r.total, rows, state: r.state };
 }
 
 /** An offer to sign or decline (also the Join flow's second screen). */
-export function OfferCard({ company, offer, onSign, onDecline, job, testid = "offer", temp }: { company: string; offer: OfferView; onSign: () => void; onDecline?: () => void; job: Job; testid?: string; temp?: boolean }) {
+export function OfferCard({ company, offer, onSign, onDecline, job, testid = "offer", temp, d = dep() }: { d?: Deployment; company: string; offer: OfferView; onSign: () => void; onDecline?: () => void; job: Job; testid?: string; temp?: boolean }) {
   const [which, setWhich] = useState<"sign" | "decline" | null>(null);
   useEffect(() => {
     if (!job.busy) setWhich(null);
@@ -116,7 +117,7 @@ export function OfferCard({ company, offer, onSign, onDecline, job, testid = "of
     >
       <p className="lead">{company} offers you</p>
       <p className="big2" data-testid="salary">{money(offer.v!)}</p>
-      <p className="soft">{unit()} a month, from {monthName(offer.start)}</p>
+      <p className="soft">{unit(d)} a month, from {monthName(offer.start)}</p>
     </Panel>
   );
 }
@@ -148,7 +149,7 @@ const X = ({ onClick }: { onClick: () => void }) => (
 
 type Mode = null | "send" | "withdraw" | "prove";
 
-export function MyPay({ who, keys, vault, company, period, agreementId, salary, others, onUnlock, unlockJob, wallet, backupExtra }: { who: Who; keys: KeyPair | null; vault: string; company: string; period?: number; agreementId?: number; salary?: { v: bigint; rA: bigint }; others: { name: string; address: string }[]; onUnlock?: () => void; unlockJob?: Job; wallet?: WalletKeys | null; backupExtra?: Record<string, unknown> }) {
+export function MyPay({ who, keys, vault, company, agreementId, salary, others, onUnlock, unlockJob, wallet, backupExtra, d = dep() }: { d?: Deployment; who: Who; keys: KeyPair | null; vault: string; company: string; agreementId?: number; salary?: { v: bigint; rA: bigint }; others: { name: string; address: string }[]; onUnlock?: () => void; unlockJob?: Job; wallet?: WalletKeys | null; backupExtra?: Record<string, unknown> }) {
   const job = useJob("mypay");
   const [done, setDone] = useState<{ what: string; hash: string } | null>(null);
   const [activity, setActivity] = useState(false);
@@ -159,18 +160,31 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [tick, setTick] = useState(0);
-  const token = C().token;
+  const [months, setMonths] = useState<number[]>([]);
+  const [proveMonth, setProveMonth] = useState<number | null>(null);
+  const token = d.contracts.token;
   useEffect(() => {
     if (!keys) return;
     let live = true;
-    const load = () => getRpc().then((rpc) => readPay(rpc, who.address, keys, vault, wallet)).then((p) => { if (live) { setPay(p); setReadFailed(false); } }, () => live && setReadFailed(true));
+    const load = () => getRpc().then((rpc) => readPay(rpc, token, who.address, keys, vault, wallet)).then((p) => { if (live) { setPay(p); setReadFailed(false); } }, () => live && setReadFailed(true));
     void load();
     const t = setInterval(load, 8000);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [who.address, keys, vault, tick, wallet]);
+  }, [token, who.address, keys, vault, tick, wallet]);
+  // The months this agreement was paid in, from the contract: each can be proved.
+  const paidCount = pay?.rows.filter((r) => r.kind === "received").length ?? 0;
+  useEffect(() => {
+    if (!agreementId || !paidCount) return;
+    let live = true;
+    void getRpc().then((rpc) => paidMonths(new VaultClient(rpc, vault), agreementId)).then((m) => live && setMonths(m), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [vault, agreementId, paidCount]);
+  const period = proveMonth ?? months.at(-1);
   // A withdrawal or send signed before a reload: say whether it went through.
   useEffect(() => {
     let live = true;
@@ -245,12 +259,12 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
         <div className="bal">
           <span className="bal-slot">
             {pay === null ? <Skel w={260} h={56} /> : hide ? <span className="big2"><span className="tint big-cover" role="img" aria-label="Hidden balance" /></span> : (
-              <span className="big2" data-testid="balance">{pay.balance === null ? "Unknown" : `${money(pay.balance)} ${unit()}`}</span>
+              <span className="big2" data-testid="balance">{pay.balance === null ? "Unknown" : `${money(pay.balance)} ${unit(d)}`}</span>
             )}
           </span>
           <Btn kind="link" onClick={() => setHide(!hide)} disabled={pay === null}>{hide ? "Show" : "Hide"}</Btn>
         </div>
-        {done?.what === "Withdrawn." && !dep().underlying_asset && <TokenLine />}
+        {done?.what === "Withdrawn." && !d.underlying_asset && <TokenLine underlying={d.contracts.underlying} />}
         <div className="row" style={{ marginTop: 20 }}>
           <Btn onClick={() => { job.clear(); setDone(null); setMode("send"); }} disabled={!bal || !!job.busy} testid="send-open">Send privately</Btn>
           <Btn kind="quiet" onClick={() => { job.clear(); setDone(null); setMode("withdraw"); }} disabled={!bal || !!job.busy} testid="withdraw-open">Withdraw</Btn>
@@ -261,7 +275,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
       <Modal open={mode === "send"} onClose={close} label="Send privately" testid="send-dialog">
         <form onSubmit={(e) => { e.preventDefault(); void job.run("Making the private send…", async (step) => {
           if (!(await settled("send", step))) return;
-          const r = await sendPrivately(await getRpc(), workerProvers.transfer, { token, auditors: C().auditors, account: who.address, signer: who.signer, keys, to: to.trim(), amount: want, known: pay?.state, validSecs: validFor(who), onStep: onStep(step), onSigned: (hash, until, x) => markPending(token, who.address, { kind: "send", hash, until, vault, ...x }) });
+          const r = await sendPrivately(await getRpc(), workerProvers.transfer, { token, auditors: d.contracts.auditors, account: who.address, signer: who.signer, keys, to: to.trim(), amount: want, known: pay?.state, validSecs: validFor(who), onStep: onStep(step), onSigned: (hash, until, x) => markPending(token, who.address, { kind: "send", hash, until, vault, ...x }) });
           clearPending(token, who.address);
           if (r.mergeTx) logActivity(vault, who.address, "You moved received money into your balance", who.label, r.mergeTx);
           logActivity(vault, who.address, "You sent privately", who.label, r.sendTx);
@@ -278,7 +292,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
             </div>
             {others.length > 0 && <p className="small"><span className="links">{others.map((o) => <Btn key={o.address} kind="link" onClick={() => setTo(o.address)}>{o.name}</Btn>)}</span></p>}
             <div className="field">
-              <label className="lbl" htmlFor="send-amt">Amount, {unit()} (up to {money(bal)})</label>
+              <label className="lbl" htmlFor="send-amt">Amount, {unit(d)} (up to {money(bal)})</label>
               <input id="send-amt" className="inp num" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); job.clear(); }} data-testid="send-amount" />
             </div>
           </Panel>
@@ -288,7 +302,7 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
       <Modal open={mode === "withdraw"} onClose={close} label="Withdraw" testid="withdraw-dialog">
         <form onSubmit={(e) => { e.preventDefault(); void job.run("Withdrawing…", async (step) => {
           if (!(await settled("withdraw", step))) return;
-          const r = await withdrawToSelf(await getRpc(), workerProvers.withdraw!, { token, auditors: C().auditors, account: who.address, signer: who.signer, keys, amount: want, known: pay?.state, validSecs: validFor(who), onStep: onStep(step), onSigned: (hash, until, x) => markPending(token, who.address, { kind: "withdraw", hash, until, vault, ...x }) });
+          const r = await withdrawToSelf(await getRpc(), workerProvers.withdraw!, { token, auditors: d.contracts.auditors, account: who.address, signer: who.signer, keys, amount: want, known: pay?.state, validSecs: validFor(who), onStep: onStep(step), onSigned: (hash, until, x) => markPending(token, who.address, { kind: "withdraw", hash, until, vault, ...x }) });
           clearPending(token, who.address);
           if (r.mergeTx) logActivity(vault, who.address, "You moved received money into your balance", who.label, r.mergeTx);
           logActivity(vault, who.address, "You withdrew", who.label, r.withdrawTx);
@@ -300,24 +314,32 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
           <Panel title="Withdraw" job={job} foot={<b>The amount you withdraw becomes public on Stellar. Withdrawing your full salary reveals it.</b>} action={<Btn type="submit" disabled={want <= 0n || want > bal || !!job.busy} loading={!!job.busy} wallet testid="withdraw-confirm">Withdraw</Btn>}>
             <X onClick={close} />
             <div className="field">
-              <label className="lbl" htmlFor="wd-amt">Amount, {unit()} (up to {money(bal)})</label>
+              <label className="lbl" htmlFor="wd-amt">Amount, {unit(d)} (up to {money(bal)})</label>
               <input id="wd-amt" className="inp num" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); job.clear(); }} data-testid="withdraw-amount" />
             </div>
-            {dep().underlying_asset ? null : <TokenLine />}
+            {d.underlying_asset ? null : <TokenLine underlying={d.contracts.underlying} />}
           </Panel>
         </form>
       </Modal>
 
       <Modal open={mode === "prove"} onClose={close} label="Prove my salary" testid="proof-warning">
-        <Panel title="Prove my salary" foot={<b className="warn-t">Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.</b>} action={salary && period && agreementId ? <Btn onClick={() => { download(`payday-salary-proof-${period}.json`, makeSalaryProof({ network: dep().network.passphrase, factory: C().factory, vault, period, agreement_id: agreementId, worker: who.address, v: salary.v, rA: salary.rA })); setMode(null); }} testid="proof-download">Download the proof</Btn> : undefined}>
+        <Panel title="Prove my salary" foot={<b className="warn-t">Anyone who gets this file can read your salary for this agreement, in every month it covers. You can't take it back.</b>} action={salary && period && agreementId ? <Btn onClick={() => { download(`payday-salary-proof-${period}.json`, makeSalaryProof({ network: d.network.passphrase, factory: d.contracts.factory, vault, period, agreement_id: agreementId, worker: who.address, v: salary.v, rA: salary.rA })); setMode(null); }} testid="proof-download">Download the proof</Btn> : undefined}>
           <X onClick={close} />
           <p className="soft">It holds no key. Whoever you give it to can check it on the Check page, and can forward it.</p>
+          {months.length > 1 && (
+            <div className="field">
+              <label className="lbl" htmlFor="prove-month">Month</label>
+              <select id="prove-month" className="inp" value={period} onChange={(e) => setProveMonth(Number(e.target.value))} data-testid="proof-month">
+                {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+              </select>
+            </div>
+          )}
         </Panel>
       </Modal>
 
       <div className="row between">
         <h2 className="h3">Payments</h2>
-        <BackupLinks label={payLabel(who.address)} account={who.address} wallet={wallet} extra={backupExtra} onLoaded={() => setTick((n) => n + 1)} />
+        <BackupLinks label={payLabel(token, who.address)} account={who.address} wallet={wallet} extra={backupExtra} onLoaded={() => setTick((n) => n + 1)} />
       </div>
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
         <table className="t plain fixed-t pay-t">
@@ -347,12 +369,12 @@ export function MyPay({ who, keys, vault, company, period, agreementId, salary, 
 }
 
 /** Withdrawn test dollars are a token a wallet shows only once its contract is added. */
-function TokenLine() {
+function TokenLine({ underlying }: { underlying: string }) {
   return (
     <div className="token-line" data-testid="token-line">
       <p className="soft small">Withdrawn test dollars go to your Stellar account. To see them in a wallet, add this token contract to its asset list.</p>
-      <CopyText value={C().underlying} label="Token contract address" testid="token-contract" />
-      <p className="small"><a href={contractLink(C().underlying)} target="_blank" rel="noreferrer" data-testid="token-contract-link">The contract on Stellar Lab</a></p>
+      <CopyText value={underlying} label="Token contract address" testid="token-contract" />
+      <p className="small"><a href={contractLink(underlying)} target="_blank" rel="noreferrer" data-testid="token-contract-link">The contract on Stellar Lab</a></p>
     </div>
   );
 }
@@ -406,7 +428,7 @@ export function WorkerView({ index }: { index: number }) {
       ) : !active ? (
         <Empty title="No offer yet" text="The employer sends salary offers from the Team step." action={<Btn kind="quiet" onClick={() => setView("employer")}>View as Employer</Btn>} />
       ) : (
-        <MyPay who={who} keys={keys} vault={book.company!.vault} company={book.company!.name} period={book.period} agreementId={active.id} salary={active.v !== undefined && active.rA !== undefined ? { v: active.v, rA: active.rA } : undefined} others={others} />
+        <MyPay who={who} keys={keys} vault={book.company!.vault} company={book.company!.name} agreementId={active.id} salary={active.v !== undefined && active.rA !== undefined ? { v: active.v, rA: active.rA } : undefined} others={others} />
       )}
       </div>
     </div>
