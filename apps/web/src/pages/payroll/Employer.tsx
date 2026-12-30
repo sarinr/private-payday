@@ -3,15 +3,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { VaultClient } from "@payday/core";
 import { getRpc } from "../../lib/rpc.ts";
-import { getBook, setBook, updateBook, useBook, type Member } from "../../lib/book.ts";
-import { clearStart } from "../Demo.tsx";
+import { getBook, updateBook, useBook, type Member } from "../../lib/book.ts";
 import { useActors } from "../../lib/actors.tsx";
 import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { openedMonths } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
-import { stepOf } from "../../lib/steps.ts";
+import { paidOf, stepOf } from "../../lib/steps.ts";
 import { setView } from "../../lib/view.ts";
 import { C, PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
@@ -504,7 +503,6 @@ export function PaydayWhen({ at, left }: { at: number; left: number }) {
 function Paid({ chain }: { chain: ChainState }) {
   const book = useBook()!;
   const [copied, setCopied] = useState(false);
-  const [confirmNew, setConfirmNew] = useState(false);
   const rows = useActivity(book.company?.vault);
   const link = `${location.origin}/verify/${book.company!.vault}/${book.period}`;
   const tx = rows.find((a) => a.what.startsWith("Payments") && a.what.includes("paid"))?.hash;
@@ -512,11 +510,13 @@ function Paid({ chain }: { chain: ChainState }) {
   const isLast = !!next && next > (book.period ?? 0);
   // Going offline forgot the employer and vault keys: this page can't run another month.
   const canNext = isLast && !(book.mode === "temp" && book.offline);
+  const month = monthName(book.period ?? 0);
+  const all = chain.run?.status !== 4;
   return (
     <Panel
-      title="Everyone is paid"
+      title={all ? "Everyone is paid" : "Not everyone was paid"}
       testid="paid"
-      foot={book.mode === "temp" && book.offline && isLast ? "This page forgot the employer keys when you went offline, so it can't run another month here." : "Anyone with the link can check this payroll. Salaries stay covered."}
+      foot={book.mode === "temp" && book.offline && isLast ? "This page forgot the employer keys when you went offline, so it can't run another month here." : !all ? `${paidOf(chain.run!, month)} The month is closed.` : "Anyone with the link can check this payroll. Salaries stay covered."}
       action={
         <div className="row">
           <Btn kind={canNext ? "quiet" : "main"} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>
@@ -538,7 +538,7 @@ function Paid({ chain }: { chain: ChainState }) {
                 <tr key={it.agreement_id}>
                   <th scope="row">{m?.name || <Addr id={it.worker} />}</th>
                   <td>{m?.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />}</td>
-                  <td className={it.status === 1 ? "ok-t" : "wait-t"}>{it.status === 1 ? "Paid" : "Not yet"}</td>
+                  <td className={it.status === 1 ? "ok-t" : "wait-t"}>{it.status === 1 ? "Paid" : all ? "Not yet" : "Not paid"}</td>
                   <td>{tx && book.period === (book.months ?? []).at(-1) ? <Tx hash={tx} /> : <Go to={`/verify/${book.company!.vault}/${book.period}`}>Check</Go>}</td>
                 </tr>
               );
@@ -547,15 +547,6 @@ function Paid({ chain }: { chain: ChainState }) {
         </table>
       </div>
       {book.mode === "wallet" && canNext && <AddWorker />}
-      {book.mode === "temp" && (
-        <p className="small">
-          {confirmNew ? (
-            <>This removes this tab's test keys; the payroll stays on testnet. <Btn kind="link" onClick={() => { setBook(null); clearStart(); }} testid="new-payroll-confirm">Remove them and start a new payroll</Btn> <Btn kind="link" onClick={() => setConfirmNew(false)}>Keep them</Btn></>
-          ) : (
-            <Btn kind="link" onClick={() => setConfirmNew(true)} testid="new-payroll">Start a new payroll</Btn>
-          )}
-        </p>
-      )}
     </Panel>
   );
 }
@@ -633,6 +624,11 @@ let placed: string | null = null;
 export function useEmployerSync(chain: ChainState | null) {
   const book = useBook()!;
   const { walletKeys } = useActors();
+  // The demo's month is over: a new demo can be started.
+  const closed = chain?.run && chain.run.status >= 3 && Number(chain.run.period) === book.period ? book.period : undefined;
+  useEffect(() => {
+    if (book.mode === "temp" && closed && book.demo?.month !== closed) updateBook((b) => (b.demo = { done: true, month: closed }));
+  }, [book.mode, book.demo?.month, closed]);
   // Payments were made: their events are copied while RPC still has them.
   const settled = chain?.run?.settled ?? 0;
   const paidVault = book.company?.vault;

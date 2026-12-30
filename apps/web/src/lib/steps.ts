@@ -47,12 +47,23 @@ export function nextStep(b: Book, c: ChainState, month: string, now: number): { 
     if (n.signed) return { text: `Continue to ${month}`, note: "The team carries over. You can add workers first." };
     return { text: "Add a worker", note: n.invited ? "Waiting for workers to join from their invite links." : "Workers join from an invite link." };
   }
-  if (step === 1) return { text: `Lock ${month}'s pay`, note: "Everyone who gets paid this month has signed." };
+  if (step === 1) return { text: `Lock ${month}'s pay`, note: c.run?.status === 1 ? "This month was cancelled. Locking its pay opens it again." : "Everyone who gets paid this month has signed." };
   if (step === 2) {
     const due = now >= Number(c.run!.pay_by);
     if (c.plan && c.plan.armed_at > 0n) return due ? { text: "Pay now", note: "Payday is open." } : { text: "Open payday", note: "Payday is set. The payments can't be changed." };
     if (c.plan) return { text: "Finish payday", note: "The plan is signed. Its payments still need to be checked." };
     return due || c.run!.settled > 0 ? { text: "Pay now", note: "This month is paid one payment at a time." } : { text: "Prepare payday", note: "The money is locked." };
   }
-  return { text: "Open the payments", note: `Everyone is paid for ${month}.` };
+  return { text: "Open the payments", note: c.run!.status === 4 ? paidOf(c.run!, month) : `Everyone is paid for ${month}.` };
+}
+
+/** "2 of 3 were paid for January 2027." */
+export const paidOf = (r: { settled: number; roster_len: number }, month: string) => `${r.settled} of ${r.roster_len} ${r.roster_len === 1 ? "was" : "were"} paid for ${month}.`;
+
+/** The overview's payday line for a month without a payday ahead: a value and what it is. */
+export function paydayLine(r: { status: number; settled: number; roster_len: number } | null): [string, string] {
+  if (r?.status === 3) return ["Paid", "Everyone is paid"];
+  if (r?.status === 4) return ["Closed", `${r.settled} of ${r.roster_len} paid`];
+  if (r?.status === 1) return ["No payday yet", "This month was cancelled"];
+  return ["No payday yet", "Next payday"];
 }

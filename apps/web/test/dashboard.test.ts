@@ -1,7 +1,7 @@
 // The employer's next step and counts, and a worker's status, from chain data.
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
-import { memberState, nextStep, teamCounts } from "../src/lib/steps.ts";
+import { memberState, nextStep, paydayLine, stepOf, teamCounts } from "../src/lib/steps.ts";
 import type { Book } from "../src/lib/book.ts";
 import type { ChainState } from "../src/lib/chain-state.ts";
 
@@ -31,4 +31,19 @@ await t("team counts", () => {
   const c = chain({ 1: 0, 2: 1, 3: 2 }, { joins: { bb: ["Q"] } });
   assert.deepEqual(teamCounts(b, c), { invited: 1, joined: 2, offered: 1, signed: 1, declined: 1 });
   assert.equal(memberState(b.team[3]!, null), "offered");
+});
+await t("a cancelled month is opened again; a closed month never says everyone was paid", () => {
+  const b = book(signed);
+  const at = (status: number, settled = 2) => chain({ 1: 1 }, { run: { status, pay_by: 200n, settled, roster_len: 3 } });
+  const note = (c: ChainState) => nextStep(b, c, "January 2027", 300).note;
+  assert.equal(stepOf(b, at(1)), 1);
+  assert.match(note(at(1)), /was cancelled/);
+  assert.deepEqual(paydayLine({ status: 1, settled: 0, roster_len: 3 }), ["No payday yet", "This month was cancelled"]);
+  assert.equal(stepOf(b, at(3, 3)), 3);
+  assert.equal(note(at(3, 3)), "Everyone is paid for January 2027.");
+  assert.deepEqual(paydayLine({ status: 3, settled: 3, roster_len: 3 }), ["Paid", "Everyone is paid"]);
+  assert.equal(stepOf(b, at(4)), 3);
+  assert.equal(note(at(4)), "2 of 3 were paid for January 2027.");
+  assert.deepEqual(paydayLine({ status: 4, settled: 2, roster_len: 3 }), ["Closed", "2 of 3 paid"]);
+  assert.deepEqual(paydayLine(null), ["No payday yet", "Next payday"]);
 });

@@ -11,7 +11,7 @@ import { useJob } from "../lib/job.ts";
 import { openedMonths } from "../lib/months.ts";
 import { navigate } from "../lib/router.ts";
 import { getRpc } from "../lib/rpc.ts";
-import { memberState, nextStep, teamCounts, type MemberState } from "../lib/steps.ts";
+import { memberState, nextStep, paydayLine, teamCounts, type MemberState } from "../lib/steps.ts";
 import { noteCompany, useRoles } from "../lib/use-roles.ts";
 import type { Connection } from "../lib/wallet.ts";
 import { AuditorAccess } from "../components/AuditorAccess.tsx";
@@ -102,8 +102,7 @@ function Home({ c }: { c: Connection }) {
         <Panel title={monthName(period)} testid="overview" foot={next!.note} action={<Btn onClick={() => navigate("/employer/payroll")} testid="next-step">{next!.text}</Btn>}>
           <div className="two">
             <div>
-              {run?.status === 2 ? <PaydayWhen at={Number(run.pay_by)} left={left ?? 0} /> : <p className="big3">{run?.status === 3 ? "Paid" : "No payday yet"}</p>}
-              {run?.status !== 2 && <p className="soft">Next payday</p>}
+              {run?.status === 2 ? <PaydayWhen at={Number(run.pay_by)} left={left ?? 0} /> : <><p className="big3" data-testid="payday-line">{paydayLine(run)[0]}</p><p className="soft">{paydayLine(run)[1]}</p></>}
             </div>
             <div>
               <p className="big3" data-testid="locked">{run && run.status === 2 ? `${money(BigInt(run.total))} ${unit()}` : "None"}</p>
