@@ -13,6 +13,7 @@ import {
   createAgreementTerms,
   hex,
   keypairSigner,
+  networkBusy,
   newAccountKeys,
   offerScVal,
   planUploadScVal,
@@ -70,11 +71,14 @@ export function proofSecs(): number {
 /**
  * The earliest safe payday for a month prepared right away: payday only has
  * to come after the employer signs the plan. Opening and locking, making `n`
- * proofs and signing, measured in this browser, plus a margin. Uploading and
- * checking may finish after payday.
+ * proofs and signing, measured in this browser, plus a margin. When testnet
+ * answered TRY_AGAIN_LATER in the last 10 minutes, each of those transactions can
+ * wait a minute or more, so 90 s more are allowed. Uploading and checking may
+ * finish after payday.
  */
 export function paydayAfterSigning(n: number): number {
-  return Math.floor(Date.now() / 1000) + Math.ceil(30 + n * proofSecs() * 1.5 + 15 + 30);
+  const busy = Date.now() - networkBusy.at < 600_000 ? 90 : 0;
+  return Math.floor(Date.now() / 1000) + Math.ceil(30 + n * proofSecs() * 1.5 + 15 + 30 + busy);
 }
 
 /** Who signs a step: a temporary keypair, or the connected wallet. */

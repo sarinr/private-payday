@@ -2,7 +2,7 @@
 // TRY_AGAIN_LATER sends the same signed transaction again, and HTTP 429/502/503/504 are retried only as real status codes.
 import { Account, Contract, Keypair, SorobanDataBuilder, xdr } from "@stellar/stellar-sdk";
 import { check } from "./harness.ts";
-import { Rpc, TxFailed, isTransient, keypairSigner, resultCodeOf } from "../src/chain.ts";
+import { Rpc, TxFailed, isTransient, keypairSigner, networkBusy, resultCodeOf } from "../src/chain.ts";
 
 const result = (code: "txBadSeq" | "txBadAuth" | "txTooLate" | "txInsufficientFee", fee = 515027n) =>
   new xdr.TransactionResult({ feeCharged: fee, result: xdr.TransactionResultResult[code](), ext: xdr.TransactionResultExt.v0() });
@@ -53,6 +53,7 @@ for (const code of ["txBadAuth", "txTooLate"] as const) {
   const { r, built } = fakeRpc(["TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "SUCCESS"]);
   const sent = await r.send(signer, op, "f").catch((e) => e);
   check("TRY_AGAIN_LATER sends the same signed transaction again until the network takes it", !(sent instanceof Error) && built.length === 3 && new Set(built).size === 1, String(sent));
+  check("…and it is remembered, so a payday can allow more time", Date.now() - networkBusy.at < 60_000);
 }
 {
   const { r, built } = fakeRpc(["TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "SUCCESS"]);

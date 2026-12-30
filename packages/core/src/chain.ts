@@ -130,6 +130,9 @@ export interface SendOpts {
 }
 
 /** A Stellar RPC client: views through simulation, and submission that waits for the result. */
+/** When this page last saw the network answer TRY_AGAIN_LATER (ms since the epoch), so callers can allow more time. */
+export const networkBusy = { at: 0 };
+
 export class Rpc {
   readonly server: rpc.Server;
   passphrase = "";
@@ -278,6 +281,7 @@ export class Rpc {
     let sent = await withRetry(label, () => this.server.sendTransaction(signed));
     // TRY_AGAIN_LATER: the network's queue was full and it did not take the transaction. Sending the same
     // signed transaction again is safe: it has one hash and one sequence number, so it applies at most once.
+    if (sent.status === "TRY_AGAIN_LATER") networkBusy.at = Date.now();
     for (let i = 1; sent.status === "TRY_AGAIN_LATER" && i <= this.tryAgain.attempts; i++) {
       await new Promise((r) => setTimeout(r, this.tryAgain.delayMs * Math.min(i, 4)));
       sent = await withRetry(label, () => this.server.sendTransaction(signed));
