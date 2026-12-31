@@ -20,6 +20,7 @@ import {
   preparePlan,
   readVaultState,
   scValToNative,
+  selectDeployment,
   sendPrivately,
   uploadBatches,
   type Deployment,
@@ -52,13 +53,10 @@ export function writeSecretFile(path: string, data: unknown) {
 }
 
 async function deploymentOf(rpc: Rpc, vault: string): Promise<Deployment> {
-  const { FactoryClient } = await import("@payday/core");
-  for (const f of KNOWN_DEPLOYMENTS) {
-    const p = join(ROOT, "deployments", f);
-    if (!existsSync(p)) continue;
-    const d = JSON.parse(readFileSync(p, "utf8")) as Deployment;
-    if (await new FactoryClient(rpc, d.contracts.factory).isCompany(vault).catch(() => false)) return d;
-  }
+  const known = KNOWN_DEPLOYMENTS.map((f) => join(ROOT, "deployments", f)).filter((p) => existsSync(p)).map((p) => JSON.parse(readFileSync(p, "utf8")) as Deployment);
+  const c = await selectDeployment(rpc, known, vault);
+  if (c.kind === "known") return c.dep;
+  if (c.kind === "could_not_check") throw new Error(`could not check who created ${vault}: Stellar RPC did not answer when reading ${c.what}. Try again in a minute.`);
   throw new Error(`${vault} is not a vault from a known factory`);
 }
 

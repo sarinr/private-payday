@@ -330,15 +330,33 @@ export class Rpc {
    * Whether a transaction was included, and since when RPC keeps transactions:
    * NOT_FOUND for one whose deadline is older than `oldestTime` proves nothing.
    */
-  async txInfo(hash: string): Promise<{ status: "SUCCESS" | "FAILED" | "NOT_FOUND"; oldestTime: number }> {
-    const r = (await withRetry("getTransaction", () => this.server.getTransaction(hash))) as { status: string; oldestLedgerCloseTime?: number | string };
-    return { status: r.status === "SUCCESS" ? "SUCCESS" : r.status === "FAILED" ? "FAILED" : "NOT_FOUND", oldestTime: Number(r.oldestLedgerCloseTime ?? 0) };
+  async txInfo(hash: string): Promise<{ status: "SUCCESS" | "FAILED" | "NOT_FOUND"; oldestTime: number; latestTime: number }> {
+    const r = (await withRetry("getTransaction", () => this.server.getTransaction(hash))) as { status: string; oldestLedgerCloseTime?: number | string; latestLedgerCloseTime?: number | string };
+    return { status: r.status === "SUCCESS" ? "SUCCESS" : r.status === "FAILED" ? "FAILED" : "NOT_FOUND", oldestTime: Number(r.oldestLedgerCloseTime ?? 0), latestTime: Number(r.latestLedgerCloseTime ?? 0) };
   }
 
-  /** Whether a transaction was included: SUCCESS, FAILED, or NOT_FOUND (not included, or older than RPC keeps). */
-  async txStatus(hash: string): Promise<"SUCCESS" | "FAILED" | "NOT_FOUND"> {
-    const r = await withRetry("getTransaction", () => this.server.getTransaction(hash));
-    return r.status === "SUCCESS" ? "SUCCESS" : r.status === "FAILED" ? "FAILED" : "NOT_FOUND";
+  /** How a signed transaction is waited for; tests make it short. */
+  settling = { everyMs: 4000, graceSecs: 60 };
+
+  /**
+   * Waits until the chain decides a signed transaction. NOT_SENT only when a ledger closed after its deadline
+   * and RPC still keeps that time; TOO_OLD when RPC no longer does. Throws when RPC does not say within
+   * `graceSecs` of the deadline: then nothing is known.
+   */
+  async outcome(hash: string, until: number, onWait?: () => void): Promise<"SUCCESS" | "FAILED" | "NOT_SENT" | "TOO_OLD"> {
+    for (;;) {
+      let last: unknown = new Error("Stellar RPC has not reached the transaction's deadline yet");
+      try {
+        const i = await this.txInfo(hash);
+        if (i.status !== "NOT_FOUND") return i.status;
+        if (until > 0 && i.latestTime > until) return i.oldestTime <= until ? "NOT_SENT" : "TOO_OLD";
+      } catch (e) {
+        last = e;
+      }
+      if (Date.now() / 1000 > until + this.settling.graceSecs) throw last;
+      onWait?.();
+      await new Promise((r) => setTimeout(r, this.settling.everyMs));
+    }
   }
 
   /** The transaction's diagnostic events, as JSON text (for error codes). */

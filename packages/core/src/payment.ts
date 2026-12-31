@@ -14,7 +14,7 @@ import {
   type KeyPair,
 } from "stellar-confidential-token-sdk";
 import { checkMatch, commit, pointFrom, subModQ, type Point } from "./curve.ts";
-import { Rpc, sc } from "./chain.ts";
+import { Rpc, TxFailed, sc } from "./chain.ts";
 
 /** Spendable opening of the vault's confidential balance. */
 export interface Opening {
@@ -130,6 +130,14 @@ export async function confidentialAccount(rpc: Rpc, token: string, account: stri
     receiving: pt("receiving_commitment"),
     auditorId: Number(a.auditor_id),
   };
+}
+
+/** The account, or null only when the token confirms that it is not registered (#3501); any other read error is thrown. */
+export function accountOrNull(rpc: Rpc, token: string, account: string): Promise<ConfidentialAccount | null> {
+  return confidentialAccount(rpc, token, account).catch((e) => {
+    if (e instanceof TxFailed && e.contractError === 3501) return null;
+    throw e;
+  });
 }
 
 /** An auditor's public key from the auditor registry. */

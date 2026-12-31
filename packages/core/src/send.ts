@@ -4,7 +4,7 @@ import { Contract } from "@stellar/stellar-sdk";
 import { buildTransferWitness, encodeTransferData, randomScalar, type CircuitProver, type KeyPair } from "stellar-confidential-token-sdk";
 import { addModQ } from "./curve.ts";
 import { sc, type Rpc, type Signer } from "./chain.ts";
-import { auditorKey, confidentialAccount } from "./payment.ts";
+import { accountOrNull, auditorKey } from "./payment.ts";
 import { commitHex, withdrawableBalance, type AccountState } from "./withdraw.ts";
 
 export class SendRefused extends Error {}
@@ -19,10 +19,8 @@ export interface SendResult {
 export async function checkSend(rpc: Rpc, p: { token: string; account: string; to: string; amount: bigint; keys: KeyPair; known?: AccountState }) {
   if (p.to === p.account) throw new SendRefused("you cannot send to yourself");
   if (p.amount <= 0n) throw new SendRefused("the amount must be more than zero");
-  let to;
-  try {
-    to = await confidentialAccount(rpc, p.token, p.to);
-  } catch {
+  const to = await accountOrNull(rpc, p.token, p.to);
+  if (!to) {
     throw new SendRefused("that address has no private balance on this token, so it cannot receive a private send");
   }
   const bal = await withdrawableBalance(rpc, p.token, p.account, p.keys, undefined, p.known);
