@@ -8,7 +8,7 @@ import { useActors } from "../../lib/actors.tsx";
 import { useActivity } from "../../lib/activity.ts";
 import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
-import { openedMonths } from "../../lib/months.ts";
+import { onePersonChange, openedMonths, totalReveals } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
 import { defaultPayday } from "../../lib/payday.ts";
 import { paidOf, stepOf } from "../../lib/steps.ts";
@@ -308,6 +308,18 @@ function MoneyLock({ chain }: { chain: ChainState }) {
   // After locking, the button stays busy until the chain moves this payroll to the next step.
   const [locked, setLocked] = useState(false);
   const fromEvm = source.kind === "evm" || evm.started;
+  const [change, setChange] = useState<"joined" | "left" | null>(null);
+  const vault = book.company!.vault;
+  const live = Object.values(chain.agreements).map((a) => `${a.id}:${a.status}:${a.last_period}`).join();
+  useEffect(() => {
+    let on = true;
+    void getRpc().then((rpc) => onePersonChange(new VaultClient(rpc, vault), period, Object.values(chain.agreements))).then((c) => on && setChange(c), () => undefined);
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault, period, live]);
+  const reveals = totalReveals(signed.length, change);
   async function lock() {
     await job.run("Opening the month…", async (step) => {
       const rpc = await getRpc();
@@ -340,6 +352,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
         <div>
           <p className="big2" data-testid="total">{known ? money(total) : <Cover label="Total hidden until you unlock" />}</p>
           <p className="soft">{unit()} for {signed.length} {signed.length === 1 ? "worker" : "workers"}. This total is public.</p>
+          {reveals && <p className="soft small" data-testid="total-reveals">{reveals}</p>}
           {temp ? (
             <p className="soft" data-testid="payday-when">{((m) => `Payday: in about ${m} ${m === 1 ? "minute" : "minutes"}.`)(Math.max(1, Math.round((paydayAfterSigning(signed.length) - Date.now() / 1000) / 60)))}</p>
           ) : (

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import type { Item, Run } from "@payday/core";
+import type { Agreement, Item, Run } from "@payday/core";
 import { t } from "./harness.ts";
 import { NEW, NEW_CIRCLE } from "../src/config.ts";
 import { depOf, joinVault, unit } from "../src/lib/engine.ts";
-import { openedMonths, paidMonths, type MonthReader } from "../src/lib/months.ts";
+import { onePersonChange, openedMonths, paidMonths, totalReveals, type MonthReader } from "../src/lib/months.ts";
 
 await t("a Circle USDC company uses its own token and unit, with no payroll open in the tab", () => {
   const d = depOf(NEW_CIRCLE.contracts.factory);
@@ -33,3 +33,20 @@ await t("only months the contract paid this agreement can be proved", async () =
   assert.deepEqual(await paidMonths(v, 2), [202701]);
 });
 await t("a read error is an error, not an empty list", () => assert.rejects(openedMonths({ nextPeriod: async () => 202701, runOrNull: async () => { throw new Error("503"); } })));
+await t("one person joining or leaving is noticed; two changes, or a cancelled month, are not one", async () => {
+  const a = (id: number, more: Partial<Agreement> = {}) => ({ id, status: 1, start_period: 202612, last_period: 0, ...more }) as Agreement;
+  const v = vault(202701, { 202612: [{ agreement_id: 1 }, { agreement_id: 2 }] });
+  assert.equal(await onePersonChange(v, 202701, [a(1), a(2)]), null);
+  assert.equal(await onePersonChange(v, 202701, [a(1), a(2), a(3, { start_period: 202701 })]), "joined");
+  assert.equal(await onePersonChange(v, 202701, [a(1), a(2, { last_period: 202612 })]), "left");
+  assert.equal(await onePersonChange(v, 202701, [a(1), a(2, { last_period: 202612 }), a(3)]), null);
+  assert.equal(await onePersonChange(v, 202701, [a(1), a(2), a(3, { status: 0 }), a(4, { start_period: 202702 })]), null);
+  assert.equal(await onePersonChange(v, 202612, [a(1)]), null);
+  assert.equal(await onePersonChange({ ...v, runOrNull: async () => ({ status: 1 }) as Run }, 202701, [a(1)]), null);
+});
+await t("the Money step says what the public total gives away", () => {
+  assert.match(totalReveals(1, null)!, /is their salary/);
+  assert.match(totalReveals(4, null)!, /small team/);
+  assert.match(totalReveals(30, "left")!, /One person left/);
+  assert.equal(totalReveals(5, null), null);
+});
