@@ -53,7 +53,7 @@ const VAULT_ERRORS: Record<number, [string, string]> = {
   32: ["Payday is too far ahead (90 days at most).", "Pick an earlier payday."],
   33: ["The total for this month was not committed yet.", "Commit the total first."],
   34: ["The money has not arrived in the vault yet.", "Try again in a minute."],
-  35: ["This month's total was already set.", "The page shows it now."],
+  35: ["This company's payday checks are already set.", "Nothing else is needed."],
   37: ["This invite already has five join requests.", "Ask the employer for a new invite."],
   38: ["That list of offers is not valid (25 at most, no repeats).", "Check the team and try again."],
   39: ["The amount must be more than zero.", "Enter an amount."],
@@ -63,6 +63,27 @@ const FACTORY_ERRORS: Record<number, [string, string]> = {
   1: ["This account already has its own auditor key.", "Try again: the page joins with the existing key."],
   2: ["This invite is not for a company this page knows.", "Ask the employer for a new invite."],
 };
+
+/** The demo faucet's limits: 100,000 test dollars a time, 1,000,000 for one account. */
+const FAUCET_ERRORS: Record<number, [string, string]> = {
+  1: ["The faucet gives at most 100,000 test dollars at a time.", "Try again."],
+  2: ["This account has already had all the test dollars the faucet gives to one account.", "Send test dollars to it from another account, or pay a smaller total."],
+};
+
+const TOKEN_ERRORS: Record<number, [string, string]> = {
+  3500: ["This account already has a private balance.", "The page uses the one it has."],
+  3501: ["That account has no private balance yet.", "It joins a company from an invite link first."],
+  3502: ["The amount must be more than zero.", "Enter an amount."],
+  3506: ["The proof did not match the balance on chain, which changed meanwhile.", "Try again: the page reads the balance and makes a new proof."],
+};
+
+/** Each contract counts its errors from 1: the same number means something else in another contract. */
+function meaning(details: string, code: number): [string, string] | undefined {
+  if (code >= 3500) return TOKEN_ERRORS[code];
+  if (/^mint test dollars\b/.test(details)) return FAUCET_ERRORS[code];
+  if (/^(merge|withdraw|private send|deposit|mint_and_forward)\b/.test(details)) return undefined;
+  return (/\b(join|create_company|register_auditor)\b/.test(details) ? FACTORY_ERRORS : VAULT_ERRORS)[code];
+}
 
 /** Network refusals before inclusion: nothing was applied and no fee was taken. */
 const RESULT_CODES: Record<string, [string, string]> = {
@@ -92,10 +113,9 @@ export function explain(e: unknown): Problem {
   }
   if (e instanceof TxFailed && /\bfund_run\b/.test(details) && e.contractError === 100) return { message: "The test dollars are not in this account yet. Nothing was sent.", next: "Try again in a few seconds.", details, sent: "no", retry: true };
   if (e instanceof TxFailed && e.contractError !== undefined) {
-    const table = /\b(join|create_company|register_auditor)\b/.test(details) ? FACTORY_ERRORS : VAULT_ERRORS;
-    const hit = table[e.contractError];
+    const hit = meaning(details, e.contractError);
     // Refused in simulation: nothing was sent. Included and failed: it reached the chain, and nothing changed.
-    if (hit) return { message: `${hit[0]} ${e.hash ? "It failed on chain, so nothing changed." : "Nothing was sent."}`, next: hit[1], details, sent: e.hash ? "yes" : "no", retry: [17, 29, 31, 34].includes(e.contractError) };
+    if (hit) return { message: `${hit[0]} ${e.hash ? "It failed on chain, so nothing changed." : "Nothing was sent."}`, next: hit[1], details, sent: e.hash ? "yes" : "no", retry: [17, 29, 31, 34, 3506].includes(e.contractError) };
   }
   if (e instanceof TxFailed && e.resultCode) {
     const hit = RESULT_CODES[e.resultCode];

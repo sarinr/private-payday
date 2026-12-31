@@ -21,12 +21,15 @@ export function read(a: Area, key: string): string | null {
   }
 }
 
-export function write(a: Area, key: string, value: string): void {
+/** False when the browser refused it: the value is then kept for this page only. */
+export function write(a: Area, key: string, value: string): boolean {
   mem.set(`${a}:${key}`, value);
   try {
-    area(a)?.setItem(key, value);
+    const s = area(a);
+    s?.setItem(key, value);
+    return !!s;
   } catch {
-    /* kept in memory for this page */
+    return false;
   }
 }
 

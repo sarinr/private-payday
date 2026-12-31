@@ -2,7 +2,7 @@
 // a popup. A wallet always has both pages, Employer and Employee; "Viewing as" exists only in the demo.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Go, ProblemSlot } from "./ui.tsx";
-import { short } from "./kit.tsx";
+import { short, useCopy } from "./kit.tsx";
 import { connectWallet, disconnectWallet, useConnection } from "../lib/wallet.ts";
 import { explain } from "../lib/errors.ts";
 import { clearProblem, showProblem, useProblem } from "../lib/problem.ts";
@@ -95,11 +95,11 @@ function ViewingAs() {
 export function Header({ path }: { path: string }) {
   const conn = useConnection();
   const problem = useProblem("wallet");
-  const [copied, setCopied] = useState(false);
+  const copy = useCopy();
   const here = (p: boolean) => (p ? { "aria-current": "page" as const } : {});
   const demo = areaOf(path) === "demo";
   const items: Item[] = conn ? [
-    { key: "copy", text: copied ? "Address copied" : "Copy address", act: () => void navigator.clipboard?.writeText(conn.address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => undefined) },
+    { key: "copy", text: copy.label(conn.address, "Copy address"), act: () => copy.copy(conn.address) },
     { key: "disconnect", text: "Disconnect wallet", act: () => void disconnectWallet() },
   ] : [];
   const wallet = conn ? <Menu label={short(conn.address)} items={items} testid="wallet-menu" mark={conn.status === "ok" || conn.status === "checking" ? undefined : "wait"} /> : <ConnectButton onConnected={() => path === "/" && navigate("/dashboard")} />;

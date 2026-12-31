@@ -15,7 +15,7 @@ import { paidOf, stepOf } from "../../lib/steps.ts";
 import { dropPlan, missingUploads } from "../../lib/plan-store.ts";
 import { setView } from "../../lib/view.ts";
 import { C, PERIOD_NOW, dep, createCompany, discardPlan, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
-import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
+import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCopy, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
 import { FundingSource, useEvmFunding, type Source } from "../../components/Funding.tsx";
@@ -52,7 +52,7 @@ function Team({ chain }: { chain: ChainState | null }) {
   const job = useJob("team");
   const shown = useStepJob(job);
   const [salaries, setSalaries] = useState<Record<number, string>>({});
-  const [copied, setCopied] = useState<string | null>(null);
+  const copy = useCopy();
   const [name, setName] = useState(book.mode === "temp" ? "Acme Studio" : "");
   const emp = actors.employer();
 
@@ -117,7 +117,8 @@ function Team({ chain }: { chain: ChainState | null }) {
     return (
       <span>
         <span className="wait-t">Invited</span>{" "}
-        {m.invite && <Btn kind="link" onClick={() => void navigator.clipboard.writeText(inviteLink(book.company!.vault, m.invite!)).then(() => setCopied(m.invite!))} testid="copy-invite">{copied === m.invite ? "Copied" : "Copy invite"}</Btn>}{" "}
+        {m.invite && <Btn kind="link" onClick={() => copy.copy(inviteLink(book.company!.vault, m.invite!))} testid="copy-invite">{copy.label(inviteLink(book.company!.vault, m.invite), "Copy invite")}</Btn>}{" "}
+        {m.invite && copy.failed(inviteLink(book.company!.vault, m.invite)) && <code className="link-box" data-testid="invite-link">{inviteLink(book.company!.vault, m.invite)}</code>}
         {m.invite && <Btn kind="link" onClick={() => updateBook((b) => { b.team = b.team.filter((x) => x.invite !== m.invite); })} testid="remove-invite">Remove</Btn>}
       </span>
     );
@@ -214,14 +215,13 @@ function AddWorker({ main }: { main?: boolean }) {
   const book = useBook()!;
   const [name, setName] = useState("");
   const [made, setMade] = useState<{ name: string; link: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const copy = useCopy();
   const create = () => {
     const n = name.trim().slice(0, 40);
     if (!n) return;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
     updateBook((b) => { b.team.push({ name: n, invite: id }); });
     setMade({ name: n, link: inviteLink(book.company!.vault, id) });
-    setCopied(false);
     setName("");
   };
   return (
@@ -240,9 +240,9 @@ function AddWorker({ main }: { main?: boolean }) {
           <p className="small">Invite link for {made.name}. Send it to them; it holds no name or salary.</p>
           <div className="copy-row">
             <code className="link-box" data-testid="invite-made-link">{made.link}</code>
-            <Btn kind="quiet" onClick={() => void navigator.clipboard.writeText(made.link).then(() => setCopied(true), () => undefined)} testid="copy-new-invite">{copied ? "Copied" : "Copy"}</Btn>
+            <Btn kind="quiet" onClick={() => copy.copy(made.link)} testid="copy-new-invite">{copy.label(made.link, "Copy")}</Btn>
           </div>
-          <span className="vh" role="status">{copied ? "Copied" : ""}</span>
+          <span className="vh" role="status">{copy.label(made.link, "")}</span>
         </div>
       )}
     </section>
@@ -552,7 +552,7 @@ export function PaydayWhen({ at, left }: { at: number; left: number }) {
 
 function Paid({ chain }: { chain: ChainState }) {
   const book = useBook()!;
-  const [copied, setCopied] = useState(false);
+  const copy = useCopy();
   const rows = useActivity(book.company?.vault);
   const link = `${location.origin}/verify/${book.company!.vault}/${book.period}`;
   const tx = rows.find((a) => a.what.startsWith("Payments") && a.what.includes("paid"))?.hash;
@@ -569,7 +569,7 @@ function Paid({ chain }: { chain: ChainState }) {
       foot={book.mode === "temp" && book.offline && isLast ? "This page forgot the employer keys when you went offline, so it can't run another month here." : !all ? `${paidOf(chain.run!, month)} The month is closed.` : "Anyone with the link can check this payroll. Salaries stay covered."}
       action={
         <div className="row">
-          <Btn kind={canNext ? "quiet" : "main"} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)} testid="copy-check">{copied ? "Copied" : "Copy check link"}</Btn>
+          <Btn kind={canNext ? "quiet" : "main"} onClick={() => copy.copy(link)} testid="copy-check">{copy.label(link, "Copy check link")}</Btn>
           {canNext && <Btn onClick={() => updateBook((b) => {
             // New invites go through the Team step first; otherwise the team carries on.
             if (b.team.every((m) => m.agreementId)) b.teamReady = next;

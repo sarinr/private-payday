@@ -200,6 +200,22 @@ export const mmss = (s: number) => {
 export const dateTime = (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 
 /** A value a person uses outside the page (an address, a link): shown whole, with a Copy button. */
+/** The state of a copy button: the last text copied, or the one the browser refused to copy. */
+export function useCopy() {
+  const [s, setS] = useState<{ text: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!s?.ok) return;
+    const t = setTimeout(() => setS(null), 2500);
+    return () => clearTimeout(t);
+  }, [s]);
+  const copy = (text: string) => void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"))).then(() => setS({ text, ok: true }), () => setS({ text, ok: false }));
+  return {
+    copy,
+    failed: (text: string) => s?.text === text && !s.ok,
+    label: (text: string, idle: string) => (s?.text !== text ? idle : s.ok ? "Copied" : "Couldn't copy"),
+  };
+}
+
 export function CopyText({ value, label, testid }: { value: string; label: string; testid?: string }) {
   const [copied, setCopied] = useState<false | "Copied" | "Selected: press Ctrl+C">(false);
   const box = useRef<HTMLElement>(null);

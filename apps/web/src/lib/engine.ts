@@ -457,7 +457,9 @@ export async function lockFromStellar(rpc: Rpc, who: Who, period: number, mintTe
   const f = await runFunding(rpc, period);
   if (mintTestDollars) {
     onStep("Getting test dollars from the demo faucet…");
-    for (let left = f.total; left > 0n; left -= 100_000_0000000n) {
+    // An earlier try may have got them already: the faucet gives an account only so much.
+    const has = BigInt(await rpc.view<bigint>(C().underlying, "balance", [sc.addr(who.address)]));
+    for (let left = f.total - has; left > 0n; left -= 100_000_0000000n) {
       const n = left > 100_000_0000000n ? 100_000_0000000n : left;
       await rpc.send(who.signer, new Contract(C().underlying).call("mint", sc.addr(who.address), sc.i128(n)), "mint test dollars");
     }

@@ -1,18 +1,17 @@
 // Let an AI agent run payday: the MCP server in this repository, over stdio.
-import { useState } from "react";
-import { Btn, CopyText, Panel } from "../../components/kit.tsx";
+import { Btn, CopyText, Panel, useCopy } from "../../components/kit.tsx";
 import { monthName } from "../../components/kit.tsx";
 
 export const MCP_COMMAND = "claude mcp add private-payday -- pnpm --silent mcp";
 
 export function AgentPanel({ vault, period, onBack }: { vault: string; period: number; onBack: () => void }) {
-  const [copied, setCopied] = useState(false);
+  const copy = useCopy();
   return (
     <Panel
       title="Let an AI agent run payday"
       testid="agent"
       foot={<Btn kind="link" onClick={onBack}>Back to payday</Btn>}
-      action={<Btn onClick={() => navigator.clipboard.writeText(MCP_COMMAND).then(() => setCopied(true))} testid="copy-command">{copied ? "Copied" : "Copy command"}</Btn>}
+      action={<Btn onClick={() => copy.copy(MCP_COMMAND)} testid="copy-command">{copy.label(MCP_COMMAND, "Copy command")}</Btn>}
     >
       <div className="two">
         <div>

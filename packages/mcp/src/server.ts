@@ -24,10 +24,10 @@ const rpc = () => (rpcP ??= new Rpc(RPC_URL).init().catch((e) => {
   throw e;
 }));
 
-/** Text from the chain (company names) is untrusted: cut, cleaned, and marked as data. */
+/** Text from the chain (company names) is untrusted: cut, cleaned of what a person would not see, and marked as data. */
 export function asData(s: unknown, max = 60): string {
-  const t = String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max);
-  return JSON.stringify(t);
+  const t = String(s ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").replace(/[\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu, "");
+  return JSON.stringify([...t].slice(0, max).join(""));
 }
 
 const vaultArg = z.string().refine((v) => StrKey.isValidContract(v), "a vault contract address, C…");

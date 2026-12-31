@@ -1,14 +1,15 @@
 // What the pages say when Stellar RPC does not answer.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
-import { TxFailed, commit, pointBytes, type Rpc } from "@payday/core";
+import { TxFailed, commit, pointBytes, scValToNative, type Rpc } from "@payday/core";
 import { t } from "./harness.ts";
 import { NEW } from "../src/config.ts";
 import { newPageLoad, setBook, getBook } from "../src/lib/book.ts";
-import { createCompany, joinVault, prepareAndSign, type EmployerKeys, type Who } from "../src/lib/engine.ts";
+import { createCompany, joinVault, lockFromStellar, prepareAndSign, type EmployerKeys, type Who } from "../src/lib/engine.ts";
 import { explain } from "../src/lib/errors.ts";
 import { afterSent, settledProblem } from "../src/lib/job.ts";
 import { WalletKeys } from "../src/lib/keys.ts";
+import { loadSalaries, saveSalaries } from "../src/lib/salary-store.ts";
 import { markPending, readPending, settlePending } from "../src/lib/pending.ts";
 import { checkExistingAccount } from "../src/lib/wallet-keys.ts";
 import { connectWallet } from "../src/lib/wallet.ts";
@@ -76,4 +77,28 @@ await t("a wallet's company that exists already is opened, not created again", a
 await t("while a signed plan's result is unknown, no new plan is made", async () => {
   setBook({ ...getBook()!, plan: { ids: [], data: [], deltas: [], signed: { hash: "h", until: 1, period: 202612 } } });
   await assert.rejects(prepareAndSign(reads(() => assert.fail("read on"), { outcome: fail }), who, {} as EmployerKeys, 202612, () => undefined), /500/);
+});
+
+await t("locking again mints only what is missing", async () => {
+  setBook({ ...getBook()!, plan: undefined, team: [{ name: "Ann", worker: A, agreementId: 1, v: "2500000000000", rA: "05" }] });
+  for (const [has, mints] of [[0n, [1_000_000_000_000n, 1_000_000_000_000n, 500_000_000_000n]], [2_000_000_000_000n, [500_000_000_000n]], [2_500_000_000_000n, []], [9_000_000_000_000n, []]] as const) {
+    const got: unknown[] = [];
+    const rpc = reads((fn) => (fn === "balance" ? has : [{ agreement_id: 1, worker: A }]), {
+      send: async (_s: unknown, op: { body: { invokeHostFunctionOp: { hostFunction: { invokeContract: { args: Parameters<typeof scValToNative>[0][] } } } } }, label: string) => {
+        if (label === "mint test dollars") got.push(scValToNative(op.body.invokeHostFunctionOp.hostFunction.invokeContract.args[1]!));
+        return { hash: "h" };
+      },
+    });
+    await lockFromStellar(rpc, who, 202612, true, () => undefined);
+    assert.deepEqual(got, mints);
+  }
+});
+await t("salaries the browser can't keep are reported, and nothing throws", async () => {
+  assert.equal(await saveSalaries(keys, VAULT, { 1: { v: "5", rA: "05" } }), true);
+  assert.deepEqual(await loadSalaries(keys, VAULT), { 1: { v: "5", rA: "05" } });
+  const set = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(await saveSalaries(keys, VAULT, { 1: { v: "6", rA: "05" } }), false);
+  localStorage.setItem = set;
+  assert.equal(await saveSalaries({ storeKey: fail } as unknown as WalletKeys, VAULT, {}), false);
 });

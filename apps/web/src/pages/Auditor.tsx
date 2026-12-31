@@ -73,7 +73,7 @@ function OpenFile({ onOpen }: { onOpen: (vault: string) => void }) {
   );
 }
 
-const CHECK: Record<AuditCheck, string> = { chain: "On Stellar", total: "Month's total", unchecked: "Can't be checked" };
+const CHECK: Record<AuditCheck, string> = { chain: "On Stellar", total: "Adds up to the month's total", unchecked: "Can't be checked" };
 
 function Company({ a, menu }: { a: Access; menu?: React.ReactNode }) {
   const [months, setMonths] = useState<number[] | null>(null);

@@ -59,3 +59,15 @@ t("declining is a note, not an error; closing the picker says nothing", () => {
   assert.ok(explain(new WalletError("x", "cancelled")).cancelled);
 });
 t("the wrong network is refused with the next step", () => assert.match(explain(new WalletError("x", "network")).message, /not on Stellar testnet/));
+
+t("a number means what it means in the contract that gave it", () => {
+  const says = (label: string, code: number) => explain(new TxFailed(`${label}: simulation failed: HostError: Error(Contract, #${code})`, undefined, code)).message;
+  assert.match(says("mint test dollars", 2), /faucet/);
+  assert.match(says("mint test dollars", 1), /faucet/);
+  assert.match(says("join", 1), /auditor key/);
+  assert.match(says("end_agreement", 1), /Only the employer/);
+  assert.match(says("withdraw", 3506), /balance on chain/);
+  assert.match(says("offer_agreements", 3501), /no private balance/);
+  for (const label of ["withdraw", "merge", "private send"]) assert.doesNotMatch(says(label, 2), /worker of this agreement/);
+  assert.match(says("init_checks", 35), /payday checks are already set/);
+});

@@ -6,6 +6,7 @@ import { setBook, updateBook, useBook, type Member } from "../lib/book.ts";
 import { keepGet, keepPut } from "../lib/keep.ts";
 import type { VaultKept } from "../lib/engine.ts";
 import type { WalletKeys } from "../lib/keys.ts";
+import { useSalariesUnsaved } from "../lib/salary-store.ts";
 import { BackupLinks } from "./Backup.tsx";
 
 export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
@@ -33,5 +34,8 @@ export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
     });
     if (d.vault && wallet) await keepPut(`vault:${vault}`, d.vault, wallet);
   }
-  return <BackupLinks label={label} account={book.employer.address} wallet={wallet} check={(x) => isEmployerData(x, vault, !!wallet)} onLoaded={() => void apply()} />;
+  const unsaved = useSalariesUnsaved();
+  const links = <BackupLinks label={label} account={book.employer.address} wallet={wallet} check={(x) => isEmployerData(x, vault, !!wallet)} onLoaded={() => void apply()} />;
+  if (!wallet || !unsaved) return links;
+  return <span><span className="err small" role="alert" data-testid="salaries-unsaved">This browser couldn't save the salaries. Download a backup, or type them again next time.</span> {links}</span>;
 }
