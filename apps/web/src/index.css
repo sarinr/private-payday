@@ -634,3 +634,8 @@ main { min-height: 100vh; }
 }
 .again { margin-top: 8px; margin-bottom: 40px; }
 .hbtn .dot { display: inline-block; flex: none; width: 9px; height: 9px; padding: 0; vertical-align: middle; }
+@media (max-width: 640px) {
+  .team-t th:nth-child(1) { width: 35%; } .team-t th:nth-child(2) { width: 32%; }
+  .team-t tbody th, .team-t tbody th .b { font-size: 14px; }
+  .team-t td, .team-t th { padding-right: 2px; }
+}
