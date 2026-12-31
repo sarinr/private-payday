@@ -139,7 +139,7 @@ export const CHECK_LABEL: Record<number, string> = {
   1: "Runs the published contract",
   2: "Payment proofs are checked on Stellar",
   3: "Every worker signed their salary",
-  4: "The full total was locked first",
+  4: "The salaries add up to the locked total",
   5: "Each payment equals the signed salary",
   6: "The money reached the workers",
   7: "Nobody was left out",

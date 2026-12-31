@@ -41,7 +41,7 @@ An employer can save an encrypted file for an auditor. Whoever has the file and 
 
 - A wallet signs one fixed message, which names the app, network, token contract, purpose and version. HKDF-SHA256 turns the signature into separate keys by label: the account, the auditor, the company salt, the vault, the company auditor, and each salary's `r_a`.
 - The signature and the keys stay in the page's memory. They are never stored, logged or sent. The first time, the message is signed twice and compared; after that the page remembers only that this wallet passed.
-- A wallet employer's salaries are kept in that browser only encrypted (AES-GCM), with a key derived from the wallet signature (label `salary-store:<vault>`). The stored text opens nothing without that signature, and it is never sent. After a reload, "Unlock my payroll" asks for the key message once and opens them again. In another browser the employer types them again, and the page checks each one against the commitment on chain using the `r_a` it derives.
+- A wallet employer's salaries are kept in that browser only encrypted (AES-GCM), with a key derived from the wallet signature (label `salary-store:<vault>`). The stored text opens nothing without that signature, and it is never sent. After a reload, "Unlock my payroll" asks for the key message once and opens them again. In another browser the employer types them again, and the page checks each one against the commitment on chain using the `r_a` it derives from the wallet signature and the typed salary.
 - Which wallet and address were connected is kept by the Stellar Wallets Kit in browser storage, so a reload shows the same wallet without asking it. Disconnecting clears it and the keys.
 - The page creates and uses these keys, so you trust the page for that. Signing the key message on another site would give that site the keys: the page says to sign it only on private-payday.pages.dev.
 
@@ -61,6 +61,8 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 - Join requests are public: anyone can see which accounts asked to join which company.
 - If a salary stays the same, observers can see that the same agreement is paid each month, but not the amount.
 - In a small team, the public total can reveal salaries: with two workers, either one's salary gives away the other's.
+- When exactly one person joins or leaves between two months, the change in the public total is that person's salary, whatever the team size. The web app says so before it locks the money.
+- Two offers made to the same worker with version 0.3.0 or earlier, for example after a decline, share a blinding value: anyone can find the difference between the two amounts by guessing. Offers made later don't.
 - A withdrawal from the token is public. A worker who withdraws a whole salary reveals it; the web app warns before every withdrawal.
 - Anyone who learns `r_t` for one payment can compute `r_a`, and so the salary. Only the payer, the worker and the worker's auditor can derive `r_t`.
 
@@ -72,6 +74,7 @@ A worker can choose to prove their own salary to someone, with a salary proof fi
 - **Balances and the vault's state**: the values and blinding values that open them, and the last ledger read, so the money can be opened after Stellar RPC drops old events. For a wallet, encrypted (AES-GCM) with a key from the wallet signature; for temporary accounts, in the tab only. Backups made with "Download backup" are encrypted the same way for wallets; a temporary account's backup holds its test keys in plain text, and the page says so before saving it.
 - **A signed withdrawal or private send** whose result the page has not seen yet: its transaction hash, the last second it can be included, and the public spendable commitments before and after it, until the chain answers. No amount. Before the same action can run again, the page asks the chain whether the first one went through, so nothing is sent twice.
 - **A cross-chain transfer** in progress: the EVM account, its nonce and block before the burn, and the burn and delivery hashes. No key.
+- **A signed payday that is not set yet**: its prepared payments, which the upload makes public. No salary, key or `r_a`. Removed once payday is set.
 - **Temporary accounts** (this tab only, sessionStorage): their test keys.
 - When storage is blocked or full, the page keeps these in its memory instead and still reports every confirmed transaction as done; only staying connected after a refresh needs storage.
 

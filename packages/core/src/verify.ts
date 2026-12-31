@@ -203,7 +203,7 @@ export function evaluate(s: Snapshot, dep: Deployment): VerificationReport {
       push(4, "Fully funded", "failed", "this vault code does not store r_sum, so funding cannot be checked from state");
     } else {
       const ok = checkFunding(cSum, BigInt(run.total), fromBytes(run.r_sum));
-      push(4, "Fully funded", ok ? "passed" : "failed", ok ? "escrow equals the sum of the hidden salaries" : "total and r_sum do not open the commitment sum");
+      push(4, "Fully funded", ok ? "passed" : "failed", ok ? `the hidden salaries add up to the total${run.status === RunStatus.Funded ? "; until payday is set, this does not prove that everyone can be paid" : ""}` : "total and r_sum do not open the commitment sum");
     }
   }
 

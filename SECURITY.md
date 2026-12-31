@@ -19,6 +19,10 @@ Include what you found, how to reproduce it, and what it lets someone do.
 - The MCP server (`packages/mcp`): any way for an agent to change who is paid or how much.
 - Wallet keys: anything that stores or sends the key message signature or the keys derived from it.
 
+## Known limits
+
+- **Negative salaries.** The vault checks only that a salary's commitment is valid, not that the hidden salary is positive. An employer working with a fake worker can add a negative salary, and then fund a month with less than the honest workers are owed, or pay out in a later month money meant for an earlier one. "Money locked" is therefore not a guarantee. Workers are protected once payday is set (the plan is armed): every payment has then been checked against the vault's balance, and nothing can change. It can't produce a false `VERIFIED`, because a negative salary can never be paid and its month never settles. A fix needs a proof that each salary is positive, and new contracts; it is not planned for this version. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#negative-salaries).
+
 ## Out of scope
 
 - OpenZeppelin's confidential token library, verifier and auditor registry, and the Noir circuits and prover: please report those to OpenZeppelin. The known limits of the non-zero-knowledge proofs are described in the README.

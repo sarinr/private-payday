@@ -96,8 +96,8 @@ flowchart LR
 
 1. **Agree.** The employer offers a hidden salary. The worker opens it, checks it and signs the same commitment.
 2. **Open.** The contract lists every worker with a signed salary for the month. The employer can't leave anyone out.
-3. **Fund.** The employer locks the exact sum of the salaries, from Stellar or from an EVM testnet over Circle CCTP V2. The vault checks the sum without seeing any salary.
-4. **Prepare.** The employer's browser makes every payment, and the employer signs them once. Anyone uploads and checks them against the chain. When all pass, payday is set and can't change.
+3. **Fund.** The employer locks the total, from Stellar or from an EVM testnet over Circle CCTP V2. The vault checks that the hidden salaries add up to it, without seeing any salary. That is not yet a guarantee that everyone can be paid: step 4 is. See [Limitations](#limitations).
+4. **Prepare.** The employer's browser makes every payment, and the employer signs them once. Anyone uploads and checks them against the chain. When all pass, payday is set and can't change: every payment has been checked against the vault's balance.
 5. **Pay.** On payday anyone submits the payments. The vault makes each confidential payment itself, and only if it matches the signed salary.
 6. **Settle.** The month is `Settled` when everyone on the list is paid. No function sets that status directly.
 7. **Spend.** A worker can send part of their hidden balance to another account, with the amount hidden, or withdraw it to their own public account.
@@ -138,7 +138,7 @@ The same checks run on the site at `/verify/<vault>/<period>`. They read only fr
 | 1 | The vault runs the published code and was created by the published factory |
 | 2 | The token, verifier and verification keys match the deployment, and nobody can change them |
 | 3 | Every worker on the list signed their salary |
-| 4 | The month was funded with exactly the sum of the signed salaries |
+| 4 | The month was funded, and the signed salaries add up to exactly that total |
 | 5 | Every payment equals the signed salary (the match check) |
 | 6 | The token moved the money to each worker in the same transaction |
 | 7 | Everyone on the list was paid |
@@ -334,11 +334,13 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 - The code is unaudited and runs on testnet only. Report problems as described in [SECURITY.md](SECURITY.md).
 - Contract unit tests use a stub verifier. Real proofs are tested on testnet.
 - Losing the vault key locks the money in the vault.
+- **"Money locked" is not a guarantee until payday is set.** The contract can't check that a hidden salary is positive. An employer working with a fake worker can add a negative salary. A month can then be funded with less than the honest workers are owed (a total of 1 opens the sum of 100 and -99), or a later month can pay out money meant for an earlier one. Once payday is set, workers are protected: every payment has been checked against the vault's balance, and nothing can change. This can't produce a false `VERIFIED`: a negative salary can never be paid, so its month never settles. A fix needs a proof that each salary is positive, and new contracts. Details are in [ARCHITECTURE.md](docs/ARCHITECTURE.md#negative-salaries).
 
 **Privacy**
 
 - The on-chain proofs are not zero-knowledge. The amounts are not published, but the proofs come with no formal guarantee that they leak nothing about them. See [OpenZeppelin's explanation](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/README.md#zero-knowledge-setting).
-- The payroll total of each month is public. In a small team it can reveal salaries.
+- The payroll total of each month is public. In a small team it can reveal salaries. When one person joins or leaves, the change in the total is that person's salary, whatever the team size.
+- Two offers made to the same worker with version 0.3.0 or earlier, for example after a decline, can reveal the difference between the two amounts. Later offers don't.
 - A withdrawal is public. Withdrawing a whole salary reveals it.
 - Join requests, addresses, who sent to whom, and prepared payments before payday are public (the payments carry the same hidden data as any payment, not the amounts).
 - Workers registered under the default worker auditor (id 0) have their received payments readable by that key's holder. Workers who join through an invite use their own key.
@@ -359,6 +361,7 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 - If a worker gave up their pay, or anyone in the month was already paid or reclaimed, that month is paid one signed payment at a time.
 - Storing a prepared payday costs rent, paid by whoever uploads it: about 0.022 testnet XLM per worker per day until payday plus 7 days.
 - The demo uses a test dollar and a 300-second reclaim delay.
+- The contract can withdraw an offer, end an agreement and return unpaid money to the employer, but the app has no buttons for these yet.
 
 **Web app**
 
@@ -384,6 +387,7 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run.
 - The web app keeps each balance and the vault's state in the browser after every read, and offers **Download backup** and **Load backup**. A browser with neither a kept state nor a backup can't open money whose events RPC has dropped: the money stays on chain, but the app can't move it until a state is loaded.
+- Anyone can send money to a vault. The app counts it apart and it changes nobody's pay. But if a private transfer to the vault is older than about 7 days, and the employer's browser did not read the vault in that time, the app can't open the balance after the next funding.
 - A temporary account's backup holds its test keys in plain text. A worker in an all-temporary payroll can't continue in another browser: that payroll lives in one tab.
 - Contract storage on Stellar has a lifetime. The entries the official runs need were extended on 27 December 2026 to at least 25 February 2027 ([EVIDENCE.md](docs/EVIDENCE.md#deployment)); after that they are archived, and anyone can restore them.
 

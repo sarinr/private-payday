@@ -323,7 +323,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
       title="Lock the money"
       testid="money"
       job={shown}
-      foot={temp ? <b className="warn-t">Locking also prepares payday at once. After that, nobody can change or cancel this month's payments.</b> : "Locked money is set aside for this payroll."}
+      foot={temp ? <b className="warn-t">Locking also prepares payday at once. After that, nobody can change or cancel this month's payments.</b> : "Next, prepare payday: workers are protected once payday is set."}
       action={
         <MainAction>
           {!fromEvm ? (

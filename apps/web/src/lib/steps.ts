@@ -49,7 +49,7 @@ export function nextStep(b: Book, c: ChainState, month: string, now: number): { 
     const due = now >= Number(c.run!.pay_by);
     if (c.plan && c.plan.armed_at > 0n) return due ? { text: "Pay now", note: "Payday is open." } : { text: "Open payday", note: "Payday is set. The payments can't be changed." };
     if (c.plan) return { text: "Finish payday", note: "The plan is signed. Its payments still need to be checked." };
-    return due || c.run!.settled > 0 ? { text: "Pay now", note: "This month is paid one payment at a time." } : { text: "Prepare payday", note: "The money is locked." };
+    return due || c.run!.settled > 0 ? { text: "Pay now", note: "This month is paid one payment at a time." } : { text: "Prepare payday", note: "The money is locked. Workers are protected once payday is set." };
   }
   return { text: "Open the payments", note: c.run!.status === 4 ? paidOf(c.run!, month) : `Everyone is paid for ${month}.` };
 }

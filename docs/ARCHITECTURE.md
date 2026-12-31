@@ -30,13 +30,13 @@ The CLI, the MCP server and the web app talk to Stellar RPC directly. There is n
 | OpenZeppelin contracts and circuits | Token soundness and amount hiding | |
 | Circle (Circle testnet USDC, CCTP) | Issuing the asset, attesting cross-chain burns | |
 
-The employer cannot pay more or less than agreed, leave a roster member unpaid and still settle, withdraw the escrow, skip a period, or change a signed salary alone. The contract cannot force an employer to open, fund or finish a run. Verification shows an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `NO_RUN`.
+The employer cannot pay a worker more or less than agreed, leave a roster member unpaid and still settle, skip a period, or change a signed salary alone. Money leaves the vault only as a payment that matches an agreement, but until payday is set that does not protect the workers of a funded month from an employer who works with a fake worker: see [Negative salaries](#negative-salaries). The contract cannot force an employer to open, fund or finish a run. Verification shows an unfunded or unfinished run as `INCOMPLETE`, and a period with no run as `NO_RUN`.
 
 ## Cryptography
 
 Points are on the Grumpkin curve with OpenZeppelin's Pedersen generators `G` and `H`. Two moduli are kept apart: point coordinates live in the BN254 scalar field `r_mod`; blinding values are reduced modulo the Grumpkin group order `q`.
 
-**Agreement.** `r_a` is uniform in `[1, r_mod)`, fresh per agreement. `C_agreed = v·G + r_a·H`, where `v` is the salary in 7-decimal units, a multiple of 10 and below 2^127.
+**Agreement.** `r_a` is in `[1, r_mod)`. For temporary accounts and the CLI it is random. A wallet employer derives it from the wallet signature, the vault, the worker, the number of agreements the worker already has in the vault, and the amount, so it can be rebuilt by typing the salary again. Two offers with different amounts never share an `r_a`, not even when the first transaction failed: the difference of their commitments would be `(v2 − v1)·G`, which anyone can solve by guessing. Up to version 0.3.0, `r_a` depended only on the vault and the worker, so two offers made then to the same worker can reveal the difference between their amounts. The app still opens those agreements. `C_agreed = v·G + r_a·H`, where `v` is the salary in 7-decimal units, a multiple of 10 and below 2^127. The clients check this range; the contract can't.
 
 **Sealed terms.** The employer seals `(v, r_a)` to the worker's viewing key `PVK_w = vk·H`:
 
@@ -51,7 +51,22 @@ The worker computes `s` from `vk·R_o`, opens `(v, r_a)`, and accepts only if `v
 
 **Match check.** A confidential transfer contains `C_transfer = v'·G + r_t·H`. The payer publishes `delta = (r_t − r_a) mod q`; the vault accepts only `delta < q` and `C_transfer == C_agreed + delta·H`. Equality with `v' ≠ v` would give a relation between `G` and `H` (discrete logarithm on Grumpkin). `r_a` is uniform and secret, so `delta` hides the salary. Anyone who learns `r_t` for a payment can compute `r_a`; only the payer, the worker and the worker's auditor can derive `r_t`.
 
-**Funding.** When a run opens, the vault adds the roster's commitments: `c_sum = Σ C_agreed`. To fund, the employer reveals `total = Σ v` and `r_sum = Σ r_a mod q`; the vault checks `c_sum == total·G + r_sum·H` and takes exactly `total`. Both values are stored in the run.
+**Funding.** When a run opens, the vault adds the roster's commitments: `c_sum = Σ C_agreed`. To fund, the employer reveals `total = Σ v` and `r_sum = Σ r_a mod q`; the vault checks `c_sum == total·G + r_sum·H` and takes exactly `total`. Both values are stored in the run. The check proves that the hidden salaries add up to `total`, not that each of them is positive.
+
+### Negative salaries
+
+`offer_agreement` checks only that a commitment is a valid point. A commitment to `−99` is one too, so the contract can't check that a hidden salary is positive. A worker's own app refuses to sign such an offer, but an employer working with a fake worker can add it. Then:
+
+- a month can be `Funded` with less than the honest workers are owed: a total of 1 opens the sum of 100 and −99;
+- a later month can pay out money meant for an earlier one: with fake salaries of 200 and −399 beside honest ones of 100 and 100, a total of 1 funds the month, and the 200 is then paid from the vault's whole balance.
+
+What still holds:
+
+- **Workers are protected once payday is set.** Arming a plan checks a real proof for every payment of the month, one after the other, from the vault's balance. A proof exists only for amounts from 0 to 2^127, so a plan with a negative item can't be armed, and an armed plan is always covered. Nothing can change the vault's balance until it is paid. Before that, "money locked" is not a guarantee.
+- **No false `VERIFIED`.** A negative salary can never be paid, so its month never settles.
+- Every payment still equals the salary that its worker signed.
+
+A fix needs a proof that each salary is positive when it is offered or signed, and new contracts. It is not part of this version. The comments in the contract source, which explorers show, describe the intended rule: where they say that a run is funded with the sum of its salaries, read them with this limit.
 
 **Keys.** The vault's spending key comes from the employer's client: random for temporary accounts and the CLI, derived from the wallet signature for a wallet employer. A contract address cannot sign, so losing the key locks the escrow. Each company has an auditor key whose public point is registered when the company is created. Each worker who joins registers their own auditor key, one per account, never replaceable.
 
@@ -176,9 +191,9 @@ Each has a test named after it in `contracts/vault/src/test/invariants.rs`, and 
 | INV-2 | A settled payment equals the agreed amount exactly |
 | INV-3 | A run is `Settled` if and only if every roster item is `Settled` |
 | INV-4 | A roster contains every agreement that is active for that period, and no others |
-| INV-5 | A funded run received exactly the sum of its agreed amounts |
+| INV-5 | A funded run received exactly the total that its agreed amounts add up to. An agreed amount can be negative ([Negative salaries](#negative-salaries)), so this does not mean that every worker can be paid |
 | INV-6 | An item is settled or reclaimed at most once, never both |
-| INV-7 | Escrow moves only by settling an item (`settle` or `pay_plan`) or through `reclaim_item` |
+| INV-7 | Escrow moves only by settling an item (`settle` or `pay_plan`) or through `reclaim_item`. The vault has one balance for all its runs |
 | INV-8 | An accepted commitment never changes |
 | INV-9 | Runs cover consecutive months with no gaps |
 | INV-10 | No salary, blinding value or key appears in contract events |
@@ -227,7 +242,7 @@ Verification first picks the deployment: it asks each known factory whether it c
 | 1 | The vault's code hash equals the published hash, and `factory.is_company(vault)` is true |
 | 2 | The token code, its verifier, auditor registry and underlying asset, the verifier code and the sha256 of its six verification keys match the deployment; the verifier has no admin and no `manager`; the vault checks plans with the token's own verifier, registry and address field |
 | 3 | Every roster agreement is `Active` or `Ended` with `accepted_at > 0`, for the same worker and commitment as the item |
-| 4 | The roster's commitments add up to `c_sum`, the item count equals `roster_len`, and `c_sum == total·G + r_sum·H` |
+| 4 | The roster's commitments add up to `c_sum`, the item count equals `roster_len`, and `c_sum == total·G + r_sum·H`. For a month that is not paid yet, this alone does not prove that everyone can be paid |
 | 5 | For every settled or reclaimed item, `C_transfer == C_agreed + delta·H` |
 | 6 | For every settled item, the token emitted a transfer from the vault to that worker in the settling transaction |
 | 7 | The settled count equals the roster length and the run is `Settled` |
@@ -251,6 +266,8 @@ Reads run in parallel, at most 8 at a time, and each check is reported as soon a
 `sendPrivately` in `@payday/core` merges the receiving balance if needed, then makes a confidential transfer to another registered account: the amount is hidden, the two addresses and the time are public. The transfer is encrypted to the sender's own auditor and the recipient's auditor, not the company's.
 
 `withdrawToSelf` moves part or all of a worker's confidential balance to the worker's own public account: `merge` when the receiving balance is not empty, then `withdraw(from, to, amount, data)` with a real proof. The amount is public; withdrawing a whole salary reveals it.
+
+A vault's balance is opened the same way (`readVaultState`), with what it received and did not merge yet kept apart: anyone can send money to a vault, and the next funding merges it.
 
 Both start from the account's openings: a saved state plus only the events since it, or every event RPC still keeps (`readAccountState`). Incoming transfers and deposits add to the receiving balance, a merge moves it to spendable, and an outgoing transfer or withdrawal sets spendable from its encrypted balance and sigma. The result is checked against the commitments on chain before it is used.
 
@@ -285,6 +302,7 @@ How the pages behave:
 - **Wallets.** "Connect wallet" opens the Stellar Wallets Kit's own picker. The Kit keeps which wallet and address were connected, so after a reload the header shows the wallet at once; a wallet that can be asked without a popup is checked again, the others at their first signature. The page knows this from the Kit's module interface alone: a module with `onChange` tells its changes, and one whose `getAddress` takes `skipRequestAccess` is asked every 3 seconds and on focus. Two empty addresses while the wallet still answers mean that it is locked or on an account that has not approved this site; it does not say which. The keys from the key message stay in memory; a step that needs them shows "Unlock my payroll" or "Unlock my pay". A wallet employer's salaries and the vault's state are kept encrypted with a key from the signature.
 - **Kept state and backups.** After every read, the page keeps each balance's and the vault's opening with the last ledger read, so it reads only newer events next time and still opens the money after RPC drops old ones. "Download backup" saves the same state to a file (encrypted for wallets; plain text, after a warning, for temporary accounts).
 - **Errors.** One error at a time, in the footer of the panel where the action happened. It says what happened, whether anything was sent, and one next step; technical text is behind Details. When a signed transaction's result is unknown, the page asks the chain before it shows anything.
+- **A signed payday.** From the signature until payday is set, a wallet employer's prepared payments are kept in local storage, per vault and month, so a closed tab can finish them. They are the transfer data and `delta` that the upload publishes anyway: no salary, key or `r_a`. A browser without them offers to discard the plan and prepare a new one, or, after payday, to pay the ordinary way. An armed plan can't be discarded.
 - **Never twice.** One run per flow in a tab, whatever remounts. A withdrawal or private send records its hash, deadline and the public commitments before and after it; after a reload the chain says whether it went through before it can run again. If RPC no longer keeps a transaction that old, the commitment on chain decides; if it can't, the page says it can't tell.
 - **No jumps.** Buttons keep their size while busy; long actions show their step in the footer; first loads use skeletons of the final size.
 
