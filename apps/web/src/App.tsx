@@ -89,6 +89,7 @@ export function App() {
       <footer className="wrap foot2">
         <p>Test money only. Unaudited code.</p>
         <nav aria-label="More">
+          <Go to="/demo">Try the demo</Go>
           <Go to="/how">How it works</Go>
           <Go to="/auditor">For auditors</Go>
           <Go to="/prover-check">Prover check</Go>

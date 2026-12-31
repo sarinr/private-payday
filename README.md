@@ -43,7 +43,7 @@ A company that pays its team in stablecoins on a public ledger publishes every s
 
 ## Try it
 
-1. Open [private-payday.pages.dev](https://private-payday.pages.dev), press **Try the demo**, then **Start the demo**. No wallet or install is needed: the page makes temporary accounts and plays your workers. A company with three workers goes from start to paid in about 3 minutes; **Get paid**, where a demo company hires you, takes about 4.
+1. Open [private-payday.pages.dev](https://private-payday.pages.dev), press **Try the demo**, then **Start the demo**. No wallet or install is needed: the page makes temporary accounts and acts as your workers. A company with three workers goes from start to paid in about 3 minutes; **Get paid**, where a demo company hires you, takes about 4.
 2. Open the [official payroll's check](https://private-payday.pages.dev/verify/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE/202612). The seven checks run in your browser in a few seconds.
 3. On the home page, press **Send the short payment**. It sends a real payment one unit below a signed salary, and the contract refuses it.
 

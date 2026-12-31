@@ -44,7 +44,7 @@ function Area({ c, steps }: { c: Connection; steps: boolean }) {
   }, [vault, c.address]);
   useLastRole(c.address, "employer", !!vault);
 
-  if (open) return <div className="wrap"><PayrollHead title="Your company" />{job.problem ? <Panel title="Your company" job={job} /> : <SkelPanel rows={3} />}</div>;
+  if (open) return <div className="wrap"><PayrollHead title="Your company" sub={job.problem ? undefined : "Looking for your company…"} />{job.problem ? <Panel title="Your company" job={job} /> : <SkelPanel rows={3} />}</div>;
   if (!book && s.status !== "ready") return <RolesPending s={s} title={steps ? "Create a company" : "Your company"} />;
   if (steps) return <WalletPay />;
   return vault ? <Home c={c} /> : <NoCompany c={c} role="employer" />;

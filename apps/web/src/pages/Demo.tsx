@@ -76,10 +76,10 @@ function Start() {
   }
   const busy = !!job.busy || !!walletJob.busy;
   return (
-    <div className="wrap narrow">
+    <div className="wrap">
       <h1 className="h1">What do you want to try?</h1>
       <div className="choices" role="radiogroup" aria-label="Demo">
-        <Choice title="Pay a team" text="You are the employer. This page plays your workers." selected={st.task === "pay"} onSelect={() => saveStart({ ...st, task: "pay" })} testid="task-pay" />
+        <Choice title="Pay a team" text="You are the employer. This page acts as your workers." selected={st.task === "pay"} onSelect={() => saveStart({ ...st, task: "pay" })} testid="task-pay" />
         <Choice title="Get paid" text="A demo company hires you. Sign, get paid, withdraw." selected={st.task === "paid"} onSelect={() => saveStart({ ...st, task: "paid" })} testid="task-paid" />
       </div>
       <Panel
@@ -110,10 +110,10 @@ function TempPayroll() {
 /** A payroll made with a factory this page no longer creates payrolls in. */
 function OldDeployment() {
   return (
-    <div className="wrap narrow" data-testid="old-deployment">
+    <div className="wrap" data-testid="old-deployment">
       <h1 className="h1">This payroll was made with an earlier deployment</h1>
       <p className="soft">This page now creates payrolls with newer contracts. The earlier payroll is still on testnet, and its check link still works.</p>
-      <div className="row"><Btn onClick={() => setBook(null)} testid="fresh-start">Start a new payroll</Btn></div>
+      <div className="row dash-h"><Btn onClick={() => setBook(null)} testid="fresh-start">Start a new payroll</Btn></div>
     </div>
   );
 }
@@ -134,7 +134,7 @@ function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
     c = undefined;
   }
   return (
-    <div className="wrap narrow" data-testid="earlier-payroll">
+    <div className="wrap" data-testid="earlier-payroll">
       <h1 className="h1">This tab has a payroll from the earlier version</h1>
       <p className="soft">Its money and records stay on testnet. This page now uses newer contracts and can't continue it, so it is kept in this tab as it was.</p>
       <div className="stack">

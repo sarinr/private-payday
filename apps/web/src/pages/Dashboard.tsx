@@ -23,7 +23,7 @@ const TITLE = { employer: "Pay your team", employee: "My pay" };
 function GuestPanel({ role }: { role: "employer" | "employee" }) {
   useTitle(TITLE[role]);
   return (
-    <div className="wrap narrow">
+    <div className="wrap">
       <PayrollHead title={TITLE[role]} />
       <Panel testid="guest-panel" foot={<span>No wallet? <Go to="/demo">Try the demo</Go></span>} action={<ConnectButton className="b b-main" testid="guest-connect" />}>
         <p className="soft">{role === "employer" ? "Connect your wallet to create a company or open yours." : "Connect your wallet to see your offers and your pay."}</p>
@@ -45,7 +45,7 @@ export function Away({ status }: { status: Connection["status"] }) {
   const title = status === "other" ? "Your wallet is on another account" : "Your account is not open";
   useTitle(title);
   return (
-    <div className="wrap narrow">
+    <div className="wrap">
       <PayrollHead title={title} />
       <p className="soft" data-testid="away">Choose at the top how to go on.</p>
     </div>
@@ -56,7 +56,7 @@ export function Away({ status }: { status: Connection["status"] }) {
 export function RolesPending({ s, title }: { s: RolesState; title: string }) {
   return (
     <div className="wrap">
-      <PayrollHead title={title} />
+      <PayrollHead title={title} sub={s.status === "looking" ? <span role="status" data-testid="looking">Looking for your company…</span> : undefined} />
       {s.status === "failed" ? (
         <Panel title="Stellar testnet did not answer" testid="roles-failed" foot="We don't know yet whether this wallet has a company here." action={<Btn onClick={() => lookForRoles(s.address)} testid="roles-retry">Try again</Btn>}>
           <p className="soft">Nothing is lost.</p>
@@ -73,7 +73,7 @@ export function NoCompany({ c, role }: { c: Connection; role: "employer" | "empl
   const title = TITLE[role];
   useTitle(title);
   return (
-    <div className="wrap narrow" data-testid="no-company">
+    <div className="wrap" data-testid="no-company">
       <PayrollHead title={title} />
       {role === "employee" ? <InvitePanel /> : <><CreatePanel /><FindPanel c={c} /></>}
     </div>
@@ -84,7 +84,7 @@ export function NoCompany({ c, role }: { c: Connection; role: "employer" | "empl
 function ChooseRole() {
   useTitle("Get started");
   return (
-    <div className="wrap narrow" data-testid="choose-role">
+    <div className="wrap" data-testid="choose-role">
       <PayrollHead title="Get started" />
       <Panel title="Pay a team" foot="For employers." action={<Btn onClick={() => navigate("/employer")} testid="choose-employer">Pay a team</Btn>}>
         <p className="soft">Create a company, or find the one you have.</p>
