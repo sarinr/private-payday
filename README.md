@@ -185,7 +185,7 @@ The check uses only chain data. The file reveals that worker's salary for every 
 In the Money step, choose an EVM testnet under **Pay from**. The employer commits the exact total on Stellar, then approves and burns that amount on the EVM chain, with a hook that names the vault. Any Stellar account then delivers it with Circle's forwarder and locks it. A reload at any point continues from what the chains say: nothing is burned, delivered or locked twice.
 
 ```sh
-pnpm payday fund <vault> <period> --from "Base Sepolia" --evm-key <file>
+pnpm payday fund <vault> <period> --from "Base Sepolia" --evm-key <file>   # --burn <hash> goes on with a transfer already sent
 pnpm payday routes      # checks every route Circle lists, read-only
 ```
 

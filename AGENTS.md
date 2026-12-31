@@ -40,6 +40,7 @@
 | `VIDEO=1` or `VIDEO_DIR=<dir>` with `playwright test` | Records the pages for review (never committed) |
 | `pnpm verify [<vault> <period>]` | Verify a run (default: the official run). Exit codes: 0 VERIFIED, 1 FAILED, 2 INCOMPLETE, 3 COULD_NOT_CHECK, 4 NO_RUN |
 | `pnpm companies:testnet` | Five `create_company` calls at once on testnet; all must be created |
+| `pnpm exec tsx scripts/stranger-testnet.ts` | A payroll whose vault gets money from a stranger before and after funding: everyone is still paid exactly |
 | `pnpm withdraw:testnet` | A worker is paid and withdraws in two parts on testnet, with real proofs |
 | `pnpm exec tsc -p tsconfig.json`, `pnpm --filter <pkg> typecheck` | Type checks (strict, no unused locals or parameters) |
 | `pnpm --filter @payday/web dev` | Web app on `http://localhost:5173` |
