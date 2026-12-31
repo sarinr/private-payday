@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { join } from "node:path";
 import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import {
+  BalanceUnknown,
   CCTP,
   DEPOSIT_FOR_BURN_WITH_HOOK_ABI,
   FUNDING_CHAINS,
@@ -81,6 +82,15 @@ const flag = (argv: string[], name: string) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 
+/** Why the vault's balance can't be opened, for a CLI that keeps no state between runs. */
+export function vaultProblem(e: unknown): unknown {
+  if (!(e instanceof BalanceUnknown)) return e;
+  return new Error(
+    "the vault's balance can't be opened: something changed it longer ago than Stellar RPC keeps events (about 7 days), such as an earlier payday, " +
+      "or money that somebody sent to the vault and a later funding added to it. The CLI keeps no state between runs: prepare this payday in the web app, in a browser that kept the vault's state or with an employer backup. Nothing was signed",
+  );
+}
+
 /** payday prepare <vault> <period> --keys <employer file>: prepares and signs the plan, then uploads and checks it. */
 export async function prepareCommand(argv: string[]): Promise<number> {
   const [vault, p] = argv;
@@ -94,7 +104,9 @@ export async function prepareCommand(argv: string[]): Promise<number> {
   const vc = new VaultClient(rpc, vault);
   const vk = newAccountKeys(T, BigInt("0x" + ef.vaultRoot));
   const acct = await confidentialAccount(rpc, T, vault);
-  const { state } = await readVaultState(rpc, T, vault, vk.vk);
+  const { state } = await readVaultState(rpc, T, vault, vk.vk).catch((e) => {
+    throw vaultProblem(e);
+  });
   const items = await vc.items(period);
   const kAudS = await auditorKey(rpc, dep.contracts.auditors, acct.auditorId);
   const provers = nodeProvers();

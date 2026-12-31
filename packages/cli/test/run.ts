@@ -1,11 +1,18 @@
 // payday verify output rules, on reports built from synthetic snapshots.
 import { commit, computeRunFunding, evaluate, pointBytes, subModQ, sumPoints, toBytes32, type Deployment, type Item, type Snapshot, type VerificationReport } from "@payday/core";
+import { BalanceUnknown } from "@payday/core";
+import { vaultProblem } from "../src/plan-cmd.ts";
 import { exitCode, formatReport } from "../src/verify-cmd.ts";
 
 let pass = 0, fail = 0;
 const check = (name: string, ok: boolean, detail = "") => {
   if (ok) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name} ${detail}`); }
 };
+
+const unopened = String((vaultProblem(new BalanceUnknown("x")) as Error).message);
+check("prepare says why it can't open a vault, and what to do", /longer ago than Stellar RPC keeps/.test(unopened) && /somebody sent to the vault/.test(unopened) && /web app/.test(unopened) && /Nothing was signed/.test(unopened));
+const readError = new Error("HTTP 500");
+check("a read error is not explained as that", vaultProblem(readError) === readError);
 
 const dep: Deployment = {
   profile: "test", network: { name: "testnet", rpc: "", passphrase: "", protocol: 30 }, reclaim_delay_secs: 300,
