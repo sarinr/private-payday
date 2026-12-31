@@ -11,7 +11,9 @@ import {
   VaultClient,
   auditorKey,
   confidentialAccount,
-  fetchAttestation,
+  StillOnItsWay,
+  alreadyDelivered,
+  waitForAttestation,
   fetchFeeBps,
   keypairSigner,
   newAccountKeys,
@@ -179,7 +181,7 @@ export async function sendCommand(argv: string[]): Promise<number> {
 }
 
 /**
- * payday fund <vault> <period> --from <chain name or domain> --evm-key <file> [--standard]:
+ * payday fund <vault> <period> --from <chain name or domain> --evm-key <file> [--standard] [--burn <hash>]:
  * burns USDC on an EVM testnet with Circle's forwarder hook naming the vault,
  * waits for the attestation, delivers on Stellar and funds the committed run.
  * The employer must have run commit_funding for the period (the app does).
@@ -188,9 +190,9 @@ export async function fundCommand(argv: string[]): Promise<number> {
   const [vault, p] = argv;
   const from = flag(argv, "from");
   const keyPath = flag(argv, "evm-key");
-  if (!vault || !p || !from || !keyPath) throw new Error("usage: payday fund <vault> <period> --from <chain> --evm-key <file with { key }, mode 600> [--standard]");
+  if (!vault || !p || !from || !keyPath) throw new Error("usage: payday fund <vault> <period> --from <chain> --evm-key <file with { key }, mode 600> [--standard] [--burn <hash of a transfer already sent>]");
   const rpc = await new Rpc(process.env.RPC_URL ?? "https://soroban-testnet.stellar.org").init();
-  await fundFromEvm(rpc, vault, Number(p), from, keyPath, { standard: argv.includes("--standard"), log: console.log });
+  await fundFromEvm(rpc, vault, Number(p), from, keyPath, { standard: argv.includes("--standard"), burn: flag(argv, "burn"), log: console.log });
   return 0;
 }
 
@@ -201,8 +203,8 @@ export interface EvmFunding {
   fundTx: string;
 }
 
-/** Burns on the EVM testnet, waits for Circle's attestation, delivers on Stellar and funds the committed run. */
-export async function fundFromEvm(rpc: Rpc, vault: string, period: number, from: string, keyPath: string, opts: { standard?: boolean; log?: (s: string) => void } = {}): Promise<EvmFunding> {
+/** Burns on the EVM testnet (or goes on with `opts.burn`, sent before), waits for Circle's attestation, delivers on Stellar and funds the committed run. */
+export async function fundFromEvm(rpc: Rpc, vault: string, period: number, from: string, keyPath: string, opts: { standard?: boolean; burn?: string; log?: (s: string) => void } = {}): Promise<EvmFunding> {
   const log = opts.log ?? (() => undefined);
   const chain = FUNDING_CHAINS.find((c) => c.name.toLowerCase() === from.toLowerCase() || String(c.domain) === from);
   if (!chain) throw new Error(`unknown route ${from}; run payday routes`);
@@ -210,31 +212,40 @@ export async function fundFromEvm(rpc: Rpc, vault: string, period: number, from:
   const vc = new VaultClient(rpc, vault);
   const cm = await vc.commitment(period);
   if (!cm) throw new Error(`no funding commitment for ${period}: the employer commits the total first`);
-  const bps = fast ? await fetchFeeBps(chain.domain, true) : 0;
-  const plan = planBurn(chain, vault, cm.total, bps, fast);
-  log(`${chain.name} → Stellar, ${fast ? "fast" : "standard"}: send ${plan.amount} (6 decimals), fee ${plan.fee}, maxFee ${plan.maxFee}`);
   const v = await import("@payday/core/evm");
   const account = v.privateKeyToAccount(readSecretFile<{ key: `0x${string}` }>(keyPath).key);
   const ch = v.defineChain({ id: chain.chainId, name: chain.name, nativeCurrency: { name: "native", symbol: "N", decimals: 18 }, rpcUrls: { default: { http: [chain.rpc] } } });
-  const wallet = v.createWalletClient({ account, chain: ch, transport: v.http(chain.rpc) });
   const pub = v.createPublicClient({ chain: ch, transport: v.http(chain.rpc) });
-  const appr = await wallet.writeContract({ address: chain.usdc, abi: v.erc20Abi, functionName: "approve", args: [CCTP.tokenMessenger, plan.amount] });
-  await pub.waitForTransactionReceipt({ hash: appr });
-  const burn = await wallet.writeContract({ address: CCTP.tokenMessenger, abi: DEPOSIT_FOR_BURN_WITH_HOOK_ABI, functionName: "depositForBurnWithHook", args: [plan.amount, CCTP.stellarDomain, plan.mintRecipient, chain.usdc, plan.destinationCaller, plan.maxFee, fast ? 1000 : 2000, v.toHex(plan.hookData)] });
-  await pub.waitForTransactionReceipt({ hash: burn });
+  let burn = opts.burn as `0x${string}` | undefined;
+  if (!burn) {
+    const bps = fast ? await fetchFeeBps(chain.domain, true) : 0;
+    const plan = planBurn(chain, vault, cm.total, bps, fast);
+    log(`${chain.name} → Stellar, ${fast ? "fast" : "standard"}: send ${plan.amount} (6 decimals), fee ${plan.fee}, maxFee ${plan.maxFee}`);
+    const wallet = v.createWalletClient({ account, chain: ch, transport: v.http(chain.rpc) });
+    const appr = await wallet.writeContract({ address: chain.usdc, abi: v.erc20Abi, functionName: "approve", args: [CCTP.tokenMessenger, plan.amount] });
+    if ((await pub.waitForTransactionReceipt({ hash: appr })).status !== "success") throw new Error(`the approval was reverted on ${chain.name}: nothing was sent`);
+    burn = await wallet.writeContract({ address: CCTP.tokenMessenger, abi: DEPOSIT_FOR_BURN_WITH_HOOK_ABI, functionName: "depositForBurnWithHook", args: [plan.amount, CCTP.stellarDomain, plan.mintRecipient, chain.usdc, plan.destinationCaller, plan.maxFee, fast ? 1000 : 2000, v.toHex(plan.hookData)] });
+  }
+  const receipt = await pub.waitForTransactionReceipt({ hash: burn });
+  if (receipt.status !== "success") throw new Error(`the transfer was reverted on ${chain.name}: nothing was sent`);
+  if (opts.burn && !receipt.logs.some((l) => v.isOurBurn(l, { usdc: chain.usdc, account: account.address, vault }))) throw new Error(`${burn} is not a transfer from this account to this vault`);
   const burnLink = `${chain.explorer}/tx/${burn}`;
   log(`burn: ${burnLink}`);
-  let a = await fetchAttestation(chain.domain, burn);
-  while (!a) {
-    await new Promise((r) => setTimeout(r, 5000));
-    a = await fetchAttestation(chain.domain, burn);
-  }
+  const a = await waitForAttestation(chain, burn, fast).catch((e) => {
+    if (e instanceof StillOnItsWay) throw new Error(`${e.message}. It is not lost. To go on later without sending again, add --burn ${burn} to the same command`);
+    throw e;
+  });
   const fee = await feeAccount(rpc);
-  const m = await rpc.send(fee, new Contract(CCTP.forwarder).call("mint_and_forward", xdr.ScVal.scvBytes(Buffer.from(a.message.slice(2), "hex")), xdr.ScVal.scvBytes(Buffer.from(a.attestation.slice(2), "hex"))), "mint_and_forward");
-  log(`delivered to the vault: ${tx(m.hash)}`);
+  const mint = new Contract(CCTP.forwarder).call("mint_and_forward", xdr.ScVal.scvBytes(Buffer.from(a.message.slice(2), "hex")), xdr.ScVal.scvBytes(Buffer.from(a.attestation.slice(2), "hex")));
+  const mintTx = await rpc.send(fee, mint, "mint_and_forward").then((m) => m.hash, (e) => {
+    // Delivered already (by anyone).
+    if (alreadyDelivered(e)) return "";
+    throw e;
+  });
+  log(mintTx ? `delivered to the vault: ${tx(mintTx)}` : "delivered to the vault before");
   const f = await rpc.send(fee, vc.fundFromBalanceOp(period), "fund_from_balance");
   log(`run funded from the vault's balance: ${tx(f.hash)}`);
-  return { burnTx: burn, burnLink, mintTx: m.hash, fundTx: f.hash };
+  return { burnTx: burn, burnLink, mintTx, fundTx: f.hash };
 }
 
 /** payday routes: the read-only check of every funding route. */

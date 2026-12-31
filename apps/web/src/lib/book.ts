@@ -52,7 +52,11 @@ export interface Book {
   plan?: { ids: number[]; data: string[]; deltas: string[]; signed?: { hash: string; until: number; period: number } };
   /** The employer cleared the employer and vault keys ("Go offline"). */
   offline?: boolean;
-  funding?: { source: "stellar" | number; fast?: boolean; burning?: { account: string; nonce: number; fromBlock: number }; burnTx?: string; mintTx?: string };
+  /**
+   * A cross-chain transfer. `month`: the one it pays for; `burning`: what tells the burn apart after a reload;
+   * `burned`: the burn was seen on its chain. Transfers started with v0.3.0 have no month, amount or `burned`.
+   */
+  funding?: { source: "stellar" | number; fast?: boolean; month?: number; burning?: { account: string; nonce: number; fromBlock: number; amount?: string }; burnTx?: string; burned?: boolean; mintTx?: string };
   /** "Get paid" demo company whose visitor is a temporary account this page made. */
   visitor?: "temp";
   /** A company being created (temporary keys): salt and keys kept first, so a reload finds it. */

@@ -84,7 +84,7 @@ export function parseForwarderHook(h: Uint8Array): string | null {
   const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
   if (dv.getUint32(24) !== 0) return null;
   const len = dv.getUint32(28);
-  if (h.length < 32 + len) return null;
+  if (h.length !== 32 + len) return null;
   return new TextDecoder().decode(h.slice(32, 32 + len));
 }
 
@@ -98,12 +98,15 @@ export function stroopsToUsdc6(stroops: bigint): bigint {
   return (stroops + 9n) / 10n;
 }
 
+const validBps = (bps: unknown): bps is number => typeof bps === "number" && bps >= 0 && bps < 10_000;
+
 /**
  * The amount to burn (6 decimals) so that at least `net` (6 decimals) arrives
  * after a fast fee of `bps` basis points, which Circle rounds up per transfer.
  * Standard transfers have no fee: `bps` = 0.
  */
 export function grossForNet(net: bigint, bps: number): { amount: bigint; fee: bigint } {
+  if (!validBps(bps)) throw new Error("Circle's fee is not a valid rate");
   const k = BigInt(Math.round(bps * 100)); // fee = ceil(amount * k / 1e6)
   const feeOf = (a: bigint) => (a * k + 999_999n) / 1_000_000n;
   let amount = k === 0n ? net : (net * 1_000_000n + (1_000_000n - k) - 1n) / (1_000_000n - k);
@@ -111,10 +114,11 @@ export function grossForNet(net: bigint, bps: number): { amount: bigint; fee: bi
   return { amount, fee: feeOf(amount) };
 }
 
-/** maxFee for depositForBurnWithHook: twice the quoted fee, at least 1 unit, 0 for standard. */
-export function maxFeeFor(quotedFee: bigint, fast: boolean): bigint {
+/** maxFee for depositForBurnWithHook: twice the quoted fee, at least 1 unit, always below the amount; 0 for standard. */
+export function maxFeeFor(quotedFee: bigint, fast: boolean, amount?: bigint): bigint {
   if (!fast) return 0n;
-  return quotedFee * 2n > 0n ? quotedFee * 2n : 1n;
+  const max = quotedFee * 2n > 0n ? quotedFee * 2n : 1n;
+  return amount !== undefined && max >= amount ? amount - 1n : max;
 }
 
 export interface BurnPlan {
@@ -135,7 +139,7 @@ export function planBurn(chain: EvmChain, vault: string, netStroops: bigint, bps
   if (fast && !chain.fast) throw new Error(`${chain.name}: fast transfer is not supported from this chain`);
   const { amount, fee } = grossForNet(stroopsToUsdc6(netStroops), fast ? bps : 0);
   const fwd = contractBytes32(CCTP.forwarder);
-  const plan: BurnPlan = { chain, fast, amount, fee, maxFee: maxFeeFor(fee, fast), mintRecipient: fwd, destinationCaller: fwd, hookData: forwarderHookData(vault), vault };
+  const plan: BurnPlan = { chain, fast, amount, fee, maxFee: maxFeeFor(fee, fast, amount), mintRecipient: fwd, destinationCaller: fwd, hookData: forwarderHookData(vault), vault };
   assertBurnPlan(plan, vault);
   return plan;
 }
@@ -147,6 +151,7 @@ export function assertBurnPlan(p: BurnPlan, vault: string): void {
   if (p.destinationCaller !== fwd) throw new Error("destinationCaller is not Circle's Stellar forwarder");
   if (parseForwarderHook(p.hookData) !== vault) throw new Error("the hook data does not name this vault");
   if (p.amount <= 0n) throw new Error("nothing to send");
+  if (p.maxFee < 0n || p.maxFee >= p.amount || p.fee > p.maxFee) throw new Error("the transfer fee is not below the amount");
 }
 
 /** depositForBurnWithHook(amount, destinationDomain, mintRecipient, burnToken, destinationCaller, maxFee, minFinalityThreshold, hookData). */
@@ -176,6 +181,7 @@ export async function fetchFeeBps(sourceDomain: number, fast: boolean): Promise<
   const rows = (await r.json()) as { finalityThreshold: number; minimumFee: number }[];
   const row = rows.find((x) => x.finalityThreshold === (fast ? FAST : STANDARD));
   if (!row) throw new Error("Circle fee API: no fee for this route");
+  if (!validBps(row.minimumFee)) throw new Error("Circle fee API: the fee is not a valid rate");
   return row.minimumFee;
 }
 
@@ -187,6 +193,9 @@ export interface Attestation {
   amount?: string;
 }
 
+const isHex = (x: unknown) => typeof x === "string" && /^0x(?:[0-9a-fA-F]{2})+$/.test(x);
+class BadAttestation extends Error {}
+
 /** Circle's attestation for a burn, or null while it is pending. */
 export async function fetchAttestation(sourceDomain: number, burnTx: string): Promise<Attestation | null> {
   const r = await fetch(`${CCTP.iris}/v2/messages/${sourceDomain}?transactionHash=${burnTx}`);
@@ -194,6 +203,35 @@ export async function fetchAttestation(sourceDomain: number, burnTx: string): Pr
   if (!r.ok) throw new Error(`Circle attestation API: HTTP ${r.status}`);
   const m = ((await r.json()) as { messages?: Record<string, any>[] }).messages?.[0];
   if (!m || m.status !== "complete" || !m.attestation || m.attestation === "PENDING") return null;
+  if (!isHex(m.message) || !isHex(m.attestation)) throw new BadAttestation("Circle attestation API: the answer is not a signed message");
   const body = m.decodedMessage?.decodedMessageBody ?? {};
   return { status: m.status, message: m.message, attestation: m.attestation, feeExecuted: body.feeExecuted, amount: body.amount };
 }
+
+/** The burn went through, but Circle did not confirm it in the time it usually takes. The money is not lost. */
+export class StillOnItsWay extends Error {
+  constructor(readonly chain: string) {
+    super(`the USDC left ${chain} and is on its way: Circle has not confirmed it yet`);
+  }
+}
+
+/** How long to wait for Circle before saying so: well above what the route usually takes. */
+export const patienceSecs = (chain: Pick<EvmChain, "standardSecs">, fast: boolean): number => (fast ? 600 : Math.max(3600, 2 * (chain.standardSecs ?? 0)));
+
+/** Asks Circle until it attests the burn. A failed request is asked again; after `maxSecs` it throws StillOnItsWay. */
+export async function waitForAttestation(chain: EvmChain, burnTx: string, fast: boolean, wait = { maxSecs: patienceSecs(chain, fast), everyMs: 5000 }): Promise<Attestation> {
+  const end = Date.now() + wait.maxSecs * 1000;
+  for (;;) {
+    try {
+      const a = await fetchAttestation(chain.domain, burnTx);
+      if (a) return a;
+    } catch (e) {
+      if (e instanceof BadAttestation) throw e;
+    }
+    if (Date.now() >= end) throw new StillOnItsWay(chain.name);
+    await new Promise((r) => setTimeout(r, wait.everyMs));
+  }
+}
+
+/** Circle refuses a second delivery of the same message with this error only (NonceAlreadyUsed). */
+export const alreadyDelivered = (e: unknown): boolean => /Error\(Contract, #6908\)/.test(String((e as Error)?.message ?? e));

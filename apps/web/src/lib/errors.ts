@@ -1,6 +1,6 @@
 // Plain words for every error: what happened, whether anything was sent, and one next step.
 // Declining in the wallet is a short note, not an error.
-import { SendRefused, TxFailed, isTransient } from "@payday/core";
+import { SendRefused, StillOnItsWay, TxFailed, isTransient } from "@payday/core";
 import { WalletError } from "./wallet.ts";
 import { KeysRefused } from "./wallet-keys.ts";
 
@@ -113,6 +113,9 @@ export function explain(e: unknown): Problem {
   if (/not known in this browser/i.test(details)) return { message: "This browser does not know every salary of this month. Nothing was sent.", next: "Enter the salaries again on the Money step.", details, sent: "no" };
   if (/more than your balance|must be more than 0|more than zero/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, details: "", sent: "no" };
   if (/no EVM wallet/i.test(details)) return { message: "No EVM wallet was found in this browser. Nothing was sent.", next: "Install one, such as MetaMask, to pay from another chain.", details: "", sent: "no" };
+  if (e instanceof StillOnItsWay) return { message: `Your USDC left ${e.chain} and is on its way. Circle has not confirmed it yet.`, next: "It is not lost, and nothing is sent again. Check again in a few minutes.", details, sent: "yes", retry: true, retryText: "Check again" };
+  if (/transfer was (reverted|cancelled) on/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "You can send it again.", details, sent: "no" };
+  if (/approval was reverted on/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "Try again.", details, sent: "no", retry: true };
   if (/fee went up/i.test(details)) return { message: "Circle's fee went up since the quote. Nothing was sent.", next: "Look at the new fee and try again.", details, sent: "no", retry: true };
   if (/less USDC/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "Add USDC on that chain, or pick another.", details: "", sent: "no" };
   if (/was not sent before the page reloaded/i.test(details)) return { message: "The transfer was not sent before the page reloaded. Nothing was sent.", next: "Send it again with the button below.", details: "", sent: "no" };

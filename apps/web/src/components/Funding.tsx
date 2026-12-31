@@ -1,37 +1,43 @@
 // "Pay from": Stellar, or an EVM testnet over Circle CCTP V2. A reload at any point continues from what
 // the chains say: nothing is burned, delivered or funded twice.
 import { useEffect, useState } from "react";
-import { FUNDING_CHAINS, VaultClient } from "@payday/core";
+import { FUNDING_CHAINS, VaultClient, type Rpc } from "@payday/core";
 import { getBook, updateBook, useBook } from "../lib/book.ts";
 import { useActors } from "../lib/actors.tsx";
 import { getRpc } from "../lib/rpc.ts";
 import type { Job } from "../lib/job.ts";
 import { commitFunding, dep, fundFromBalance, openRun, unit, type Who } from "../lib/engine.ts";
-import { burnFromEvm, chainByDomain, deliver, findBurn, quote } from "../lib/crosschain.ts";
-import { Skel, money } from "./kit.tsx";
+import { FeeWentUp, burnFromEvm, chainByDomain, confirmBurn, deliver, findBurn, quote, quoteAsShown, type Quote } from "../lib/crosschain.ts";
+import { Skel, money, monthName } from "./kit.tsx";
 
 export type Source = { kind: "stellar" } | { kind: "evm"; domain: number; fast: boolean };
 
 const secs = (s?: number) => (s === undefined ? "not measured" : s < 90 ? `about ${s} seconds` : `about ${Math.round(s / 60)} minutes`);
 
-/** What is left to do for a transfer this tab started. */
-async function resume(period: number, fee: Who, step: (s: string) => void): Promise<void> {
-  const rpc = await getRpc();
+const begun = (f: ReturnType<typeof useBook>) => typeof f?.funding?.source === "number" && (!!f.funding.burnTx || !!f.funding.burning);
+
+/** What is left to do for a transfer this tab started. It funds the month it was sent for. */
+export async function resume(rpc: Rpc, shown: number, fee: Who, step: (s: string) => void): Promise<void> {
   const f = getBook()!.funding!;
+  const vault = getBook()!.company!.vault;
+  const month = f.month ?? shown;
   const chain = chainByDomain(f.source as number)!;
   if (!f.burnTx && f.burning) {
     step(`Checking ${chain.name} for the transfer…`);
-    const burn = await findBurn(chain, f.burning);
+    const burn = await findBurn(chain, f.burning, vault);
     if (!burn) {
       // Never sent: the person sends it again with the button.
-      updateBook((b) => (b.funding = { source: f.source, fast: f.fast }));
+      updateBook((b) => (b.funding = { source: f.source, fast: f.fast, month: f.month }));
       throw new Error("The transfer was not sent before the page reloaded. Nothing was sent: press the button to send it.");
     }
     updateBook((b) => (b.funding = { ...b.funding!, burnTx: burn }));
   }
+  await confirmBurn(chain, vault, step);
   if (!getBook()!.funding?.mintTx) await deliver(rpc, fee, step);
   step("Locking the money that arrived…");
-  await waitAndFund(rpc, fee, period, step);
+  await waitAndFund(rpc, fee, month, step);
+  // Another month's transfer is finished: this month starts its own.
+  if (month !== shown) updateBook((b) => (b.funding = undefined));
 }
 
 export interface EvmFunding {
@@ -40,6 +46,8 @@ export interface EvmFunding {
   qErr: string | null;
   /** A transfer this tab started and did not finish. */
   started: boolean;
+  /** The month that transfer pays for, when it is not the one on the page. */
+  otherMonth?: number;
   pay: () => Promise<boolean>;
   cont: () => Promise<boolean>;
 }
@@ -48,45 +56,63 @@ export interface EvmFunding {
 export function useEvmFunding({ total, value, period, payBy, job }: { total: bigint; value: Source; period: number; payBy: () => number; job: Job }): EvmFunding {
   const book = useBook()!;
   const actors = useActors();
-  const [q, setQ] = useState<EvmFunding["q"]>(null);
+  const [q, setQ] = useState<Quote | null>(null);
   const [qErr, setQErr] = useState<string | null>(null);
   const chain = value.kind === "evm" ? chainByDomain(value.domain) : typeof book.funding?.source === "number" ? chainByDomain(book.funding.source) : undefined;
   useEffect(() => {
     setQ(null);
     setQErr(null);
     if (value.kind !== "evm" || !chain || !book.company) return;
+    let live = true;
     quote(chain, book.company.vault, total, value.fast).then(
-      (r) => setQ({ amount: r.amount, fee: r.fee, secs: r.secs }),
-      (e) => setQErr(String((e as Error).message)),
+      (r) => live && setQ(r),
+      (e) => live && setQErr(String((e as Error).message)),
     );
+    return () => {
+      live = false;
+    };
   }, [value.kind, chain, value.kind === "evm" && value.fast, total, book.company]);
-  const started = typeof book.funding?.source === "number" && (!!book.funding.burnTx || !!book.funding.burning);
-  const cont = () => job.run("Continuing the transfer…", async (step) => resume(period, await actors.fee(await getRpc()), step), { long: true, key: `fund:${book.company!.vault}` });
+  const started = begun(book);
+  const otherMonth = started && book.funding?.month && book.funding.month !== period ? book.funding.month : undefined;
+  const cont = () => job.run("Continuing the transfer…", async (step) => {
+    const rpc = await getRpc();
+    await resume(rpc, period, await actors.fee(rpc), step);
+  }, { long: true, key: `fund:${book.company!.vault}` });
   const pay = async () => {
-    if (value.kind !== "evm" || !chain) return false;
+    if (value.kind !== "evm" || !chain || !q) return false;
     const emp = actors.employer();
+    const vault = book.company!.vault;
     return job.run("Opening the month…", async (step) => {
       const rpc = await getRpc();
-      await openRun(rpc, emp!, period, payBy());
-      step("Committing the exact total…");
-      await commitFunding(rpc, emp!, period);
-      const plan = await quote(chain, book.company!.vault, total, value.fast);
-      await burnFromEvm(chain, plan, book.company!.vault, total, step);
-      await resume(period, await actors.fee(rpc), step);
+      // "Try again" after the burn goes on with it.
+      if (!begun(getBook())) {
+        try {
+          await quoteAsShown(q, chain, vault, total, value.fast);
+          await openRun(rpc, emp!, period, payBy());
+          step("Committing the exact total…");
+          await commitFunding(rpc, emp!, period);
+          await burnFromEvm(chain, await quoteAsShown(q, chain, vault, total, value.fast), vault, total, period, step);
+        } catch (e) {
+          if (e instanceof FeeWentUp) setQ(e.quote);
+          throw e;
+        }
+      }
+      await resume(rpc, period, await actors.fee(rpc), step);
     }, { long: true, key: `fund:${book.company!.vault}` });
   };
   // Continue a transfer this tab started (after a reload too).
   useEffect(() => {
-    if (started && !job.busy && !job.problem) void cont();
+    // One for another month goes on only when the person says so.
+    if (started && !otherMonth && !job.busy && !job.problem) void cont();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { chain, q, qErr, started, pay, cont };
+  return { chain, q, qErr, started, otherMonth, pay, cont };
 }
 
 /** "Pay from" and, for another chain, the quote. The button and progress are the Money panel's. */
 export function FundingSource({ value, onChange, temp, evm, busy }: { value: Source; onChange: (s: Source) => void; temp: boolean; evm: EvmFunding; busy: boolean }) {
   const usdc = !!dep().underlying_asset;
-  const { chain, q, qErr, started } = evm;
+  const { chain, q, qErr, started, otherMonth } = evm;
   if (temp || !usdc) {
     return (
       <div>
@@ -119,11 +145,11 @@ export function FundingSource({ value, onChange, temp, evm, busy }: { value: Sou
       {chain && (value.kind === "evm" || started) && (
         <>
           <dl className="kv">
-            <dt>You send</dt><dd><b>{q ? `${money(q.amount, 6)} USDC` : started ? "Sent" : <Skel w={90} />}</b></dd>
-            <dt>Transfer fee</dt><dd><b>{q ? `${money(q.fee, 6)} USDC` : started ? "—" : <Skel w={70} />}</b></dd>
-            <dt>Arrives in</dt><dd><b>{q ? secs(q.secs) : started ? secs(chain.fast ? chain.fastSecs : chain.standardSecs) : <Skel w={110} />}</b></dd>
+            <dt>You send</dt><dd><b>{q ? `${money(q.amount, 6)} USDC` : started ? "Sent" : qErr ? "—" : <Skel w={90} />}</b></dd>
+            <dt>Transfer fee</dt><dd><b>{q ? `${money(q.fee, 6)} USDC` : started || qErr ? "—" : <Skel w={70} />}</b></dd>
+            <dt>Arrives in</dt><dd><b>{q ? secs(q.secs) : started ? secs(chain.fast ? chain.fastSecs : chain.standardSecs) : qErr ? "—" : <Skel w={110} />}</b></dd>
           </dl>
-          <p className="soft small">{qErr ? <span className="err">{qErr}</span> : !chain.fast ? `${chain.name} has standard transfers only: no fee, but it waits for ${chain.name} finality.` : "\u00a0"}</p>
+          <p className="soft small">{otherMonth ? <b data-testid="other-month">{`This transfer was sent for ${monthName(otherMonth)}: it pays that month, not this one.`}</b> : qErr ? <span className="err">{qErr}</span> : !chain.fast ? `${chain.name} has standard transfers only: no fee, but it waits for ${chain.name} finality.` : "\u00a0"}</p>
           {chain.fast && !chain.fastOnly && (
             <label className="small"><input type="checkbox" checked={value.kind === "evm" && !value.fast} disabled={busy || started} onChange={(e) => value.kind === "evm" && onChange({ ...value, fast: !e.target.checked })} /> Use a standard transfer instead (no fee, can take 20 minutes or more)</label>
           )}
@@ -134,7 +160,7 @@ export function FundingSource({ value, onChange, temp, evm, busy }: { value: Sou
   );
 }
 
-async function waitAndFund(rpc: Awaited<ReturnType<typeof getRpc>>, fee: Parameters<typeof fundFromBalance>[1], period: number, step: (s: string) => void) {
+async function waitAndFund(rpc: Rpc, fee: Parameters<typeof fundFromBalance>[1], period: number, step: (s: string) => void) {
   const vc = new VaultClient(rpc, getBook()!.company!.vault);
   for (let i = 0; i < 36; i++) {
     // Funded already (an earlier attempt went through): done.
