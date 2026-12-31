@@ -29,7 +29,6 @@ import {
   type Deployment,
   type Opening,
   type SavedVaultState,
-  type PlanPayment,
   type Rpc,
   type Signer,
 } from "@payday/core";
@@ -41,6 +40,7 @@ import { getBook, setBook, updateBook, type Book, type Member, type TempWorker }
 import { logActivity } from "./activity.ts";
 import { R_MOD, type WalletKeys } from "./keys.ts";
 import { fromJson, toJson } from "./keep.ts";
+import { dropPlan, loadPlan, missingUploads, savePlan, type PlanData } from "./plan-store.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
 export const dep = () => depOf(getBook()?.factory);
@@ -51,7 +51,6 @@ export const unit = (d = dep()) => d.underlying_asset?.symbol ?? "PTD";
 const big = (h: string) => BigInt("0x" + h);
 const hex32 = (x: bigint) => hex(toBytes32(x));
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 
 export const PERIOD_NOW = (() => {
@@ -524,7 +523,7 @@ async function vaultState(rpc: Rpc, vault: string, vk: KeyPair): Promise<Opening
 export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, period: number, onStep: (s: string) => void): Promise<void> {
   // A plan signed before a reload can still be on its way (a busy network queues it). Wait for it: if it lands,
   // its payments are the ones kept in this tab, and preparing new ones would not match the signed hashes.
-  const pending = getBook()!.plan?.signed;
+  const pending = (getBook()!.plan ?? loadPlan(getBook()!.company!.vault, period))?.signed;
   if (pending && pending.period === period && (await planSignLanded(rpc, pending, onStep))) return;
   const b = getBook()!;
   const vault = b.company!.vault;
@@ -540,22 +539,26 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
     auditorSender: kAudS,
     items: await Promise.all(
       items.map(async (it) => {
-        const m = b.team.find((x) => x.agreementId === it.agreement_id)!;
+        const m = b.team.find((x) => x.agreementId === it.agreement_id);
+        if (!m?.v || !m.rA) throw new Error(`the salary for agreement ${it.agreement_id} is not known in this browser`);
         const w = await confidentialAccount(rpc, C().token, it.worker);
-        return { agreementId: it.agreement_id, amount: BigInt(m.v!), rA: big(m.rA!), workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, C().auditors, w.auditorId) };
+        return { agreementId: it.agreement_id, amount: BigInt(m.v), rA: big(m.rA), workerPvk: w.viewingKey, auditorRecipient: await auditorKey(rpc, C().auditors, w.auditorId) };
       }),
     ),
     onProof: (i) => onStep(`Prepared payment ${i + 1} of ${items.length} in your browser…`),
   });
-  updateBook((x) => {
-    x.plan = { ids: plan.payments.map((p) => p.agreementId), data: plan.payments.map((p) => b64(p.transferData)), deltas: plan.payments.map((p) => hex32(p.delta)) };
-  });
+  const data: PlanData = { ids: plan.payments.map((p) => p.agreementId), data: plan.payments.map((p) => b64(p.transferData)), deltas: plan.payments.map((p) => hex32(p.delta)) };
+  updateBook((x) => (x.plan = data));
   // Kept so next month can open the vault after RPC drops these events.
   const kept = await keeper.get(vault);
   await keeper.put(vault, { ...kept, afterPlan: plan.end });
   onStep("Signing the plan…");
   const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan", undefined, {
-    onSigned: (hash, until) => updateBook((x) => x.plan && (x.plan.signed = { hash, until, period })),
+    onSigned: (hash, until) => {
+      const signed = { ...data, signed: { hash, until, period } };
+      updateBook((x) => (x.plan = signed));
+      savePlan(period, signed);
+    },
   });
   note(who, "Payday prepared and signed", sent.hash);
 }
@@ -573,16 +576,17 @@ async function planSignLanded(rpc: Rpc, tx: { hash: string; until: number }, onS
 
 /** Anyone: uploads what is missing and checks the plan until it is armed. Resumes after a reload. */
 export async function uploadAndCheck(rpc: Rpc, fee: Who, onStep: (s: string) => void): Promise<void> {
-  const b = getBook()!;
-  const vc = new VaultClient(rpc, b.company!.vault);
+  const vault = getBook()!.company!.vault;
+  const vc = new VaultClient(rpc, vault);
   let plan = await vc.plan();
   if (!plan) throw new Error("there is no signed plan for this vault");
-  const payments: PlanPayment[] = b.plan!.data.map((d, i) => ({ agreementId: b.plan!.ids[i]!, transferData: unb64(d), delta: big(b.plan!.deltas[i]!), hash: new Uint8Array() }));
-  const missing = payments.map((_, i) => i).filter((i) => !(plan!.uploaded & (1 << i)));
+  const period = Number(plan.period);
+  const missing = plan.armed_at > 0n ? [] : await missingUploads(vault, plan);
+  if (!missing) throw new Error("the prepared payments are not in this browser");
   for (const batch of uploadBatches(missing.length)) {
-    const idx = batch.map((k) => missing[k]!);
+    const idx = batch.map((k) => missing[k]!.index);
     onStep(`Uploading payments ${idx[0]! + 1}–${idx[idx.length - 1]! + 1}…`);
-    const sent = await rpc.send(fee.signer, vc.uploadPlanOp(idx.map((i) => planUploadScVal(i, payments[i]!))), "upload_plan");
+    const sent = await rpc.send(fee.signer, vc.uploadPlanOp(batch.map((k) => planUploadScVal(missing[k]!.index, missing[k]!))), "upload_plan");
     note(fee, `Payments ${idx[0]! + 1}–${idx[idx.length - 1]! + 1} uploaded`, sent.hash);
   }
   plan = await vc.plan();
@@ -593,6 +597,23 @@ export async function uploadAndCheck(rpc: Rpc, fee: Who, onStep: (s: string) => 
     plan = await vc.plan();
     note(fee, plan && plan.armed_at > 0n ? "Payday set: every payment checked" : `Payments up to ${plan?.checked} checked`, sent.hash);
   }
+  if (plan && plan.armed_at > 0n) dropPlan(vault, period);
+}
+
+/**
+ * Discards a signed plan that can't be finished (one approval). Never one that is armed: the contract refuses
+ * that too.
+ */
+export async function discardPlan(rpc: Rpc, who: Who): Promise<void> {
+  const vault = getBook()!.company!.vault;
+  const vc = new VaultClient(rpc, vault);
+  const plan = await vc.plan();
+  if (!plan) return;
+  if (plan.armed_at > 0n) throw new Error("payday is already set");
+  const sent = await rpc.send(who.signer, vc.discardPlanOp(who.address), "discard_plan");
+  dropPlan(vault, Number(plan.period));
+  updateBook((b) => (b.plan = undefined));
+  note(who, "Unfinished payday discarded", sent.hash);
 }
 
 /** Anyone, on payday: pays from the first unpaid payment, 3 per transaction. */

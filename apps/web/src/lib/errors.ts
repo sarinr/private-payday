@@ -105,6 +105,8 @@ export function explain(e: unknown): Problem {
   if (/does not match|load (a|the latest) (wallet )?backup/i.test(details)) return { message: "Your balance on chain does not match the payments Stellar RPC still keeps (about 7 days). Nothing was sent.", next: "Load the latest wallet backup.", details, sent: "no" };
   if (/many people are joining/i.test(details)) return { message: "Many people are joining. Nothing was sent.", next: "Try again.", details, sent: "no", retry: true };
   if (/at the same moment/i.test(details)) return { message: "Other companies were being created at the same moment. Nothing was created.", next: "Try again.", details, sent: "no", retry: true };
+  if (/payday is already set/i.test(details)) return { message: "Payday is already set and can't change.", next: "The page shows it now.", details: "", sent: "no" };
+  if (/prepared payments are not in this browser/i.test(details)) return { message: "The prepared payments are not in this browser, so payday can't be set from here. Nothing was sent.", next: "Prepare payday again.", details: "", sent: "no" };
   if (/another tab|already running/i.test(details)) return { message: "Another step for this payroll is still running.", next: "Wait for it to finish.", details, sent: "no" };
   if (/not known in this browser/i.test(details)) return { message: "This browser does not know every salary of this month. Nothing was sent.", next: "Enter the salaries again on the Money step.", details, sent: "no" };
   if (/more than your balance|must be more than 0|more than zero/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, details: "", sent: "no" };

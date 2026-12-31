@@ -11,8 +11,9 @@ import { useJob, type Job } from "../../lib/job.ts";
 import { openedMonths } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
 import { paidOf, stepOf } from "../../lib/steps.ts";
+import { dropPlan, missingUploads } from "../../lib/plan-store.ts";
 import { setView } from "../../lib/view.ts";
-import { C, PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { C, PERIOD_NOW, dep, createCompany, discardPlan, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
@@ -369,6 +370,22 @@ function Payday({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) 
   return <PaydayInner chain={chain} onAgent={onAgent} />;
 }
 
+/** Whether this browser can finish the signed plan: it has every payment that is not uploaded yet. */
+function usePlanData(vault: string, plan: ChainState["plan"]): "here" | "missing" | null {
+  const [s, setS] = useState<{ of: string; is: "here" | "missing" } | null>(null);
+  const of = plan && plan.armed_at === 0n ? `${plan.signed_at}:${plan.uploaded}` : null;
+  useEffect(() => {
+    if (!plan || !of) return;
+    let live = true;
+    void missingUploads(vault, plan).then((u) => live && setS({ of, is: u ? "here" : "missing" }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault, of]);
+  return s && s.of === of ? s.is : null;
+}
+
 function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
   const book = useBook()!;
   const actors = useActors();
@@ -384,6 +401,7 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
   const n = chain.items.length;
   const armed = !!plan && plan.armed_at > 0n;
   const blocked = !plan ? planBlocked(chain.run!, chain.items) : null;
+  const finish = usePlanData(book.company!.vault, plan);
   // A plan must be signed before payday; after it, the month is paid the ordinary way.
   const late = !plan && !job.busy && (left ?? 1) === 0;
 
@@ -395,13 +413,28 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       await uploadAndCheck(rpc, await actors.fee(rpc), step);
     }, { long: true, key: `prepare:${book.company!.vault}` });
 
+  // Discards a plan nobody can finish; before payday, and with every salary known, a new one is prepared at once.
+  // The plan that was just discarded, until the next read of the chain.
+  const [gone, setGone] = useState<bigint | null>(null);
+  const known = chain.items.every((it) => book.team.some((m) => m.agreementId === it.agreement_id && m.v));
+  const renew = !!plan && finish === "missing" && known && (left ?? 1) > 0;
+  const again = () =>
+    job.run("Discarding the unfinished payday…", async (step) => {
+      const rpc = await getRpc();
+      await discardPlan(rpc, emp!);
+      setGone(plan!.signed_at);
+      if (!renew) return;
+      await prepareAndSign(rpc, emp!, keys!, book.period!, step);
+      await uploadAndCheck(rpc, await actors.fee(rpc), step);
+    }, { long: true, key: `prepare:${book.company!.vault}` });
+
   // Continue: a plan to prepare right after locking (temporary accounts), or a signed plan whose uploads or checks did not finish.
   useEffect(() => {
     if (job.busy || job.problem || blocked) return;
     if (!plan && book.autoPrepare === book.period && emp && keys && !late) void prepare();
-    else if (plan && plan.armed_at === 0n && book.plan) void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step), { long: true, key: `prepare:${book.company!.vault}` });
+    else if (plan && plan.armed_at === 0n && finish === "here") void job.run("Continuing: uploading and checking the payments…", async (step) => uploadAndCheck(await getRpc(), await actors.fee(await getRpc()), step), { long: true, key: `prepare:${book.company!.vault}` });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan?.armed_at, !!plan]);
+  }, [plan?.armed_at, !!plan, finish]);
 
   if (blocked || late) {
     const unpaid = chain.items.filter((i) => i.status === 0).length;
@@ -415,6 +448,22 @@ function PaydayInner({ chain, onAgent }: { chain: ChainState; onAgent: () => voi
       >
         <p className="soft">You make and sign each payment. Each one is still checked against the signed salary.</p>
         <Approvals n={unpaid} what="one per payment" />
+      </Panel>
+    );
+  }
+
+  if (plan && !armed && finish === "missing" && !job.busy && plan.signed_at !== gone) {
+    const over = left === 0;
+    return (
+      <Panel
+        title="Payday is not set"
+        testid="plan-lost"
+        job={shown}
+        foot={over ? "Payday has passed. After this, you pay the month the ordinary way, one payment at a time." : "Nothing was paid, and the money stays in the vault."}
+        action={<MainAction><Btn onClick={() => void again()} disabled={!emp || !keys} wallet testid="prepare-again">{over ? "Discard the unfinished payday" : "Prepare payday again"}</Btn></MainAction>}
+      >
+        <p className="soft">You signed this payday, but its payments were not all sent, and this browser doesn't have them. If you signed in another browser, open this page there to finish it.</p>
+        <Approvals n={renew ? 2 : 1} what={renew ? "discard the unfinished payday, sign the new one" : "discard the unfinished payday"} />
       </Panel>
     );
   }
@@ -619,6 +668,11 @@ export function useEmployerSync(chain: ChainState | null) {
   useEffect(() => {
     if (book.mode === "temp" && closed && book.demo?.month !== closed) updateBook((b) => (b.demo = { done: true, month: closed }));
   }, [book.mode, book.demo?.month, closed]);
+  // Set, by this browser or another: the prepared payments are on chain, and this copy is not needed.
+  const setMonth = chain?.plan && chain.plan.armed_at > 0n ? Number(chain.plan.period) : closed;
+  useEffect(() => {
+    if (setMonth && book.company) dropPlan(book.company.vault, setMonth);
+  }, [setMonth, book.company]);
   // The payments' events are copied while RPC still has them.
   const settled = chain?.run?.settled ?? 0;
   const paidVault = book.company?.vault;

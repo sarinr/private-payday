@@ -70,7 +70,7 @@ export function structScVal(fields: Record<string, xdr.ScVal>): xdr.ScVal {
   );
 }
 
-export function planUploadScVal(index: number, p: PlanPayment): xdr.ScVal {
+export function planUploadScVal(index: number, p: Pick<PlanPayment, "transferData" | "delta">): xdr.ScVal {
   return structScVal({ index: sc.u32(index), transfer_data: sc.bytes(p.transferData), delta: sc.bytes(toBytes32(p.delta)) });
 }
 
