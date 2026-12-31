@@ -1,6 +1,6 @@
 {
   "name": "@payday/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "MCP server over stdio: an agent can check a prepared payroll and start payday, nothing else",
