@@ -10,6 +10,7 @@ import { useChain, type ChainState } from "../../lib/chain-state.ts";
 import { useJob, type Job } from "../../lib/job.ts";
 import { openedMonths } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
+import { defaultPayday } from "../../lib/payday.ts";
 import { paidOf, stepOf } from "../../lib/steps.ts";
 import { dropPlan, missingUploads } from "../../lib/plan-store.ts";
 import { setView } from "../../lib/view.ts";
@@ -250,11 +251,6 @@ function AddWorker({ main }: { main?: boolean }) {
 
 // ---- Money ---------------------------------------------------------------
 
-/** A wallet employer's default payday: the last day of the run's month, 17:00 UTC. */
-function monthEnd(period: number): number {
-  return Math.floor(Date.UTC(Math.floor(period / 100), period % 100, 0, 17) / 1000);
-}
-
 /** A wallet employer in a new browser re-types salaries; each must open the commitment on chain exactly. */
 function RecoverSalaries({ missing }: { missing: { m: Member; i: number }[] }) {
   const actors = useActors();
@@ -305,8 +301,8 @@ function MoneyLock({ chain }: { chain: ChainState }) {
   const total = signed.reduce((a, m) => a + BigInt(m.v ?? "0"), 0n);
   const emp = actors.employer();
   const period = book.period ?? PERIOD_NOW;
-  // Temporary accounts: payday right after the plan is signed. Wallets: about 4 minutes (people approve each step), or month end.
-  const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : monthEnd(period));
+  // Temporary accounts: payday right after the plan is signed. Wallets: about 4 minutes (people approve each step), or the default date.
+  const payBy = () => (temp ? paydayAfterSigning(signed.length) : when === "soon" ? Math.floor(Date.now() / 1000) + 4 * 60 : defaultPayday(period, Math.floor(Date.now() / 1000)));
   const evm = useEvmFunding({ total, value: source, period, payBy, job });
   const shown = useStepJob(job);
   // After locking, the button stays busy until the chain moves this payroll to the next step.
@@ -349,7 +345,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
           ) : (
             <fieldset className="radios">
               <legend>Payday</legend>
-              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(monthEnd(period))}</label>
+              <label><input type="radio" checked={when === "month"} onChange={() => setWhen("month")} /> {dayMonth(defaultPayday(period, Math.floor(Date.now() / 1000)))}</label>
               <label><input type="radio" checked={when === "soon"} onChange={() => setWhen("soon")} /> In about 4 minutes (testnet demo)</label>
             </fieldset>
           )}
