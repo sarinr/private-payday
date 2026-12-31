@@ -48,7 +48,8 @@ export const keyMessages = (p: Page) => p.evaluate(() => ((window as unknown as 
 export async function expectOrError(page: Page, want: string, timeout: number) {
   const err = page.getByTestId("error");
   await expect(page.getByTestId(want).or(err).first()).toBeAttached({ timeout });
-  if (await err.isVisible()) throw new Error(`${want}: ${await err.innerText()}`);
+  // `textContent` also has the technical text behind "Details".
+  if (await err.isVisible()) throw new Error(`${want}: ${await err.textContent()}`);
 }
 
 export async function fundIfAsked(page: Page, next: string) {

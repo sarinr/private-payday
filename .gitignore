@@ -10,3 +10,4 @@ vendor/ct-sdk/*
 *.log
 .DS_Store
 dist-wallet-test/
+smoke-results/
