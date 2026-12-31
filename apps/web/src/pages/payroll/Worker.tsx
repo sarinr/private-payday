@@ -18,6 +18,7 @@ import { Addr, Btn, CopyText, Empty, Loading, Modal, Panel, PayrollHead, Skel, S
 import { contractLink } from "../../config.ts";
 import { Cover, useTitle } from "../../components/ui.tsx";
 import { paidMonths } from "../../lib/months.ts";
+import { isPayBackup } from "../../lib/backup.ts";
 import { keepGet, keepPut } from "../../lib/keep.ts";
 import { BackupLinks } from "../../components/Backup.tsx";
 import { PayActivity } from "../../components/Activity.tsx";
@@ -50,7 +51,7 @@ const monthOf = (t: number) => {
   return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
 };
 const monthCache = new Map<string, number>();
-const payLabel = (token: string, address: string) => `pay:${token}:${address}`;
+export const payLabel = (token: string, address: string) => `pay:${token}:${address}`;
 
 /**
  * The balance and payments, from the state kept in this browser plus only the
@@ -359,7 +360,7 @@ export function MyPay({ who, keys, jobs, others, onUnlock, unlockJob, wallet, ba
 
       <div className="row between">
         <h2 className="h3">Payments</h2>
-        <BackupLinks label={payLabel(token, who.address)} account={who.address} wallet={wallet} extra={backupExtra} onLoaded={() => setTick((n) => n + 1)} />
+        <BackupLinks label={payLabel(token, who.address)} account={who.address} wallet={wallet} extra={backupExtra} check={isPayBackup} onLoaded={() => setTick((n) => n + 1)} />
       </div>
       <div className="table-wrap" role="region" aria-label="Payments" tabIndex={0}>
         <table className="t plain fixed-t pay-t">

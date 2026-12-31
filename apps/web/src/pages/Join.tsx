@@ -17,23 +17,22 @@ import { checkExistingAccount, createKeys } from "../lib/wallet-keys.ts";
 import { agreementsOf, currentOffer, depOf, declineOfferAs, joinVault, signOffer, workerOffers, type OfferView, type Who } from "../lib/engine.ts";
 import { Btn, Empty, Loading, Panel, Skel, SkelLines } from "../components/kit.tsx";
 import { useTitle } from "../components/ui.tsx";
-import { readBackupFile } from "../components/Backup.tsx";
+import { isJoinerOf, isPayBackup, notForHere, openBackup, type Joiner } from "../lib/backup.ts";
 import { keepPut } from "../lib/keep.ts";
-import { MyPay, OfferCard, OfferSkeleton, jobOf } from "./payroll/Worker.tsx";
+import { MyPay, OfferCard, OfferSkeleton, jobOf, payLabel } from "./payroll/Worker.tsx";
 
 const KEY = "payday.joiner.v1";
 const hexToBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 const big = (h: string) => BigInt("0x" + h);
 
-interface Joiner {
-  vault: string;
-  secret: string;
-  address: string;
-  root: string;
-  auditor: string;
-  joined: boolean;
+/** A temporary account's backup for this vault, checked whole before anything of it is kept. */
+export async function joinerBackup(raw: string, vault: string, token: string): Promise<{ j: Joiner; label: string; data: unknown }> {
+  const b = await openBackup(raw, null, null);
+  const { joiner: x, ...more } = b.extra ?? {};
+  if (!isJoinerOf(x, vault) || Object.keys(more).length || x.address !== b.account || b.label !== payLabel(token, x.address) || !isPayBackup(b.data)) throw notForHere();
+  const { secret, address, root, auditor, joined } = x;
+  return { j: { vault, secret, address, root, auditor, joined }, label: b.label, data: b.data };
 }
-
 
 function toDashboard(address: string, vault: string, factory: string) {
   noteCompany(address, "employee", { vault, factory });
@@ -208,11 +207,9 @@ export function JoinPage() {
   /** A temporary account's backup: its test keys and balance state, for this invite's vault. */
   async function loadTempBackup(f: File) {
     await job.run("Loading the backup…", async () => {
-      const b = await readBackupFile(await f.text(), null, null);
-      const j = (b.extra as { joiner?: Joiner } | undefined)?.joiner;
-      if (!j || j.vault !== inv!.vault || !j.joined) throw new Error("This backup is not for a temporary account of this payroll.");
+      const { j, label, data } = await joinerBackup(await f.text(), inv!.vault, company!.token);
       write("session", KEY, JSON.stringify(j));
-      await keepPut(b.label, b.data, null);
+      await keepPut(label, data, null);
       const kp = Keypair.fromSecret(j.secret);
       setMe({ who: { address: kp.publicKey(), signer: keypairSigner(kp), label: "you" }, keys: newAccountKeys(company!.token, big(j.root)) });
     });

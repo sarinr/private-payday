@@ -1,17 +1,12 @@
 // The employer's backup: for temporary accounts the whole payroll of this tab, test keys included;
 // for a wallet, the team, salaries and vault state, encrypted with a key from the wallet signature.
 import { useEffect } from "react";
-import { getBook, setBook, updateBook, useBook, type Book } from "../lib/book.ts";
+import { isEmployerData, type EmployerData } from "../lib/backup.ts";
+import { setBook, updateBook, useBook, type Member } from "../lib/book.ts";
 import { keepGet, keepPut } from "../lib/keep.ts";
 import type { VaultKept } from "../lib/engine.ts";
 import type { WalletKeys } from "../lib/keys.ts";
 import { BackupLinks } from "./Backup.tsx";
-
-interface EmployerData {
-  book?: Book;
-  team?: Book["team"];
-  vault?: VaultKept | null;
-}
 
 export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
   const book = useBook()!;
@@ -27,18 +22,16 @@ export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
   async function apply() {
     const d = await keepGet<EmployerData>(label, wallet);
     if (!d) return;
-    if (d.book && d.book.company?.vault === vault) setBook(d.book);
-    if (d.team) {
-      updateBook((b) => {
-        for (const m of d.team!) {
-          const t = b.team.find((x) => (m.invite && x.invite === m.invite) || (m.agreementId && x.agreementId === m.agreementId));
-          if (t) Object.assign(t, m);
-          else b.team.push(m);
-        }
-      });
-    }
+    if ("book" in d) return setBook(d.book);
+    updateBook((b) => {
+      for (const { name, invite, worker, agreementId, v, rA } of d.team) {
+        const m: Member = Object.fromEntries(Object.entries({ name, invite, worker, agreementId, v, rA }).filter(([, x]) => x !== undefined)) as unknown as Member;
+        const at = b.team.findIndex((x) => (m.invite && x.invite === m.invite) || (m.agreementId && x.agreementId === m.agreementId));
+        if (at < 0) b.team.push(m);
+        else b.team[at] = { ...b.team[at]!, ...m };
+      }
+    });
     if (d.vault && wallet) await keepPut(`vault:${vault}`, d.vault, wallet);
-    void getBook();
   }
-  return <BackupLinks label={label} account={book.employer.address} wallet={wallet} onLoaded={() => void apply()} />;
+  return <BackupLinks label={label} account={book.employer.address} wallet={wallet} check={(x) => isEmployerData(x, vault, !!wallet)} onLoaded={() => void apply()} />;
 }

@@ -2,34 +2,13 @@
 // with a key from the wallet signature. Temporary accounts: plain text, after a warning.
 import { useRef, useState } from "react";
 import { NETWORK_PASSPHRASE } from "../lib/wallet.ts";
-import { fromJson, keepGet, keepPut, seal, toJson, unseal } from "../lib/keep.ts";
+import { notForHere, openBackup, type BackupFile } from "../lib/backup.ts";
+import { keepGet, keepPut, seal, toJson } from "../lib/keep.ts";
 import type { WalletKeys } from "../lib/keys.ts";
 import { download } from "../lib/session.ts";
 import { Btn } from "./kit.tsx";
 
-interface BackupFile {
-  kind: "payday-backup";
-  version: 1;
-  network: string;
-  account: string;
-  label: string;
-  /** Wallets: the payload, encrypted. */
-  sealed?: string;
-  /** Temporary accounts: the payload in plain text. */
-  payload?: { data: unknown; extra?: Record<string, unknown> };
-}
-
-export async function readBackupFile(text: string, account: string | null, wallet?: WalletKeys | null): Promise<{ label: string; account: string; data: unknown; extra?: Record<string, unknown> }> {
-  const f = fromJson<BackupFile>(text);
-  if (f.kind !== "payday-backup" || f.version !== 1) throw new Error("This file is not a Private Payday backup.");
-  if (f.network !== NETWORK_PASSPHRASE) throw new Error("This backup is for another network.");
-  if (account && f.account !== account) throw new Error("This backup is for another account.");
-  const payload = f.sealed ? (wallet ? await unseal<BackupFile["payload"]>(wallet, `backup:${f.account}`, f.sealed) : null) : f.payload;
-  if (!payload) throw new Error(f.sealed ? "This backup is encrypted for another wallet, or the wallet is not unlocked." : "This backup is empty.");
-  return { label: f.label, account: f.account, data: payload.data, extra: payload.extra };
-}
-
-export function BackupLinks({ label, account, wallet, extra, onLoaded }: { label: string; account: string; wallet?: WalletKeys | null; extra?: Record<string, unknown>; onLoaded: () => void }) {
+export function BackupLinks({ label, account, wallet, extra, check, onLoaded }: { label: string; account: string; /** Whether the file's contents are what this page keeps under `label`. */ check: (data: unknown) => boolean; wallet?: WalletKeys | null; extra?: Record<string, unknown>; onLoaded: () => void }) {
   const [warn, setWarn] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -46,8 +25,9 @@ export function BackupLinks({ label, account, wallet, extra, onLoaded }: { label
   }
   async function load(f: File) {
     try {
-      const b = await readBackupFile(await f.text(), account, wallet);
-      await keepPut(b.label, b.data, wallet);
+      const b = await openBackup(await f.text(), account, wallet);
+      if (b.label !== label || !check(b.data)) throw notForHere();
+      await keepPut(label, b.data, wallet);
       setNote("Backup loaded.");
       onLoaded();
     } catch (e) {
