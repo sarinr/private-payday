@@ -428,6 +428,8 @@ async function fetchEventsFrom(r: Rpc, filters: EventFilter[], startLedger: numb
   const start = Math.max(startLedger ?? oldest, oldest);
   // Nothing to read yet (a start after the latest ledger): no events, not an error.
   if (health.latestLedger !== undefined && start > Number(health.latestLedger)) return [];
+  // A range that ended before the oldest ledger RPC keeps: its events are gone. RPC would refuse to be asked.
+  if (endLedger !== undefined && endLedger <= start) return [];
   const out: SavedEvent[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 500; page++) {

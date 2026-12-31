@@ -4,6 +4,7 @@ import { check } from "./harness.ts";
 import { Rpc, TxFailed } from "../src/chain.ts";
 import { accountOrNull } from "../src/payment.ts";
 import { SendRefused, checkSend } from "../src/send.ts";
+import { fetchSettlementEvents } from "../src/verify.ts";
 
 const [T, A, B] = ["CAFTMQXR6NSSK4J5Y744M5JURXCSLD7PQCNMC2F7OABUDYKLYOYU4PQW", "GDMCWGVKITOZMILNRUL6UXQQK3H2ITCLXIG2GFLOUZPZTTQZ3U75Q77V", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"];
 const keys = deriveKeys(randomScalar(), 0x77n);
@@ -30,3 +31,15 @@ check("it was not sent only when a ledger closed after its deadline", (await how
 check("rpc that never answers says nothing about it", (await how(rpc([new Error("HTTP 500")]).outcome("h", now - 5))) === "error");
 check("rpc that is behind the deadline says nothing about it", (await how(rpc([missing(1, now - 100)]).outcome("h", now - 5))) === "error");
 check("a transaction older than rpc keeps is too old to tell", (await how(rpc([missing(now - 50, now)]).outcome("h", now - 100))) === "TOO_OLD");
+
+{
+  // A run paid before the ledgers RPC keeps: RPC refuses such a range, and the saved copy must be used.
+  let asked = 0;
+  const old = { server: { getHealth: async () => ({ oldestLedger: 1000, latestLedger: 2000 }), getEvents: async (q: { startLedger: number; endLedger?: number }) => {
+    asked++;
+    if (q.endLedger !== undefined && q.endLedger <= q.startLedger) throw new Error("startLedger must be within the ledger range: 1000 - 2000");
+    return { events: [], latestLedger: 2000 };
+  } } } as unknown as Rpc;
+  check("events older than rpc keeps are gone, not a read error", ((await how(fetchSettlementEvents(old, T, T, 1000, 400))) as unknown[]).length === 0 && asked === 0);
+  check("a range rpc keeps is still asked for", ((await how(fetchSettlementEvents(old, T, T, 900, 1500))) as unknown[]).length === 0 && asked === 1);
+}
