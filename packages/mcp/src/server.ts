@@ -110,7 +110,7 @@ async function status(vault: string, month: number): Promise<string[]> {
   return out;
 }
 
-const server = new McpServer({ name: "private-payday", version: "0.3.0" });
+const server = new McpServer({ name: "private-payday", version: "0.3.1" });
 
 server.registerTool(
   "payroll_status",
