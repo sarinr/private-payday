@@ -65,6 +65,7 @@ Since 30 December 2026, every push runs unit tests and a few quick browser tests
 | A company search that fails runs once, and its error stays until the person tries again | `e2e/quick/connect.spec.ts` |
 | A read error is never shown as "not found", "new", "refused" or "nothing was sent", in the pages, the CLI's vault lookup and the MCP server | `packages/core/test/answers.test.ts`, `apps/web/test/answers.test.ts`, `packages/mcp/test/run.ts` |
 | A transfer from another chain: a reverted, declined or replaced burn, a higher fee, a slow or broken answer from Circle, another month, and transfers started with v0.3.0 | `apps/web/test/crosschain.test.ts`, `packages/core/test/cctp.test.ts` (fake chains, and the log of a real burn) |
+| A real transfer of 1 USDC from Base Sepolia with a reload at every point: one burn, funded once (31 Dec 2026, [burn](https://sepolia.basescan.org/tx/0x9db94b6c3745535bb5fd5512ac7e17a36042cb24a882bc49ef4a1ead6f09172f), [delivery](https://stellar.expert/explorer/testnet/tx/e3c5557f126ee81316553566fa2fd560f4e3f14368a3670a936dfa17426c8b5e)) | `e2e/manual/crosschain.spec.ts`, by hand |
 | A backup file with a wrong label, a missing secret or an extra field changes nothing in the browser | `apps/web/test/backup.test.ts` |
 | A full payroll with temporary accounts, with no salary or key in the console or a URL | `e2e/full/temporary.spec.ts`, by hand and daily |
 | "Get paid" by a demo company with a temporary account, a reload, a withdrawal, and a new demo after it | `e2e/full/temporary.spec.ts`, by hand and daily |

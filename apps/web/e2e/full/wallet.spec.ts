@@ -50,9 +50,11 @@ async function closeAfterSigning(page: Page) {
   let sends = 0;
   const closed = new Promise<void>((done) => {
     void page.route("https://soroban-testnet.stellar.org/**", async (r) => {
-      if (/"method":\s*"sendTransaction"/.test(r.request().postData() ?? "") && ++sends === 2) {
-        await page.close();
-        return done();
+      if (/"method":\s*"sendTransaction"/.test(r.request().postData() ?? "") && ++sends >= 2) {
+        // Dropped first: a request that is only held is sent when its page closes.
+        await r.abort();
+        if (sends === 2) await page.close().then(done);
+        return;
       }
       return r.continue().catch(() => undefined);
     });
