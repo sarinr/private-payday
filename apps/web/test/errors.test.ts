@@ -22,6 +22,11 @@ t("tx_insufficient_balance and tx_insufficient_fee have plain messages", () => {
   assert.match(explain(rejected("tx_insufficient_balance")).message, /enough test XLM/);
   assert.match(explain(rejected("tx_insufficient_fee")).message, /higher fee/);
 });
+t("test dollars that are not there yet have plain words and a safe retry", () => {
+  const p = explain(new TxFailed("fund_run: simulation failed: HostError: Error(Contract, #100)", undefined, 100));
+  assert.match(p.message, /test dollars are not in this account yet\. Nothing was sent/);
+  assert.ok(p.retry);
+});
 t("an HTTP 503 is a network failure", () => assert.match(explain(new Error("Request failed with status code 503")).message, /did not answer/));
 
 const a = Keypair.random();

@@ -139,6 +139,10 @@ export class Rpc {
   protocol = 0;
   /** How many times, and how far apart (growing to 4x), a transaction answered TRY_AGAIN_LATER is sent again: about 105 s in all. */
   tryAgain = { attempts: 12, delayMs: 2500 };
+  /** The newest ledger that one of this client's transactions landed in. */
+  private landed = 0;
+  /** How often an answer from an older ledger is asked for again. */
+  catchUp = { attempts: 15, delayMs: 1000 };
   /** XLM fees charged per signing account, in stroops, for every transaction this client submitted (failed ones too). */
   readonly spent = new Map<string, bigint>();
   /** Fees charged per transaction label, in stroops. */
@@ -165,10 +169,22 @@ export class Rpc {
     return new TransactionBuilder(source, { fee, networkPassphrase: this.passphrase }).addOperation(op).setTimeout(validSecs).build();
   }
 
+  /**
+   * RPC is several servers: one that is a ledger behind does not see our last transaction yet, and would
+   * refuse the next step (money just minted, a month just opened). Such an answer is asked for again.
+   */
+  private async simulateCurrent(label: string, tx: Parameters<rpc.Server["simulateTransaction"]>[0]) {
+    for (let i = 1; ; i++) {
+      const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
+      if (Number(sim.latestLedger) >= this.landed || i >= this.catchUp.attempts) return sim;
+      await new Promise((r) => setTimeout(r, this.catchUp.delayMs));
+    }
+  }
+
   /** Simulates a call. Throws with the simulation error text on failure. */
   async simulate(op: xdr.Operation, source?: string): Promise<rpc.Api.SimulateTransactionSuccessResponse> {
     const acct = source ? await withRetry("getAccount", () => this.server.getAccount(source)) : new Account(NULL_ACCOUNT, "0");
-    const sim = await withRetry("simulate", () => this.server.simulateTransaction(this.build(acct, op)));
+    const sim = await this.simulateCurrent("simulate", this.build(acct, op));
     if (rpc.Api.isSimulationError(sim)) throw new TxFailed(sim.error, undefined, contractErrorCode(sim.error));
     return sim as rpc.Api.SimulateTransactionSuccessResponse;
   }
@@ -198,7 +214,7 @@ export class Rpc {
   private async sendOnce(signer: Signer, op: xdr.Operation, label: string, adjust?: (data: SorobanDataBuilder) => SorobanDataBuilder, opts?: SendOpts): Promise<Sent> {
     const source = await withRetry(label, () => this.server.getAccount(signer.publicKey));
     const tx = this.build(source, op, undefined, opts?.validSecs);
-    const sim = await withRetry(label, () => this.server.simulateTransaction(tx));
+    const sim = await this.simulateCurrent(label, tx);
     if (rpc.Api.isSimulationError(sim)) {
       throw new TxFailed(`${label}: simulation failed: ${sim.error}`, undefined, contractErrorCode(sim.error));
     }
@@ -298,6 +314,7 @@ export class Rpc {
       throw new TxFailed(`${label}: ${got.status}`, sent.hash, contractErrorCode(diag), got.status, resultCodeOf((got as { resultXdr?: unknown }).resultXdr));
     }
     const ok = got as rpc.Api.GetSuccessfulTransactionResponse;
+    this.landed = Math.max(this.landed, ok.ledger);
     const env = signed.toEnvelope() as unknown as { v1?: { tx?: { ext?: { sorobanData?: xdr.SorobanTransactionData } } } };
     return {
       hash: sent.hash,

@@ -87,6 +87,7 @@ export function explain(e: unknown): Problem {
   if (e instanceof TxFailed && /\bfund_run\b/.test(details) && (e.contractError === 10 || e.contractError === 13)) {
     return { message: "Your account doesn't hold enough of this payroll's money to lock. Nothing was sent.", next: "Add Circle testnet USDC at faucet.circle.com (the account needs a USDC trustline), or fund this month from another chain.", details, sent: "no" };
   }
+  if (e instanceof TxFailed && /\bfund_run\b/.test(details) && e.contractError === 100) return { message: "The test dollars are not in this account yet. Nothing was sent.", next: "Try again in a few seconds.", details, sent: "no", retry: true };
   if (e instanceof TxFailed && e.contractError !== undefined) {
     const table = /\b(join|create_company|register_auditor)\b/.test(details) ? FACTORY_ERRORS : VAULT_ERRORS;
     const hit = table[e.contractError];

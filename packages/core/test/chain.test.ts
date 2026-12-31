@@ -61,3 +61,21 @@ for (const code of ["txBadAuth", "txTooLate"] as const) {
   const u = (e as { unsettledTx?: { hash: string } })?.unsettledTx;
   check("a network that stays busy fails after the last attempt, with the hash to check before sending again", e instanceof Error && !(e instanceof TxFailed) && built.length === 4 && u?.hash === built[0], String(e?.message));
 }
+
+{
+  // The first transaction lands in ledger 5. The next simulation is answered from ledger 4 twice, then from 5.
+  const { r, built } = fakeRpc(["SUCCESS", "SUCCESS"]);
+  r.catchUp = { attempts: 4, delayMs: 1 };
+  await r.send(signer, op, "mint");
+  const good = await (r.server as unknown as { simulateTransaction(): Promise<object> }).simulateTransaction();
+  const from = [4, 4, 5];
+  (r.server as unknown as Record<string, unknown>).simulateTransaction = async () => {
+    const latestLedger = from.shift()!;
+    return latestLedger < 5 ? { id: "1", latestLedger, error: "HostError: Error(Contract, #100)", events: [], _parsed: true } : { ...good, latestLedger };
+  };
+  const sent = await r.send(signer, op, "fund_run").catch((e) => e);
+  check("an answer from a ledger before our last transaction is asked for again, not taken as a refusal", !(sent instanceof Error) && built.length === 2 && from.length === 0, String(sent));
+  (r.server as unknown as Record<string, unknown>).simulateTransaction = async () => ({ id: "1", latestLedger: 5, error: "HostError: Error(Contract, #100)", events: [], _parsed: true });
+  const e = await r.send(signer, op, "fund_run").catch((x) => x);
+  check("a refusal from a current ledger is final", e instanceof TxFailed && e.contractError === 100, String(e));
+}
