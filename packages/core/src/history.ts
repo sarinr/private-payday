@@ -109,46 +109,32 @@ export async function readAccountState(rpc: Rpc, token: string, account: string,
   throw new BalanceUnknown("your balance on chain does not match the payments Stellar RPC still keeps (about 7 days), and this browser has no saved state that opens it: load your backup");
 }
 
-/** A vault's saved spendable opening and the last ledger whose events are in it. */
+/** A vault's saved openings and the last ledger whose events are in them. */
 export interface SavedVaultState {
+  /** The spendable opening. */
   state: Opening;
+  /** What was received and not merged yet. Missing when unknown, as in states saved up to v0.3.0. */
+  receiving?: Opening;
   ledger: number;
 }
 
 /**
- * The vault's spendable opening: from a saved state and the events since it,
- * or from every event RPC keeps, or from `candidates` (states the employer's
- * browser expects, such as the one after a prepared payday). Checked against chain.
+ * The vault's openings: from a saved state, or from `candidates` (spendable openings the employer's browser
+ * expects, such as the one after a prepared payday), and the events since; or from every event RPC keeps.
+ * Anyone can send money to a vault, and the next funding merges it: it counts as spendable only then. Each
+ * opening is checked against chain on its own; one that can't be opened stays unknown.
  */
 export async function readVaultState(rpc: Rpc, token: string, vault: string, vaultVk: bigint, saved?: SavedVaultState | null, candidates: Opening[] = []): Promise<SavedVaultState> {
   const [acct, win] = await Promise.all([confidentialAccount(rpc, token, vault), rpcWindow(rpc)]);
-  const ok = (o: Opening) => opens(o, acct.spendable);
-  const v = sc.addr(vault).toXDR("base64");
-  const read = async (from: Opening, start?: number, after = -1) => {
-    const evs = (await fetchFilteredEvents(rpc, [
-      { type: "contract", contractIds: [token], topics: [[sym("transfer"), v, "*"]] },
-      { type: "contract", contractIds: [token], topics: [[sym("deposit"), "*", v]] },
-    ], start)).filter((e) => e.ledger > after && e.ledger <= win.latest).sort((a, b) => a.ledger - b.ledger);
-    let state = from;
-    for (const e of evs) {
-      const t = e.topics.map(decode);
-      if (t[0] === "transfer" && t[1] === vault) {
-        const d = decode(e.data) as Record<string, Uint8Array>;
-        const sigma = fromBytes(d.sigma!);
-        state = { v: decryptWithDomain(fromBytes(d.b_tilde!), DOMAIN.ENCRYPTED_BALANCE, vaultVk, sigma), r: deriveSpendR(vaultVk, sigma) };
-      } else if (t[0] === "deposit" && t[2] === vault) {
-        state = { v: state.v + BigInt(String((decode(e.data) as { amount?: unknown }).amount ?? decode(e.data))), r: state.r };
-      }
-    }
-    return state;
-  };
-  if (saved) {
-    const s = await read(saved.state, Math.max(saved.ledger + 1, win.oldest), saved.ledger);
-    if (ok(s)) return { state: s, ledger: win.latest };
-    if (ok(saved.state)) return { state: saved.state, ledger: win.latest };
-  }
-  for (const c of candidates) if (ok(c)) return { state: c, ledger: win.latest };
-  const s = await read(ZERO);
-  if (ok(s)) return { state: s, ledger: win.latest };
-  throw new BalanceUnknown("the vault balance on chain does not match what this browser can rebuild (Stellar RPC keeps about 7 days of events), and no saved state opens it: load the employer backup");
+  const all = (await fetchAccountEvents(rpc, token, vault)).filter((e) => e.ledger <= win.latest);
+  const apply = (events: SavedEvent[], from: AccountState) => applyAccountEvents(events, token, vault, vaultVk, from).state;
+  const upTo = saved?.ledger ?? -1;
+  const receiving = saved?.receiving ?? apply(all.filter((e) => e.ledger <= upTo), { spendable: ZERO, receiving: ZERO }).receiving;
+  const since = all.filter((e) => e.ledger > upTo);
+  const known = [...(saved ? [saved.state] : []), ...candidates];
+  const tries = [...known.map((spendable) => apply(since, { spendable, receiving })), apply(all, { spendable: ZERO, receiving: ZERO })];
+  const state = [...tries.map((t) => t.spendable), ...known].find((o) => opens(o, acct.spendable));
+  if (!state) throw new BalanceUnknown("the vault balance on chain does not match what this browser can rebuild (Stellar RPC keeps about 7 days of events), and no saved state opens it: load the employer backup");
+  const waiting = [...tries.map((t) => t.receiving), receiving].find((o) => opens(o, acct.receiving));
+  return { state, ...(waiting ? { receiving: waiting } : {}), ledger: win.latest };
 }

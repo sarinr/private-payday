@@ -4,13 +4,13 @@
 import {
   DOMAIN,
   decryptWithDomain,
-  deriveSpendR,
   deriveTransferBlind,
   ecdh,
   pointFromBytes,
 } from "stellar-confidential-token-sdk";
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { addModQ, commit, fromBytes, type Point } from "./curve.ts";
+import { applyAccountEvents } from "./history.ts";
 import type { Opening } from "./payment.ts";
 import type { SavedEvent } from "./verify.ts";
 
@@ -56,30 +56,10 @@ export function paymentsOpen(payments: IncomingPayment[], receiving: Point): boo
   return commit(o.v, o.r).equals(receiving);
 }
 
-/**
- * The vault's spendable opening rebuilt from its own events (oldest first):
- * the last outgoing transfer sets (v, r) from its encrypted balance and its
- * sigma; each later deposit adds (amount, 0), folded in by the merge that
- * follows it in fund_run. Before any transfer the opening is (deposits, 0).
- */
+/** The vault's spendable opening rebuilt from every token event that touched it. */
 export function recoverVaultState(events: SavedEvent[], token: string, vault: string, vaultVk: bigint): Opening {
-  const mine = events.filter((e) => e.contractId === token).sort((a, b) => a.ledger - b.ledger);
-  let state: Opening = { v: 0n, r: 0n };
-  for (const e of mine) {
-    const t = e.topics.map(decode);
-    if (t[0] === "transfer" && t[1] === vault) {
-      const d = decode(e.data) as Record<string, Uint8Array>;
-      const sigma = fromBytes(d.sigma!);
-      state = {
-        v: decryptWithDomain(fromBytes(d.b_tilde!), DOMAIN.ENCRYPTED_BALANCE, vaultVk, sigma),
-        r: deriveSpendR(vaultVk, sigma),
-      };
-    } else if (t[0] === "deposit" && t[2] === vault) {
-      const amount = BigInt(String((decode(e.data) as { amount?: unknown }).amount ?? decode(e.data)));
-      state = { v: state.v + amount, r: state.r };
-    }
-  }
-  return state;
+  const zero = { v: 0n, r: 0n };
+  return applyAccountEvents(events, token, vault, vaultVk, { spendable: zero, receiving: zero }).state.spendable;
 }
 
 // ---- wallet backups ---------------------------------------------------------

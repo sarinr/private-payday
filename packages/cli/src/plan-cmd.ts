@@ -13,14 +13,12 @@ import {
   confidentialAccount,
   fetchAttestation,
   fetchFeeBps,
-  fetchRunEvents,
   keypairSigner,
   newAccountKeys,
-  opensCommitment,
   planBurn,
   planUploadScVal,
   preparePlan,
-  recoverVaultState,
+  readVaultState,
   scValToNative,
   sendPrivately,
   uploadBatches,
@@ -96,8 +94,7 @@ export async function prepareCommand(argv: string[]): Promise<number> {
   const vc = new VaultClient(rpc, vault);
   const vk = newAccountKeys(T, BigInt("0x" + ef.vaultRoot));
   const acct = await confidentialAccount(rpc, T, vault);
-  const state = recoverVaultState(await fetchRunEvents(rpc, vault, T), T, vault, vk.vk);
-  if (!opensCommitment(state, acct.spendable)) throw new Error("the vault balance cannot be rebuilt from events Stellar RPC still keeps");
+  const { state } = await readVaultState(rpc, T, vault, vk.vk);
   const items = await vc.items(period);
   const kAudS = await auditorKey(rpc, dep.contracts.auditors, acct.auditorId);
   const provers = nodeProvers();

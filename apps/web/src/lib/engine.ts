@@ -490,7 +490,7 @@ export async function fundFromBalance(rpc: Rpc, fee: Who, period: number): Promi
 /** Where the vault's opening is kept between visits (the payroll in this tab, or encrypted for a wallet). */
 export interface VaultKept {
   saved: SavedVaultState | null;
-  /** The opening expected after a prepared payday is fully paid. */
+  /** The spendable opening expected after a prepared payday, or left by the last ordinary payment. */
   afterPlan?: Opening;
 }
 export interface VaultKeeper {
@@ -656,7 +656,8 @@ export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period
     const sent = await rpc.send(who.signer, vc.settleOp(period, it.agreement_id, p.transferData, p.delta), "settle");
     note(who, `${m.name} paid`, sent.hash);
     state = p.next;
-    await keeper.put(vault, { saved: { state, ledger: sent.ledger }, afterPlan: undefined });
+    // The read before the payments stays: what the vault received since then is counted from there.
+    await keeper.put(vault, { ...(await keeper.get(vault)), afterPlan: state });
   }
 }
 

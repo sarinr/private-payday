@@ -21,6 +21,7 @@ const kAud = scalarMul(randomScalar(), H);
 function deposit(amount: bigint, ledger: number): SavedEvent {
   return { txHash: `d${ledger}`, ledger, contractId: TOKEN, topics: [b64(xdr.ScVal.scvSymbol("deposit")), addr(VAULT), addr(VAULT)], data: b64(nativeToScVal({ amount }, { type: { amount: ["symbol", "i128"] } })) };
 }
+const merge = (ledger: number): SavedEvent => ({ txHash: `d${ledger}`, ledger, contractId: TOKEN, topics: [b64(xdr.ScVal.scvSymbol("merge")), addr(VAULT)], data: b64(xdr.ScVal.scvVoid()) });
 function transferEvent(w: ReturnType<typeof buildTransferWitness>, to: string, ledger: number): SavedEvent {
   const p = w.payload;
   const f = (x: bigint) => bytes(toBytes32(x));
@@ -37,7 +38,7 @@ const w1 = buildTransferWitness({ keys: vault, v: funded1, r: 0n, amount: 1_500_
 const w2 = buildTransferWitness({ keys: vault, v: w1.next.v, r: w1.next.r, amount: 2_250_0000000n, pvkB: worker.PVK, kAudR: kAud, kAudS: kAud });
 const funded2 = 3_000_0000000n;
 const w3 = buildTransferWitness({ keys: vault, v: w2.next.v + funded2, r: w2.next.r, amount: 4_000_0000000n, pvkB: worker.PVK, kAudR: kAud, kAudS: kAud });
-const events = [deposit(funded1, 1), transferEvent(w1, W, 2), transferEvent(w2, W, 3), deposit(funded2, 4), transferEvent(w3, W, 5)];
+const events = [deposit(funded1, 1), merge(1), transferEvent(w1, W, 2), transferEvent(w2, W, 3), deposit(funded2, 4), merge(4), transferEvent(w3, W, 5)];
 
 const pays = incomingPayments(events, TOKEN, W, worker.vk);
 check("worker decrypts three payments", pays.length === 3);
@@ -51,6 +52,7 @@ check("receivingOpening sums amounts", receivingOpening(pays).v === 7_750_000000
 const rec = recoverVaultState(events, TOKEN, VAULT, vault.vk);
 check("vault state recovered from events equals the witness chain", rec.v === w3.next.v && rec.r === w3.next.r);
 check("recovered state opens the expected spendable commitment", commit(rec.v, rec.r).equals(w3.next.cSpend));
-const midway = recoverVaultState(events.slice(0, 4), TOKEN, VAULT, vault.vk);
+const midway = recoverVaultState(events.slice(0, 6), TOKEN, VAULT, vault.vk);
 check("after a later deposit: last transfer's balance + deposit, same r", midway.v === w2.next.v + funded2 && midway.r === w2.next.r);
-check("before any transfer: (deposits, 0)", recoverVaultState(events.slice(0, 1), TOKEN, VAULT, vault.vk).v === funded1);
+check("a deposit that is not merged is not spendable", recoverVaultState(events.slice(0, 1), TOKEN, VAULT, vault.vk).v === 0n);
+check("before any transfer: (deposits, 0)", recoverVaultState(events.slice(0, 2), TOKEN, VAULT, vault.vk).v === funded1);
