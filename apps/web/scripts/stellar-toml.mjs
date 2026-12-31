@@ -8,10 +8,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(process.cwd(), "../..");
-const dep = JSON.parse(readFileSync(join(root, "deployments/testnet-demo.json"), "utf8"));
+const dep = JSON.parse(readFileSync(join(root, "deployments/testnet-demo-v02.json"), "utf8"));
 const q = (s) => JSON.stringify(String(s));
 const toml = `# SEP-1 file for Private Payday, a testnet demo. Generated from
-# deployments/testnet-demo.json by apps/web/scripts/stellar-toml.mjs.
+# deployments/testnet-demo-v02.json by apps/web/scripts/stellar-toml.mjs.
 VERSION="2.7.0"
 NETWORK_PASSPHRASE=${q(dep.network.passphrase)}
 
