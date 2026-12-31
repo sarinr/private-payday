@@ -91,9 +91,14 @@ function WalletEmployer({ c, keys, unlockJob, unlock, token }: { c: Connection; 
   const book = useBook()!;
   const job = useJob("find-company");
   const [looked, setLooked] = useState(!!book.company);
+  // Bumped only by "Try again": a failed search is never repeated by itself.
+  const [search, setSearch] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const { run } = job;
   useEffect(() => {
     if (book.company || looked || !keys) return;
-    void job.run("Looking for your company…", async () => {
+    setFailed(false);
+    void run("Looking for your company…", async () => {
       const rpc = await getRpc();
       const f = new FactoryClient(rpc, book.factory);
       const vault = await f.vaultAddress(c.address, await keys.companySalt(0));
@@ -105,10 +110,10 @@ function WalletEmployer({ c, keys, unlockJob, unlock, token }: { c: Connection; 
         });
       }
       setLooked(true);
-    });
-  }, [book.company, book.factory, looked, keys, c.address, job]);
+    }).then((ok) => setFailed(!ok));
+  }, [book.company, book.factory, looked, keys, c.address, run, search]);
   if (!book.company && !keys) return <KeysGate c={c} token={token} job={unlockJob} onUnlock={unlock} />;
-  if (!book.company && !looked) return job.problem ? <Panel title="Your company" job={job} /> : <SkelPanel rows={2} />;
+  if (!book.company && !looked) return failed ? <Panel title="Your company" testid="company-search-failed" job={job} action={job.problem?.retry ? undefined : <Btn onClick={() => setSearch((n) => n + 1)} loading={!!job.busy} testid="company-search-again">Try again</Btn>} /> : <SkelPanel rows={2} />;
   return <EmployerView inner />;
 }
 

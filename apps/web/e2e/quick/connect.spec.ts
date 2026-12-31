@@ -71,3 +71,38 @@ test("the wallet moves to an account that has not approved this site: said witho
   await expect(page.getByTestId("create-start")).toBeVisible({ timeout: 90_000 });
   await ctx.close();
 });
+
+test("a company search that fails runs once, and again only on Try again", async ({ browser }) => {
+  const { ctx, page } = await walletPage(browser);
+  await page.goto(`${WALLET}/employer`);
+  await page.getByTestId("guest-connect").click();
+  await page.getByTestId("create-start").click();
+  await fundIfAsked(page, "currency-go");
+  await page.getByText("Test dollars from this demo's faucet").click();
+  await page.getByTestId("currency-go").click();
+  await expect(page.getByTestId("create-keys")).toBeVisible();
+  let asked = 0;
+  await page.route("https://soroban-testnet.stellar.org/**", (r) => {
+    asked++;
+    return r.fulfill({ status: 400, headers: { "access-control-allow-origin": "*" }, body: "no" });
+  });
+  await page.getByTestId("create-keys").click();
+  const failed = page.getByTestId("company-search-failed");
+  await expect(failed.getByTestId("error")).toBeVisible();
+  const once = asked;
+  expect(once).toBeGreaterThan(0);
+  await page.waitForTimeout(4_000);
+  expect(asked).toBe(once);
+  await expect(failed.getByTestId("error")).toBeVisible();
+  await failed.getByTestId("try-again").click();
+  await expect.poll(() => asked).toBe(2 * once);
+  await expect(failed.getByTestId("error")).toBeVisible();
+  // The message closed: the search still waits for the person.
+  await failed.getByTestId("close-error").click();
+  await page.waitForTimeout(2_000);
+  expect(asked).toBe(2 * once);
+  await page.unroute("https://soroban-testnet.stellar.org/**");
+  await page.getByTestId("company-search-again").click();
+  await expect(page.getByTestId("company-name")).toBeVisible();
+  await ctx.close();
+});
