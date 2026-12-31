@@ -1,6 +1,7 @@
 // Download and load the kept balance state (values, blinding values, last ledger read). Wallets: encrypted
 // with a key from the wallet signature. Temporary accounts: plain text, after a warning.
 import { useRef, useState } from "react";
+import { isTransient } from "@payday/core";
 import { NETWORK_PASSPHRASE } from "../lib/wallet.ts";
 import { notForHere, openBackup, type BackupFile } from "../lib/backup.ts";
 import { keepGet, keepPut, seal, toJson } from "../lib/keep.ts";
@@ -8,11 +9,12 @@ import type { WalletKeys } from "../lib/keys.ts";
 import { download } from "../lib/session.ts";
 import { Btn } from "./kit.tsx";
 
-export function BackupLinks({ label, account, wallet, extra, check, onLoaded }: { label: string; account: string; /** Whether the file's contents are what this page keeps under `label`. */ check: (data: unknown) => boolean; wallet?: WalletKeys | null; extra?: Record<string, unknown>; onLoaded: () => void }) {
+export function BackupLinks({ label, account, wallet, extra, check, before, onLoaded }: { label: string; account: string; /** Whether the file's contents are what this page keeps under `label`. */ check: (data: unknown) => boolean; wallet?: WalletKeys | null; extra?: Record<string, unknown>; /** Brings what is kept up to date before it is saved. */ before?: () => Promise<void>; onLoaded: () => void | Promise<void> }) {
   const [warn, setWarn] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   async function save() {
+    await before?.();
     const data = await keepGet(label, wallet);
     if (!data) return setNote("Nothing to back up yet: open your balance first.");
     if (!wallet && !warn) return setWarn(true);
@@ -28,10 +30,10 @@ export function BackupLinks({ label, account, wallet, extra, check, onLoaded }: 
       const b = await openBackup(await f.text(), account, wallet);
       if (b.label !== label || !check(b.data)) throw notForHere();
       await keepPut(label, b.data, wallet);
+      await onLoaded();
       setNote("Backup loaded.");
-      onLoaded();
     } catch (e) {
-      setNote(String((e as Error).message));
+      setNote(isTransient(e) ? "Stellar testnet did not answer, so the backup was not fully loaded. Load it again in a minute." : String((e as Error).message));
     }
   }
   return (

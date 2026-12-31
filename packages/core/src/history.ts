@@ -126,8 +126,14 @@ export interface SavedVaultState {
  */
 export async function readVaultState(rpc: Rpc, token: string, vault: string, vaultVk: bigint, saved?: SavedVaultState | null, candidates: Opening[] = []): Promise<SavedVaultState> {
   const [acct, win] = await Promise.all([confidentialAccount(rpc, token, vault), rpcWindow(rpc)]);
-  const all = (await fetchAccountEvents(rpc, token, vault)).filter((e) => e.ledger <= win.latest);
+  const events = async (from?: number) => (await fetchAccountEvents(rpc, token, vault, from)).filter((e) => e.ledger <= win.latest);
   const apply = (events: SavedEvent[], from: AccountState) => applyAccountEvents(events, token, vault, vaultVk, from).state;
+  if (saved?.receiving && saved.ledger + 1 >= win.oldest) {
+    // The usual case, without reading the whole week again.
+    const s = apply(await events(saved.ledger + 1), { spendable: saved.state, receiving: saved.receiving });
+    if (opens(s.spendable, acct.spendable) && opens(s.receiving, acct.receiving)) return { state: s.spendable, receiving: s.receiving, ledger: win.latest };
+  }
+  const all = await events();
   const upTo = saved?.ledger ?? -1;
   const receiving = saved?.receiving ?? apply(all.filter((e) => e.ledger <= upTo), { spendable: ZERO, receiving: ZERO }).receiving;
   const since = all.filter((e) => e.ledger > upTo);

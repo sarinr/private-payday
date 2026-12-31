@@ -6,7 +6,7 @@ import { randomScalar } from "stellar-confidential-token-sdk";
 import { NEW } from "../config.ts";
 import { fundWithFriendbot } from "./cheat.ts";
 import { getBook, setBook, updateBook } from "./book.ts";
-import { PERIOD_NOW, createCompany, joinVault, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, prepareAndSign, resumeCompany, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
+import { PERIOD_NOW, checkVault, createCompany, joinVault, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, prepareAndSign, resumeCompany, sendOffers, signOffer, tempEmployerKeys, tempWho, uploadAndCheck, type Who } from "./engine.ts";
 
 export interface DemoProgress {
   stage: "setup" | "hiring" | "waiting-signature" | "funding" | "preparing" | "waiting-payday" | "paying" | "done";
@@ -119,6 +119,7 @@ export async function runDemoCompany(
   if (!run || run.status === 1) {
     say("funding", "The company opens the month and locks the money…");
     try {
+      await checkVault(rpc, tempEmployerKeys(getBook()!));
       await openRun(rpc, employer, PERIOD_NOW, paydayAfterSigning(3));
     } catch (e) {
       // #13: this month is already open. An open sent before the reload was still queued on a busy network

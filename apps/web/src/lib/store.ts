@@ -27,6 +27,8 @@ export function write(a: Area, key: string, value: string): boolean {
   try {
     const s = area(a);
     s?.setItem(key, value);
+    // Read from the browser from now on: another tab may write something newer.
+    if (s) mem.delete(`${a}:${key}`);
     return !!s;
   } catch {
     return false;

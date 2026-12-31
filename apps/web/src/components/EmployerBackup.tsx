@@ -1,11 +1,12 @@
 // The employer's backup: for temporary accounts the whole payroll of this tab, test keys included;
 // for a wallet, the team, salaries and vault state, encrypted with a key from the wallet signature.
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { isEmployerData, type EmployerData } from "../lib/backup.ts";
 import { setBook, updateBook, useBook, type Member } from "../lib/book.ts";
 import { keepGet, keepPut } from "../lib/keep.ts";
-import type { VaultKept } from "../lib/engine.ts";
+import { adoptVault, depOf, type VaultKept } from "../lib/engine.ts";
 import type { WalletKeys } from "../lib/keys.ts";
+import { getRpc } from "../lib/rpc.ts";
 import { useSalariesUnsaved } from "../lib/salary-store.ts";
 import { BackupLinks } from "./Backup.tsx";
 
@@ -14,12 +15,11 @@ export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
   const vault = book.company!.vault;
   const label = `employer:${vault}`;
   // Keep the snapshot the backup is made from up to date.
-  useEffect(() => {
-    void (async () => {
-      const data: EmployerData = wallet ? { team: book.team, vault: await keepGet<VaultKept>(`vault:${vault}`, wallet) } : { book };
-      await keepPut(label, data, wallet);
-    })();
+  const snapshot = useCallback(async () => {
+    const data: EmployerData = wallet ? { team: book.team, vault: await keepGet<VaultKept>(`vault:${vault}`, wallet) } : { book };
+    await keepPut(label, data, wallet);
   }, [book, wallet, vault, label]);
+  useEffect(() => void snapshot(), [snapshot]);
   async function apply() {
     const d = await keepGet<EmployerData>(label, wallet);
     if (!d) return;
@@ -32,10 +32,12 @@ export function EmployerBackup({ wallet }: { wallet?: WalletKeys | null }) {
         else b.team[at] = { ...b.team[at]!, ...m };
       }
     });
-    if (d.vault && wallet) await keepPut(`vault:${vault}`, d.vault, wallet);
+    if (d.vault?.saved && wallet && !(await adoptVault(await getRpc(), vault, await wallet.vault(vault), depOf(book.factory).contracts.token, d.vault))) {
+      throw new Error("The team and salaries were loaded, but this backup can't open the vault's balance either.");
+    }
   }
   const unsaved = useSalariesUnsaved();
-  const links = <BackupLinks label={label} account={book.employer.address} wallet={wallet} check={(x) => isEmployerData(x, vault, !!wallet)} onLoaded={() => void apply()} />;
+  const links = <BackupLinks label={label} account={book.employer.address} wallet={wallet} check={(x) => isEmployerData(x, vault, !!wallet)} before={snapshot} onLoaded={apply} />;
   if (!wallet || !unsaved) return links;
   return <span><span className="err small" role="alert" data-testid="salaries-unsaved">This browser couldn't save the salaries. Download a backup, or type them again next time.</span> {links}</span>;
 }

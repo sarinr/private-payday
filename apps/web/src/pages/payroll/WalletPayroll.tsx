@@ -20,6 +20,7 @@ import { explain } from "../../lib/errors.ts";
 import { C, depOf, ensureFeeAccount, joinVault, setVaultKeeper, signOffer, tempWho, workerOffers, type OfferView, type VaultKept, type Who } from "../../lib/engine.ts";
 import { keepGet, keepPut } from "../../lib/keep.ts";
 import { syncRecords } from "../../lib/records.ts";
+import { watchVault } from "../../lib/vault-watch.ts";
 import { demoUnfinished, runDemoCompany } from "../../lib/demo-company.ts";
 import { Btn, Panel, PayrollHead, SkelPanel } from "../../components/kit.tsx";
 import { Go, useTitle } from "../../components/ui.tsx";
@@ -311,12 +312,14 @@ function useEmployerStore(keys: WalletKeys | null, vault: string | undefined, to
         if (Object.keys(out).length) void saveSalaries(keys, vault, out);
       });
     });
+    const stop = watchVault(vault, () => keys.vault(vault), token);
     // RPC keeps the payments' events for about 7 days: copied whenever the keys are here.
     const copy = () => void getRpc().then((rpc) => syncRecords(rpc, vault, token, keys)).catch(() => undefined);
     copy();
     const t = setInterval(copy, 5 * 60_000);
     return () => {
       live = false;
+      stop();
       clearInterval(t);
       setSalarySaver(null);
       setVaultKeeper(null);

@@ -2,6 +2,7 @@
 // Declining in the wallet is a short note, not an error.
 import { SendRefused, StillOnItsWay, TxFailed, isTransient } from "@payday/core";
 import { BackupRefused } from "./backup.ts";
+import { VaultNotRead, VaultUnreadable } from "./engine.ts";
 import { WalletError } from "./wallet.ts";
 import { KeysRefused } from "./wallet-keys.ts";
 
@@ -134,6 +135,12 @@ export function explain(e: unknown): Problem {
   if (/not known in this browser/i.test(details)) return { message: "This browser does not know every salary of this month. Nothing was sent.", next: "Enter the salaries again on the Money step.", details, sent: "no" };
   if (/more than your balance|must be more than 0|more than zero/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, details: "", sent: "no" };
   if (/no EVM wallet/i.test(details)) return { message: "No EVM wallet was found in this browser. Nothing was sent.", next: "Install one, such as MetaMask, to pay from another chain.", details: "", sent: "no" };
+  if (e instanceof VaultUnreadable) {
+    const next = "Load your employer backup below, then try again.";
+    if (e.sent) return { message: "Somebody sent money to this company's vault, and this browser can't read it. Nothing was locked.", next, details, sent: "no", retry: true };
+    return { message: "This browser can't open the balance of this company's vault: it changed longer ago than Stellar RPC keeps events. Nothing was locked.", next, details, sent: "no", retry: true };
+  }
+  if (e instanceof VaultNotRead) return { message: "Stellar testnet did not answer, so the vault could not be checked. Nothing was locked.", next: "Try again in a minute.", details, sent: "no", retry: true };
   if (e instanceof BackupRefused) return { message: details, details: "", sent: "no" };
   if (e instanceof StillOnItsWay) return { message: `Your USDC left ${e.chain} and is on its way. Circle has not confirmed it yet.`, next: "It is not lost, and nothing is sent again. Check again in a few minutes.", details, sent: "yes", retry: true, retryText: "Check again" };
   if (/transfer was (reverted|cancelled) on/i.test(details)) return { message: `${sentence(details)} Nothing was sent.`, next: "You can send it again.", details, sent: "no" };

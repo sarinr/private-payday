@@ -2,6 +2,7 @@
 // the page's fee account. Nothing here logs a salary, a blinding value or a key.
 import { Contract, Keypair } from "@stellar/stellar-sdk";
 import {
+  BalanceUnknown,
   FactoryClient,
   accountOrNull,
   TxFailed,
@@ -170,6 +171,8 @@ export async function createCompany(rpc: Rpc, who: Who, name: string, keys: { sa
   const registration = await buildRegistration(workerProvers, vk, vault);
   const sent = await factory.createCompany(who.signer, { employer: who.address, salt: keys.salt, name, auditorPoint: scalarMul(auditorSecret, H), registerData: registration });
   note(who, "Company created", sent.hash, vault);
+  // A new vault is empty: nothing older has to be read.
+  await updateKept(vault, () => ({ saved: { state: { v: 0n, r: 0n }, receiving: { v: 0n, r: 0n }, ledger: sent.ledger - 1 } })).catch(() => undefined);
   const company = await new VaultClient(rpc, vault).company();
   updateBook((b) => {
     b.company = { name, vault, auditorId: company.auditor_id, createdTx: sent.hash, ...(vaultRoot ? { vaultRoot: hex32(vaultRoot), auditorSecret: hex32(auditorSecret) } : {}) };
@@ -494,7 +497,6 @@ export async function fundFromBalance(rpc: Rpc, fee: Who, period: number): Promi
 
 // ---- payday --------------------------------------------------------------
 
-/** The vault's spendable opening, rebuilt from chain and checked. */
 /** Where the vault's opening is kept between visits (the payroll in this tab, or encrypted for a wallet). */
 export interface VaultKept {
   saved: SavedVaultState | null;
@@ -520,12 +522,86 @@ export function setVaultKeeper(k: VaultKeeper | null) {
   keeper = k ?? bookKeeper;
 }
 
-/** The vault's spendable opening: from the kept state and the events since it, checked against chain, and kept again. */
-async function vaultState(rpc: Rpc, vault: string, vk: KeyPair): Promise<Opening> {
+let turn: Promise<unknown> = Promise.resolve();
+/** Changes what is kept, one change at a time, from what is kept at that moment: a slow read never undoes a newer one. */
+function updateKept(vault: string, f: (now: VaultKept) => VaultKept): Promise<void> {
+  const k = keeper;
+  const mine = turn.then(async () => k.put(vault, f(await k.get(vault))));
+  turn = mine.catch(() => undefined);
+  return mine;
+}
+
+/** A read replaces an older one. One that could not open what waits in the vault never replaces one that did. */
+const keepRead = (s: SavedVaultState) => (now: VaultKept): VaultKept =>
+  s.ledger < (now.saved?.ledger ?? 0) || (!s.receiving && now.saved?.receiving) ? now : { ...now, saved: s };
+
+/** The vault's openings: from the kept state and the events since it, checked against chain, and kept again. */
+async function readVault(rpc: Rpc, vault: string, vk: KeyPair, token = C().token): Promise<SavedVaultState> {
   const kept = await keeper.get(vault);
-  const s = await readVaultState(rpc, C().token, vault, vk.vk, kept.saved, kept.afterPlan ? [kept.afterPlan] : []);
-  await keeper.put(vault, { saved: s, afterPlan: kept.afterPlan });
-  return s.state;
+  const s = await readVaultState(rpc, token, vault, vk.vk, kept.saved, kept.afterPlan ? [kept.afterPlan] : []);
+  await updateKept(vault, keepRead(s));
+  return s;
+}
+
+/**
+ * Reads and keeps the vault's state while RPC still has the events of what strangers sent to it. False when
+ * something in it can't be opened. Throws on a read error.
+ */
+export async function refreshVault(rpc: Rpc, vault: string, vk: KeyPair, token: string): Promise<boolean> {
+  try {
+    return !!(await readVault(rpc, vault, vk, token)).receiving;
+  } catch (e) {
+    if (e instanceof BalanceUnknown) return false;
+    throw e;
+  }
+}
+
+/** The vault holds money that this browser can't open: the next funding would mix it in. */
+export class VaultUnreadable extends Error {
+  /** `sent`: only what strangers sent can't be opened. Otherwise the vault's own balance can't be. */
+  constructor(readonly sent: boolean) {
+    super("the vault holds money that this browser can't open");
+  }
+}
+export class VaultNotRead extends Error {}
+
+/** Tests make the pause short. */
+export const vaultReads = { attempts: 3, pauseMs: 2500 };
+
+/**
+ * Before any money moves: everything in the vault must open, or the money locked now could not be paid from the
+ * app. Asked again before saying no, because RPC's balance and events can be a ledger apart.
+ */
+export async function checkVault(rpc: Rpc, keys: EmployerKeys): Promise<void> {
+  const vault = getBook()!.company!.vault;
+  const vk = await keys.vault(vault);
+  let sent = false;
+  for (let i = 1; i <= vaultReads.attempts; i++) {
+    try {
+      if ((await readVault(rpc, vault, vk)).receiving) return;
+      sent = true;
+    } catch (e) {
+      if (!(e instanceof BalanceUnknown)) throw new VaultNotRead(String((e as Error)?.message ?? e));
+      sent = false;
+    }
+    if (i < vaultReads.attempts) await new Promise((r) => setTimeout(r, vaultReads.pauseMs));
+  }
+  throw new VaultUnreadable(sent);
+}
+
+/** Takes a backup's vault state only when it opens the vault, or when this browser has none. False when it does not open it. */
+export async function adoptVault(rpc: Rpc, vault: string, vk: KeyPair, token: string, from: VaultKept): Promise<boolean> {
+  try {
+    const s = await readVaultState(rpc, token, vault, vk.vk, from.saved, from.afterPlan ? [from.afterPlan] : []);
+    if (s.receiving) {
+      await updateKept(vault, (now) => ({ saved: s, afterPlan: now.afterPlan ?? from.afterPlan }));
+      return true;
+    }
+  } catch (e) {
+    if (!(e instanceof BalanceUnknown)) throw e;
+  }
+  await updateKept(vault, (now) => (now.saved ? now : from));
+  return false;
 }
 
 /** Prepares every payment in the browser and signs the plan once (one approval). */
@@ -539,7 +615,7 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   const vc = new VaultClient(rpc, vault);
   const vk = await keys.vault(vault);
   const items = await vc.items(period);
-  const state = await vaultState(rpc, vault, vk);
+  const { state } = await readVault(rpc, vault, vk);
   const vacct = await confidentialAccount(rpc, C().token, vault);
   const kAudS = await auditorKey(rpc, C().auditors, vacct.auditorId);
   const plan = await preparePlan(workerProvers, {
@@ -559,8 +635,7 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   const data: PlanData = { ids: plan.payments.map((p) => p.agreementId), data: plan.payments.map((p) => b64(p.transferData)), deltas: plan.payments.map((p) => hex32(p.delta)) };
   updateBook((x) => (x.plan = data));
   // Kept so next month can open the vault after RPC drops these events.
-  const kept = await keeper.get(vault);
-  await keeper.put(vault, { ...kept, afterPlan: plan.end });
+  await updateKept(vault, (now) => ({ ...now, afterPlan: plan.end }));
   onStep("Signing the plan…");
   const sent = await rpc.send(who.signer, vc.signPlanOp(period, plan.payments.map((p) => p.agreementId), plan.payments.map((p) => p.hash)), "sign_plan", undefined, {
     onSigned: (hash, until) => {
@@ -667,7 +742,7 @@ export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period
   const vault = b.company!.vault;
   const vc = new VaultClient(rpc, vault);
   const vk = await keys.vault(vault);
-  let state = await vaultState(rpc, vault, vk);
+  let { state } = await readVault(rpc, vault, vk);
   const vacct = await confidentialAccount(rpc, C().token, vault);
   const kAudS = await auditorKey(rpc, C().auditors, vacct.auditorId);
   const items = (await vc.items(period)).filter((it) => it.status === 0);
@@ -682,7 +757,7 @@ export async function payOrdinary(rpc: Rpc, who: Who, keys: EmployerKeys, period
     note(who, `${m.name} paid`, sent.hash);
     state = p.next;
     // The read before the payments stays: what the vault received since then is counted from there.
-    await keeper.put(vault, { ...(await keeper.get(vault)), afterPlan: state });
+    await updateKept(vault, (now) => ({ ...now, afterPlan: state }));
   }
 }
 

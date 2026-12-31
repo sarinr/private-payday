@@ -6,7 +6,7 @@ import { getBook, updateBook, useBook } from "../lib/book.ts";
 import { useActors } from "../lib/actors.tsx";
 import { getRpc } from "../lib/rpc.ts";
 import type { Job } from "../lib/job.ts";
-import { commitFunding, dep, fundFromBalance, openRun, unit, type Who } from "../lib/engine.ts";
+import { checkVault, commitFunding, dep, fundFromBalance, openRun, unit, type Who } from "../lib/engine.ts";
 import { FeeWentUp, burnFromEvm, chainByDomain, confirmBurn, deliver, findBurn, quote, quoteAsShown, type Quote } from "../lib/crosschain.ts";
 import { Skel, money, monthName } from "./kit.tsx";
 
@@ -87,10 +87,12 @@ export function useEvmFunding({ total, value, period, payBy, job }: { total: big
       // "Try again" after the burn goes on with it.
       if (!begun(getBook())) {
         try {
+          await checkVault(rpc, actors.employerKeys()!);
           await quoteAsShown(q, chain, vault, total, value.fast);
           await openRun(rpc, emp!, period, payBy());
           step("Committing the exact total…");
           await commitFunding(rpc, emp!, period);
+          await checkVault(rpc, actors.employerKeys()!);
           await burnFromEvm(chain, await quoteAsShown(q, chain, vault, total, value.fast), vault, total, period, step);
         } catch (e) {
           if (e instanceof FeeWentUp) setQ(e.quote);
