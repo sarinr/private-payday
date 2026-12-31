@@ -12,7 +12,7 @@ import { openedMonths } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
 import { paidOf, stepOf } from "../../lib/steps.ts";
 import { setView } from "../../lib/view.ts";
-import { C, PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { C, PERIOD_NOW, dep, createCompany, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
@@ -151,8 +151,7 @@ function Team({ chain }: { chain: ChainState | null }) {
       action={ready.length > 0 || job.busy ? (
         <MainAction>
           <Btn onClick={() => void job.run("Sealing the salaries to each worker…", async () => {
-            const vault = getBook()!.company!.vault;
-            await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), actors.blindFor ? (w) => actors.blindFor!(vault, w) : undefined);
+            await sendOffers(await getRpc(), emp!, parsed.map((p) => ({ ...p, v: p.v! })), actors.blinds);
           }, { key: `offers:${book.company!.vault}` })} loading={!!job.busy} disabled={!valid || !emp} wallet testid="send-offers">{ready.length === 1 ? "Send 1 offer" : `Send ${ready.length} offers`}</Btn>
         </MainAction>
       ) : canContinue ? (
@@ -256,27 +255,20 @@ function monthEnd(period: number): number {
 }
 
 /** A wallet employer in a new browser re-types salaries; each must open the commitment on chain exactly. */
-function RecoverSalaries({ chain, missing }: { chain: ChainState; missing: { m: Member; i: number }[] }) {
+function RecoverSalaries({ missing }: { missing: { m: Member; i: number }[] }) {
   const actors = useActors();
   const book = useBook()!;
   const [vals, setVals] = useState<Record<number, string>>({});
   const [bad, setBad] = useState<number[]>([]);
-  async function save() {
-    const { commit, pointFrom, hex, toBytes32 } = await import("@payday/core");
-    const wrong: number[] = [];
-    const found: Record<number, { v: string; rA: string }> = {};
-    for (const { m, i } of missing) {
-      const v = parseMoney(vals[i] ?? "");
-      const a = chain.agreements[m.agreementId!];
-      const rA = await actors.blindFor!(book.company!.vault, m.worker!);
-      if (v === null || !a || !commit(v, rA).equals(pointFrom(a.c_agreed))) wrong.push(i);
-      else found[i] = { v: v.toString(), rA: hex(toBytes32(rA)) };
-    }
+  const job = useJob("recover");
+  const save = () => job.run("Checking the salaries on Stellar…", async () => {
+    const found = await recoverSalaries(await getRpc(), book.company!.vault, actors.blinds!, missing.map(({ m, i }) => ({ id: m.agreementId!, v: parseMoney(vals[i] ?? "") })));
+    const wrong = missing.filter((_, k) => !found[k]).map(({ i }) => i);
     setBad(wrong);
-    if (!wrong.length) updateBook((b) => { for (const [i, f] of Object.entries(found)) Object.assign(b.team[Number(i)]!, f); });
-  }
+    if (!wrong.length) updateBook((b) => { missing.forEach(({ i }, k) => Object.assign(b.team[i]!, found[k])); });
+  });
   return (
-    <Panel title="Enter the salaries again" testid="recover-salaries" foot="This browser has no copy of these salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={save} testid="recover-save">Check and continue</Btn>}>
+    <Panel title="Enter the salaries again" testid="recover-salaries" job={job} foot="This browser has no copy of these salaries. Each one you type is checked exactly against the signed salary on chain." action={<Btn onClick={() => void save()} loading={!!job.busy} testid="recover-save">Check and continue</Btn>}>
       {missing.map(({ m, i }) => (
         <p key={i}>
           <label className="lbl" htmlFor={`rec-${i}`}>{m.name || short(m.worker ?? "")}</label>
@@ -296,7 +288,7 @@ function useMissing(chain: ChainState) {
 function Money({ chain }: { chain: ChainState }) {
   const missing = useMissing(chain);
   const actors = useActors();
-  if (missing.length && actors.blindFor && !actors.locked) return <RecoverSalaries chain={chain} missing={missing} />;
+  if (missing.length && actors.blinds && !actors.locked) return <RecoverSalaries missing={missing} />;
   return <MoneyLock chain={chain} />;
 }
 
@@ -373,7 +365,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
 function Payday({ chain, onAgent }: { chain: ChainState; onAgent: () => void }) {
   const missing = useMissing(chain);
   const actors = useActors();
-  if (missing.length && actors.blindFor && !actors.locked && !chain.plan) return <RecoverSalaries chain={chain} missing={missing} />;
+  if (missing.length && actors.blinds && !actors.locked && !chain.plan) return <RecoverSalaries missing={missing} />;
   return <PaydayInner chain={chain} onAgent={onAgent} />;
 }
 

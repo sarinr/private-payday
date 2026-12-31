@@ -52,7 +52,7 @@ function walletActors(c: Connection, keys: WalletKeys | null, unlock: () => void
       if (!keys) throw new Error("Unlock your payroll first.");
       return { salt: await keys.companySalt(0), vaultKeys: (v) => keys.vault(v), auditor: (v) => keys.companyAuditor(v) };
     },
-    blindFor: keys ? (v, w) => keys.agreementBlind(v, w) : undefined,
+    blinds: keys ?? undefined,
   };
 }
 

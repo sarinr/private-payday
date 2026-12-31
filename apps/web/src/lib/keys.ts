@@ -76,9 +76,23 @@ export class WalletKeys {
     return newAccountKeys(this.token, await scalar(this.ikm, `vault:${vault}`));
   }
 
-  /** The blinding value r_a of the salary offered to `worker` from `vault`: the employer can rebuild it in any browser. Below the BN254 scalar modulus, as offers need. */
-  async agreementBlind(vault: string, worker: string): Promise<bigint> {
-    const r = toBig(await hkdf(this.ikm, `agreement-blind:${vault}:${worker}`)) % R_MOD;
+  /**
+   * The blinding value r_a of an offer: the employer can rebuild it in any browser by typing the salary. `earlier`
+   * is how many agreements the worker already has in the vault. Two amounts must never share an r_a, not even in a
+   * failed transaction: the difference of their commitments would give away the difference of the amounts.
+   */
+  agreementBlind(vault: string, worker: string, earlier: number, v: bigint): Promise<bigint> {
+    return this.blind(`agreement-blind:v2:${vault}:${worker}:${earlier}:${v}`);
+  }
+
+  /** Up to v0.3.0, one r_a per worker. Only opens agreements made then: never for a new offer. */
+  oldAgreementBlind(vault: string, worker: string): Promise<bigint> {
+    return this.blind(`agreement-blind:${vault}:${worker}`);
+  }
+
+  /** Below the BN254 scalar modulus, as offers need. */
+  private async blind(label: string): Promise<bigint> {
+    const r = toBig(await hkdf(this.ikm, label)) % R_MOD;
     return r === 0n ? 1n : r;
   }
 

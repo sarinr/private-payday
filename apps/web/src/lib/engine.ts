@@ -25,6 +25,7 @@ import {
   scValToNative,
   toBytes32,
   uploadBatches,
+  type Agreement,
   type Deployment,
   type Opening,
   type SavedVaultState,
@@ -263,30 +264,35 @@ export async function offerStartFromChain(vc: VaultClient): Promise<number> {
  * offer that is already on chain for a worker (sent before a reload) is
  * adopted when it opens with those values: an offer is never sent twice.
  */
-export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; worker: string; v: bigint }[], rAFor?: (worker: string) => Promise<bigint>): Promise<number[]> {
+export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; worker: string; v: bigint }[], blinds?: Blinds): Promise<number[]> {
   const b = getBook()!;
-  const vc = new VaultClient(rpc, b.company!.vault);
+  const vault = b.company!.vault;
+  const vc = new VaultClient(rpc, vault);
   const start = await offerStartFromChain(vc);
-  const planned = await Promise.all(
-    rows.map(async (r) => {
-      const kept = b.team[r.index]?.v === r.v.toString() ? b.team[r.index]?.rA : undefined;
-      // Below the BN254 scalar modulus, as offers need.
-      const rA = rAFor ? await rAFor(r.worker) : kept ? big(kept) : randomScalar() % R_MOD || 1n;
-      return { r, rA };
-    }),
-  );
+  // A read error is thrown, not skipped: a skipped offer could be sent twice.
+  const all = await allAgreements(rpc, vault);
+  // Offers already on chain for these workers, with exactly these terms.
+  const found = new Map<number, number>();
+  const planned: { r: (typeof rows)[number]; rA: bigint }[] = [];
+  for (const r of rows) {
+    const mine = all.filter((x) => x.a.worker === r.worker);
+    const kept = b.team[r.index]?.v === r.v.toString() ? b.team[r.index]?.rA : undefined;
+    let rA: bigint | null = null;
+    for (const { id, a } of mine) {
+      if (a.status > 1 || [...found.values()].includes(id)) continue;
+      rA = blinds ? await openingBlind(blinds, vault, r.worker, mine.length, r.v, a.c_agreed) : kept && commit(r.v, big(kept)).equals(pointFrom(a.c_agreed)) ? big(kept) : null;
+      if (rA) {
+        found.set(r.index, id);
+        break;
+      }
+    }
+    // The random one is reduced below the BN254 scalar modulus, as offers need.
+    const earlier = mine.length + planned.filter((p) => p.r.worker === r.worker && !found.has(p.r.index)).length;
+    planned.push({ r, rA: rA ?? (blinds ? await blinds.agreementBlind(vault, r.worker, earlier, r.v) : kept ? big(kept) : randomScalar() % R_MOD || 1n) });
+  }
   updateBook((x) => {
     for (const p of planned) Object.assign(x.team[p.r.index]!, { v: p.r.v.toString(), rA: hex32(p.rA) });
   });
-  // Offers already on chain for these workers, with exactly these terms.
-  const found = new Map<number, number>();
-  for (const id of await vc.liveAgreements()) {
-    // A read error is thrown, not skipped: a skipped offer could be sent twice.
-    const a = await vc.agreement(id);
-    if (a.status > 1) continue;
-    const p = planned.find((x) => x.r.worker === a.worker && commit(x.r.v, x.rA).equals(pointFrom(a.c_agreed)));
-    if (p) found.set(p.r.index, id);
-  }
   const left = planned.filter((p) => !found.has(p.r.index));
   let ids: number[] = [];
   if (left.length) {
@@ -307,6 +313,34 @@ export async function sendOffers(rpc: Rpc, who: Who, rows: { index: number; work
   return rows.map((r) => found.get(r.index)!);
 }
 
+/** Where a wallet employer's blinding values come from (`WalletKeys`). */
+export type Blinds = Pick<WalletKeys, "agreementBlind" | "oldAgreementBlind">;
+
+/** The r_a that opens `cAgreed` with the amount `v`, for a worker with `count` agreements in the vault; null when none does. */
+export async function openingBlind(blinds: Blinds, vault: string, worker: string, count: number, v: bigint, cAgreed: Uint8Array): Promise<bigint | null> {
+  const c = pointFrom(cAgreed);
+  const opens = (rA: bigint) => commit(v, rA).equals(c);
+  for (let n = 0; n < count; n++) {
+    const rA = await blinds.agreementBlind(vault, worker, n, v);
+    if (opens(rA)) return rA;
+  }
+  const old = await blinds.oldAgreementBlind(vault, worker);
+  return opens(old) ? old : null;
+}
+
+/** A typed salary with the r_a that opens the agreement on chain, or null when it is not the agreed salary. */
+export async function recoverSalaries(rpc: Rpc, vault: string, blinds: Blinds, rows: { id: number; v: bigint | null }[]): Promise<({ v: string; rA: string } | null)[]> {
+  const all = await allAgreements(rpc, vault);
+  return Promise.all(
+    rows.map(async ({ id, v }) => {
+      const a = all.find((x) => x.id === id)?.a;
+      if (v === null || !a) return null;
+      const rA = await openingBlind(blinds, vault, a.worker, all.filter((x) => x.a.worker === a.worker).length, v, a.c_agreed);
+      return rA === null ? null : { v: v.toString(), rA: hex32(rA) };
+    }),
+  );
+}
+
 export interface OfferView {
   id: number;
   status: number;
@@ -322,9 +356,13 @@ export interface OfferView {
  * withdrawn ones are not in the live list: ids count up from 1, so the rest are read in order.
  */
 export async function agreementsOf(rpc: Rpc, vault: string, worker: string): Promise<{ id: number; status: number; start: number }[]> {
+  return (await allAgreements(rpc, vault)).filter(({ a }) => a.worker === worker).map(({ id, a }) => ({ id, status: a.status, start: a.start_period }));
+}
+
+async function allAgreements(rpc: Rpc, vault: string): Promise<{ id: number; a: Agreement }[]> {
   const vc = new VaultClient(rpc, vault);
   const top = Math.max(0, ...(await vc.liveAgreements()));
-  const out: { id: number; status: number; start: number }[] = [];
+  const out: { id: number; a: Agreement }[] = [];
   for (let from = 1; ; from += 8) {
     const batch = await Promise.all(Array.from({ length: 8 }, (_, i) => from + i).map((id) =>
       vc.agreement(id).then((a) => ({ id, a }), (e) => {
@@ -332,7 +370,7 @@ export async function agreementsOf(rpc: Rpc, vault: string, worker: string): Pro
         if (e instanceof TxFailed && e.contractError === 4) return { id, a: null };
         throw e;
       })));
-    for (const { id, a } of batch) if (a && a.worker === worker) out.push({ id, status: a.status, start: a.start_period });
+    for (const { id, a } of batch) if (a) out.push({ id, a });
     if (batch.some(({ id, a }) => !a && id > top)) return out;
   }
 }

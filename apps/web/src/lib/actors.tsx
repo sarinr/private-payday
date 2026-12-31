@@ -5,7 +5,7 @@ import type { Job } from "./job.ts";
 import { newAccountKeys, type Rpc } from "@payday/core";
 import type { KeyPair } from "stellar-confidential-token-sdk";
 import { getBook, type Book } from "./book.ts";
-import { C, ensureFeeAccount, tempEmployerKeys, tempWho, type EmployerKeys, type Who } from "./engine.ts";
+import { C, ensureFeeAccount, tempEmployerKeys, tempWho, type Blinds, type EmployerKeys, type Who } from "./engine.ts";
 
 export interface Actors {
   mode: Book["mode"];
@@ -17,7 +17,7 @@ export interface Actors {
   fee(rpc: Rpc): Promise<Who>;
   /** Salt and key sources for a new company: random for temporary accounts, from the wallet's keys otherwise. */
   /** Wallet employers: a salary's r_a from the wallet keys, so it can be rebuilt in another browser. */
-  blindFor?: (vault: string, worker: string) => Promise<bigint>;
+  blinds?: Blinds;
   companyKeys(): Promise<{ salt: Uint8Array; vaultKeys?: (v: string) => Promise<KeyPair>; auditor?: (v: string) => Promise<bigint> }>;
   /** Wallet mode: how many wallet approvals a step needs is shown before it starts. */
   wallet: boolean;
