@@ -132,8 +132,8 @@ export function JoinPage() {
     };
   }, [me, inv, tick]);
 
-  if (!inv) return <div className="wrap narrow"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
-  if (!company || !checked) return <div className="wrap narrow"><JoinSkeleton /></div>;
+  if (!inv) return <div className="wrap"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
+  if (!company || !checked) return <div className="wrap"><JoinSkeleton /></div>;
   const known = !!company.factory;
   // The invited company fixes the token: never the payroll this tab may also have open.
   const d = depOf(company.factory);
@@ -207,7 +207,7 @@ export function JoinPage() {
 
   if (!me) {
     return (
-      <div className="wrap narrow join">
+      <div className="wrap join">
         <h1 className="h1">{company.name} invited you to its payroll</h1>
         <Panel
           testid="join-panel"
@@ -231,7 +231,7 @@ export function JoinPage() {
   // Keys are asked for only when there is something to open: an offer, or pay after signing.
   const view = pub === undefined || (pub && pub.status !== 2 && offer?.id !== pub.id) ? "loading" : !pub ? "waiting" : pub.status === 2 ? "declined" : pub.status === 0 ? "offer" : "pay";
   return (
-    <div className="wrap narrow pay-area">
+    <div className="wrap pay-area">
       {view === "loading" ? (
         <><h1 className="h1">{company.name}</h1><OfferSkeleton /></>
       ) : view === "waiting" ? (

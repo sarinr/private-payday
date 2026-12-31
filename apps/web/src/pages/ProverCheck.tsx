@@ -41,10 +41,10 @@ export function ProverCheck() {
     }, { long: true });
 
   return (
-    <div className="wrap page2 narrow">
+    <div className="wrap page2">
       <h1>Prover check</h1>
       <p className="soft">Makes one registration proof and one payment proof in your browser, from random data. Nothing is sent to the blockchain.</p>
-      <Panel
+      <div className="dash-h"><Panel
         title="Result"
         job={job}
         testid="prover-panel"
@@ -61,7 +61,7 @@ export function ProverCheck() {
           </table>
         </div>
         <p className="soft small">{done ? `Worker proof times: ${timings.map((t) => `${t.circuit} ${(t.ms / 1000).toFixed(1)} s`).join(", ")}.` : "\u00a0"}</p>
-      </Panel>
+      </Panel></div>
     </div>
   );
 }

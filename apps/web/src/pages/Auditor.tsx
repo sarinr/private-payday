@@ -24,7 +24,7 @@ export function AuditorPage() {
   const cur = open.find((a) => a.vault === at) ?? open.at(-1);
   if (!cur) {
     return (
-      <div className="wrap narrow">
+      <div className="wrap">
         <PayrollHead title="Auditor" sub="Read what a company paid, from the file its employer sent you." />
         <OpenFile onOpen={setAt} />
       </div>
