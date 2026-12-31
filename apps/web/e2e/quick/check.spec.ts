@@ -1,4 +1,3 @@
-// The public check: the official run live, a month with no run, and RPC out of reach.
 import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures.ts";
 

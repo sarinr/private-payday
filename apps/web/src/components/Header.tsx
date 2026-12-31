@@ -80,7 +80,6 @@ export function ConnectButton({ testid = "connect", className = "hbtn outline", 
   );
 }
 
-/** "Viewing as", in the demo only: this page plays the employer, the workers and the auditor. */
 function ViewingAs() {
   const book = useBook();
   const view = useView();
@@ -126,7 +125,6 @@ export function Header({ path }: { path: string }) {
   );
 }
 
-/** With temporary accounts the demo shows whose view it is; the wallet plays no part there. */
 function DemoSlot({ wallet }: { wallet: ReactNode }) {
   const book = useBook();
   return book?.mode === "temp" ? <ViewingAs /> : <>{wallet}</>;

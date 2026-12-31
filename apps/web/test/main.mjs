@@ -1,4 +1,4 @@
-// Runs the unit tests through Vite, as the app is built, with the test-only wallet.
+// Through Vite, because the app's modules need `import.meta.env`.
 import { createServer } from "vite";
 const server = await createServer({ mode: "wallet-test", appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
 let code = 0;

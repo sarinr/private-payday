@@ -1,7 +1,6 @@
 import type { Book, Member } from "./book.ts";
 import type { ChainState } from "./chain-state.ts";
 
-/** Which step the payroll is at, from chain. */
 export function stepOf(b: Book | null, c: ChainState | null): number {
   if (!b?.company || !c) return 0;
   const offered = b.team.filter((m) => m.agreementId);
@@ -20,7 +19,6 @@ export function stepOf(b: Book | null, c: ChainState | null): number {
 
 export type MemberState = "invited" | "joined" | "offered" | "signed" | "declined";
 
-/** Where one member of the team is, from the chain. */
 export function memberState(m: Member, c: ChainState | null): MemberState {
   const a = m.agreementId ? c?.agreements[m.agreementId] : undefined;
   if (a?.status === 1) return "signed";
@@ -35,7 +33,6 @@ export function teamCounts(b: Book, c: ChainState | null): Record<MemberState, n
   return n;
 }
 
-/** The dashboard's one main button, and a sentence about where the month is. */
 export function nextStep(b: Book, c: ChainState, month: string, now: number): { text: string; note: string } {
   const step = stepOf(b, c);
   if (step === 0) {
@@ -60,7 +57,6 @@ export function nextStep(b: Book, c: ChainState, month: string, now: number): { 
 /** "2 of 3 were paid for January 2027." */
 export const paidOf = (r: { settled: number; roster_len: number }, month: string) => `${r.settled} of ${r.roster_len} ${r.roster_len === 1 ? "was" : "were"} paid for ${month}.`;
 
-/** The overview's payday line for a month without a payday ahead: a value and what it is. */
 export function paydayLine(r: { status: number; settled: number; roster_len: number } | null): [string, string] {
   if (r?.status === 3) return ["Paid", "Everyone is paid"];
   if (r?.status === 4) return ["Closed", `${r.settled} of ${r.roster_len} paid`];

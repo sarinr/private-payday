@@ -1,4 +1,3 @@
-// Two accounts in one tab: switching or disconnecting leaves nothing of the first one for the second.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 import { t } from "./harness.ts";

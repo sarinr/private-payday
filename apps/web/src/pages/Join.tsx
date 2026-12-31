@@ -36,7 +36,6 @@ interface Joiner {
 }
 
 
-/** A wallet that joined goes on in its dashboard, which knows the company from now on. */
 function toDashboard(address: string, vault: string, factory: string) {
   noteCompany(address, "employee", { vault, factory });
   noteLast(address, "employee");

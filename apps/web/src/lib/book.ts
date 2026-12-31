@@ -71,7 +71,7 @@ export interface Book {
   demo?: { done?: boolean; month?: number };
 }
 
-/** The demo's payroll. The wallet area keeps one per account and factory, and which one is open. */
+/** The demo has one payroll; the wallet area one per account and factory, and a note of which is open. */
 const DEMO = "payday.book.v2";
 const WALLET = "payday.wbook.v1.";
 const slotOf = (address: string, factory: string) => `${WALLET}${address}.${factory}`;
@@ -107,14 +107,12 @@ function load(): Book | null {
   return mem;
 }
 
-/** A demo payroll is open in this tab. */
 export const demoOpen = () => !!read("session", DEMO);
 
 let leaving = false;
 /**
- * Makes another company of the account the open one, for the next page load: one page load, one payroll.
- * Until then nothing is written, so a step still running can't reach the other company's payroll.
- * `fresh` is an empty payroll for a company that does not exist yet.
+ * Opens another company on the next page load. Until then nothing is written, so a step still running
+ * can't reach the other company's payroll.
  */
 export function openCompany(address: string, factory: string, fresh?: Book) {
   load();
@@ -122,7 +120,6 @@ export function openCompany(address: string, factory: string, fresh?: Book) {
   if (fresh && !read("session", slotOf(address, factory))) write("session", slotOf(address, factory), JSON.stringify(persistable(fresh)));
   write("session", openOf(address), factory);
 }
-/** For tests: what a new page load starts with. */
 export function newPageLoad() {
   leaving = false;
   memSlot = undefined;
@@ -150,7 +147,7 @@ export function setBook(b: Book | null) {
   if (leaving) return;
   if (currentArea() === "wallet") {
     const address = getConnection()?.address;
-    // A step of an account that is no longer connected changes nothing.
+    // A late step of an account that is no longer connected.
     if (b && b.employer.address !== address) return;
     if (b && address) write("session", openOf(address), b.factory);
   }

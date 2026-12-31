@@ -1,5 +1,4 @@
-// A short smoke test for Firefox, Safari (WebKit) and a phone: the live check, the refused underpayment
-// and a proof made in the browser.
+// Runs in Firefox, Safari (WebKit) and a phone size.
 import { expect, test } from "../fixtures.ts";
 
 test("the official run verifies, an underpayment is refused with error 20, and the prover works", async ({ page }) => {

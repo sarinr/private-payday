@@ -1,5 +1,4 @@
-// Helpers for tests with the test-only wallet build, which has the real wallet's interface and is never
-// in the production build.
+// For the test-only wallet build, which is never deployed.
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
@@ -19,7 +18,7 @@ export interface TestWallet {
   approved?: string[];
 }
 
-/** Gives a context the test wallet. What a test changes with `changeWallet` survives a reload. */
+/** What a test changes with `changeWallet` survives a reload. */
 export async function withWallet(ctx: BrowserContext, cfg: TestWallet) {
   await ctx.addInitScript((c) => {
     const kept = sessionStorage.getItem("test.wallet.override");
@@ -27,7 +26,6 @@ export async function withWallet(ctx: BrowserContext, cfg: TestWallet) {
   }, { network: TESTNET, signsMessages: true, ...cfg });
 }
 
-/** The wallet switches account or locks, as it would outside the page. */
 export async function changeWallet(page: Page, s: Partial<TestWallet>) {
   await page.evaluate((x) => {
     sessionStorage.setItem("test.wallet.override", JSON.stringify({ ...JSON.parse(sessionStorage.getItem("test.wallet.override") ?? "{}"), ...x }));
@@ -53,7 +51,6 @@ export async function expectOrError(page: Page, want: string, timeout: number) {
   if (await err.isVisible()) throw new Error(`${want}: ${await err.innerText()}`);
 }
 
-/** Funds the account from friendbot if the page offers it, before `next` shows. */
 export async function fundIfAsked(page: Page, next: string) {
   const gate = page.getByTestId("fund-gate");
   await expect(gate.or(page.getByTestId(next)).first()).toBeVisible({ timeout: 60_000 });
@@ -63,7 +60,7 @@ export async function fundIfAsked(page: Page, next: string) {
   }
 }
 
-/** With SHOTS_DIR set, saves the page at desktop and phone width (for looking at, never compared). */
+/** Only with SHOTS_DIR set. The images are for looking at, never compared. */
 export async function shot(page: Page, name: string) {
   if (!process.env.SHOTS_DIR) return;
   const before = page.viewportSize();

@@ -57,6 +57,7 @@
 - Every claim in the docs needs a test, a command or a testnet transaction (`docs/EVIDENCE.md`).
 - Verification must never turn a read error into a failed check: only a confirmed "not found" is an answer.
 - In the web app, show a hidden amount only with the cover pattern, and never put the amount behind it (page, title or accessible label).
+- Comments only where necessary: why, a security rule, a unit or format, or behaviour that surprises. Never what the name, the type or the next line already says.
 - Commits: Conventional Commits, imperative lowercase subject under 72 characters, no body or footer.
 - While a payday plan exists, nothing may change the vault's spendable balance (`no_plan` in every such function). A new function that moves vault money must check it.
 - Plan checks must build the token's public inputs exactly (`plan_public_inputs_equal_the_tokens` must keep passing).

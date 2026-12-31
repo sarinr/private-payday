@@ -5,7 +5,7 @@ import { WalletKeys, keyMessage, sameBytes, signatureBytes } from "./keys.ts";
 import { getConnection, isAway, messageSignedBy, onAway, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
 import { read, write } from "./store.ts";
 
-/** The connected account's keys, one set per token. */
+/** One set of keys per token. */
 let held: { address: string; keys: Map<string, WalletKeys> } | null = null;
 const heldSubs = new Set<() => void>();
 onDisconnect(() => forgetKeys());
@@ -57,7 +57,7 @@ export async function createKeys(c: Connection, token: string, rpc: Rpc): Promis
 }
 
 function hold(address: string, token: string, keys: WalletKeys) {
-  // An account that was disconnected while its wallet was signing keeps nothing.
+  // The account may have been disconnected while its wallet was signing.
   const c = getConnection();
   if (c?.address !== address || isAway(c.status)) return;
   if (held?.address !== address) held = { address, keys: new Map() };
@@ -66,8 +66,8 @@ function hold(address: string, token: string, keys: WalletKeys) {
 }
 
 /**
- * "Find my company": one key message for this token, then the only address the wallet's company can have.
- * The keys are kept only when the company exists, which also shows that this wallet always makes the same ones.
+ * Looks at the only address the wallet's company can have for this token. The keys are kept only when the
+ * company exists, which also shows that this wallet always makes the same ones.
  */
 export async function keysOfCompany(c: Connection, token: string, exists: (keys: WalletKeys) => Promise<string | null>): Promise<string | null> {
   const have = heldKeys(c.address, token);

@@ -18,7 +18,6 @@ async function viewAs(page: Page, key: string) {
   await page.getByTestId(`viewing-as-${key}`).click();
 }
 
-// On failure, print what the page said.
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus) console.log(`PAGE TEXT AT FAILURE:\n${(await page.locator("main").innerText().catch(() => "")).slice(0, 2000)}`);
 });
@@ -110,7 +109,6 @@ test("get paid by a demo company with a temporary account, with a reload, a with
   await page.getByTestId("sign-offer").click();
   await expectOrError(page, "my-pay", 180_000);
   await page.reload();
-  // A running demo can't be cleared.
   await expect(page.getByTestId("my-pay")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("demo-again")).toHaveCount(0);
   await expect(page.getByTestId("balance")).toContainText("3,150.00", { timeout: 900_000 });

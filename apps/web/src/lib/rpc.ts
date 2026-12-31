@@ -7,7 +7,7 @@ export function getRpc(): Promise<Rpc> {
   if (!shared) {
     const p = new Rpc(RPC_URL).init();
     shared = p;
-    // A connection that failed is not kept: the next read tries again.
+    // A failed connection is not kept, or every later try would fail too.
     p.catch(() => {
       if (shared === p) shared = undefined;
     });

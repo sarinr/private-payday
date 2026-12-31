@@ -1,4 +1,3 @@
-// Which offer a worker sees and which step an employer is at, from chain data only.
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
 import { currentOffer, planBlocked } from "../src/lib/engine.ts";

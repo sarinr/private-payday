@@ -1,4 +1,3 @@
-// The auditor access file and what an auditor is told about a month.
 import assert from "node:assert/strict";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { H, buildTransferWitness, deriveKeys, randomScalar, scalarMul } from "stellar-confidential-token-sdk";

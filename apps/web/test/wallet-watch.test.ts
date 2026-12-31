@@ -1,4 +1,3 @@
-// What a wallet's silent answers mean: locked or not approved, another account, another network, or nothing.
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
 import { TESTNET, look, silentProbe, standing, type Probe } from "../src/lib/wallet-watch.ts";

@@ -15,12 +15,8 @@ export interface SavedWallet {
   address: string;
 }
 
-/**
- * What a silent check found: no popup is ever opened for it. "noaccess": the wallet gives no address,
- * because it is locked or its current account has not approved this site (it does not say which).
- */
+/** "noaccess": the wallet is locked, or its current account has not approved this site. It does not say which. */
 export type WalletCheck = "ok" | "noaccess" | "missing" | "other" | "network";
-/** The connected account is not the one the wallet is on, as far as the page can tell. */
 export const isAway = (s: Connection["status"]) => s === "other" || s === "noaccess";
 
 export interface WalletAdapter {
@@ -38,9 +34,8 @@ export interface WalletAdapter {
   disconnect(): Promise<void>;
   /** Makes `address` the connected account (the wallet switched to it). */
   adopt(w: SavedWallet): void;
-  /** Asks the wallet for access to its current account. Opens its popup: only after a click. */
+  /** Opens the wallet's popup: only after a click. */
   requestAccess(): Promise<string>;
-  /** Called with what the wallet says about its account and network, whenever the page can see it. */
   onChange(cb: (s: Seen) => void): () => void;
 }
 
@@ -124,7 +119,6 @@ function listen(a: WalletAdapter) {
     if (!cur || !now) return;
     changed = now === "ok" ? null : { address: now === "other" ? s.address : undefined, network: now === "network" ? s.network : undefined };
     if (now === cur.status) return;
-    // The wallet left this account: its keys leave the page at once.
     if (isAway(now) && !isAway(cur.status)) for (const cb of awaySubs) cb();
     setConnection({ ...cur, status: now });
   });
@@ -167,7 +161,6 @@ export async function recheckWallet(): Promise<void> {
   if (getConnection() === c) setConnection({ ...c, status });
 }
 
-/** "Connect this account": asks the wallet for access to the account it is on, then uses that account. */
 export async function connectThisAccount(): Promise<void> {
   const c = conn;
   if (!c) return;
@@ -208,7 +201,6 @@ export async function useThisAccount(granted?: string): Promise<void> {
 const startAgain = () => typeof location !== "undefined" && location.reload();
 
 const awaySubs = new Set<() => void>();
-/** Called when the wallet moves to another account while the page is open. */
 export function onAway(cb: () => void) {
   awaySubs.add(cb);
 }

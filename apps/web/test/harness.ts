@@ -1,5 +1,5 @@
 export const results = { pass: 0 };
-/** One named check; a failure throws, so the run stops with a non-zero exit code. */
+/** A failure throws, so the run stops with a non-zero exit code. */
 export async function t(name: string, fn: () => unknown) {
   await fn();
   results.pass++;

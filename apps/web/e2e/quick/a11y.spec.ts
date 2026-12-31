@@ -1,5 +1,3 @@
-// A short accessibility check: axe (WCAG 2 A and AA, contrast included) and no sideways scroll on the
-// main screens at desktop and 360 px, and the keyboard path to the main button.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";

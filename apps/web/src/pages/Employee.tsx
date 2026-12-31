@@ -1,5 +1,4 @@
-// The employee dashboard: every company this wallet joined, offers to sign, and the pay. The balance
-// belongs to the account and the token, so it is shown once per token, however many companies pay into it.
+// The balance belongs to the account and the token, so it is shown once per token, not per company.
 import { useEffect, useState } from "react";
 import type { Deployment } from "@payday/core";
 import { agreementsOf, currentOffer, declineOfferAs, depOf, signOffer, unit, workerOffers, type OfferView } from "../lib/engine.ts";
@@ -22,7 +21,6 @@ interface Job extends Company {
   id?: number;
 }
 
-/** Where the worker is with a company, from their agreements there. */
 export function stateOf(agreements: { id: number; status: number }[]): { state: State; id?: number } {
   const o = currentOffer(agreements);
   if (o) return { state: o.status === 0 ? "offer" : o.status === 1 ? "signed" : "declined", id: o.id };
@@ -41,7 +39,7 @@ export function EmployeePage() {
   return <WalletOnly role="employee">{(c) => <Area c={c} />}</WalletOnly>;
 }
 
-/** Name and state of each company, read every few seconds. A company that can't be read keeps its last state. */
+/** A company that can't be read keeps its last state. */
 function useJobs(address: string, companies: Company[], tick: number) {
   const [jobs, setJobs] = useState<Record<string, Job>>({});
   const [failed, setFailed] = useState(false);
@@ -111,7 +109,6 @@ function Area({ c }: { c: Connection }) {
   );
 }
 
-/** Offers and pay in one token. */
 function TokenPay({ d, jobs, onChange, title }: { d: Deployment; jobs: Job[]; onChange: () => void; title: boolean }) {
   const { me, keys, acct, unlock, unlockJob } = useWalletSession(d.contracts.token);
   const [opened, setOpened] = useState<Record<string, OfferView>>({});

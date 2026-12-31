@@ -1,5 +1,4 @@
-// The auditor access file: what a company's auditor needs to read its payments, encrypted with a
-// password. It holds the company auditor key and public events; never a key that can move money.
+// The auditor access file. It must never hold a key that can move money.
 import type { Deployment, PaymentRecord, Rpc } from "@payday/core";
 import { FactoryClient, VaultClient, auditorKey, pointBytes } from "@payday/core";
 import { H, scalarMul } from "stellar-confidential-token-sdk";
@@ -15,7 +14,7 @@ export interface AccessFile {
   token: string;
   company: string;
   auditorId: number;
-  /** The company auditor secret, hex. It decrypts every payment of the vault and signs nothing. */
+  /** Hex. It decrypts every payment of the vault and signs nothing. */
   auditorKey: string;
   records: PaymentRecord[];
 }
@@ -51,7 +50,7 @@ export async function writeAccessFile(f: Omit<AccessFile, "kind" | "version">, p
   return toJson(outer);
 }
 
-/** Decrypts a file and checks its shape. Nothing in it is trusted yet: `checkAccess` asks the chain. */
+/** Nothing in the result is trusted yet: `checkAccess` asks the chain. */
 export async function readAccessFile(text: string, password: string): Promise<AccessFile> {
   let o: Outer;
   try {
@@ -83,10 +82,7 @@ export interface Access {
   records: PaymentRecord[];
 }
 
-/**
- * Checks a decrypted file against the chain: one of our deployments, a vault its factory created, and a
- * key that belongs to the auditor point registered for that company. A read error is thrown as it is.
- */
+/** Checks a decrypted file against the chain. A read error is thrown as it is, never as a bad file. */
 export async function checkAccess(rpc: Rpc, f: AccessFile, deployments: Deployment[]): Promise<Access> {
   const nets = deployments.filter((d) => d.network.passphrase === f.network);
   if (!nets.length) throw new AccessRefused("This file is for another network.");

@@ -19,7 +19,7 @@ export async function sealWith(key: CryptoKey, value: unknown): Promise<string> 
   return `${b64(iv)}.${btoa(bin)}`;
 }
 
-/** The value, or null when the key is not the one it was sealed with. */
+/** Null when the key is not the one it was sealed with. */
 export async function openWith<T>(key: CryptoKey, text: string): Promise<T | null> {
   try {
     const [iv, ct] = text.split(".");

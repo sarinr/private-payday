@@ -12,11 +12,11 @@ interface TestWalletConfig {
   signsMessages: boolean;
   /** Reject the next N signature requests. */
   rejectNext?: number;
-  /** The wallet is locked: it gives an empty address until unlocked. */
+  /** Gives an empty address, like an account that has not approved this site. */
   locked?: boolean;
-  /** Accounts that approved this site; the wallet gives an empty address for any other. Without it, all did. */
+  /** Accounts that approved this site; without it, all did. */
   approved?: string[];
-  /** The page can ask for the current account without a popup. Otherwise only the one saved at connection is known. */
+  /** The page can ask for the current account without a popup. */
   live?: boolean;
 }
 

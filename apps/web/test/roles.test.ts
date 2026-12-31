@@ -1,4 +1,3 @@
-// Finding a wallet's companies from public data, what is saved per address, and read errors.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 import { t } from "./harness.ts";

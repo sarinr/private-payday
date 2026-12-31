@@ -256,7 +256,6 @@ export function FundGate({ address, children }: { address: string; children: Rea
   );
 }
 
-/** The connected wallet's keys for one token, asked for only when a step needs them. */
 export function useWalletSession(token: string) {
   const c = useConnection();
   const keys = useHeldKeys(c?.address, token);
@@ -282,7 +281,6 @@ export function useWalletSession(token: string) {
   return { c, keys, unlock, unlockJob, me, acct: keys && acct?.of === keys ? acct : null };
 }
 
-/** A wallet employer's salaries, vault state and payment records: opened with the keys, kept encrypted. */
 function useEmployerStore(keys: WalletKeys | null, vault: string | undefined, token: string) {
   useEffect(() => {
     if (!keys || !vault) return;
@@ -321,7 +319,6 @@ function useEmployerStore(keys: WalletKeys | null, vault: string | undefined, to
   }, [keys, vault, token]);
 }
 
-/** Everything the wallet employer's pages share, mounted once for the dashboard and the payroll. */
 export function EmployerSession({ children }: { children: ReactNode }) {
   const book = useBook();
   const token = depOf(book?.factory).contracts.token;
@@ -331,7 +328,6 @@ export function EmployerSession({ children }: { children: ReactNode }) {
   return actors ? <ActorsProvider actors={actors}>{children}</ActorsProvider> : null;
 }
 
-/** The step-by-step payroll of a wallet employer, from the currency to paid. */
 export function WalletPay() {
   const c = useConnection()!;
   const book = useBook();
@@ -348,7 +344,6 @@ export function WalletPay() {
   );
 }
 
-/** The demo company pays the visitor's own wallet. */
 export function WalletGetPaid({ onExit }: { onExit: () => void }) {
   const book = useBook();
   const { c, keys, unlock, unlockJob, me, acct } = useWalletSession(NEW.contracts.token);

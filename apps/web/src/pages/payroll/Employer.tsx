@@ -617,19 +617,17 @@ function StepSkeleton({ step }: { step: number }) {
   return <SkelPanel rows={3} table />;
 }
 
-/** The vault whose months were already placed in this page load: once, so a month the person opened stays open. */
+/** Placed once per page load, so a month the person opened stays open. */
 let placed: string | null = null;
 
-/** Keeps the payroll in this tab in step with the chain: the month, the team and the months menu. */
 export function useEmployerSync(chain: ChainState | null) {
   const book = useBook()!;
   const { walletKeys } = useActors();
-  // The demo's month is over: a new demo can be started.
   const closed = chain?.run && chain.run.status >= 3 && Number(chain.run.period) === book.period ? book.period : undefined;
   useEffect(() => {
     if (book.mode === "temp" && closed && book.demo?.month !== closed) updateBook((b) => (b.demo = { done: true, month: closed }));
   }, [book.mode, book.demo?.month, closed]);
-  // Payments were made: their events are copied while RPC still has them.
+  // The payments' events are copied while RPC still has them.
   const settled = chain?.run?.settled ?? 0;
   const paidVault = book.company?.vault;
   useEffect(() => {

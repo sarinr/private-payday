@@ -1,5 +1,4 @@
-// Everything the static app needs comes from the repository: the deployments and the "Try to underpay"
-// data here, the saved copies of official runs in lib/saved-run.ts.
+// The saved copies of official runs are in lib/saved-run.ts, which only Vite can load.
 import type { Deployment } from "@payday/core";
 import current from "../../../deployments/testnet-demo-v02.json";
 import currentCircle from "../../../deployments/testnet-circle-v02.json";

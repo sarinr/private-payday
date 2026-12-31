@@ -1,4 +1,4 @@
-# Typecheck and unit tests on every push. No caches.
+# No caches: every run starts cold.
 name: ci
 
 on:

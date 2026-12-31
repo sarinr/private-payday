@@ -1,4 +1,3 @@
-// The connected wallet's roles for the screens: saved ones at once, then a search of public data.
 import { useEffect, useSyncExternalStore } from "react";
 import { FactoryClient, VaultClient, fetchFilteredEvents, sc, scValToNative, xdr, type Company as ChainCompany } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";
@@ -21,7 +20,6 @@ const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt
 const MOST = 40;
 
 const infos = new Map<string, Promise<ChainCompany>>();
-/** A company's public details, read once per page load. */
 export function companyInfo(vault: string): Promise<ChainCompany> {
   let p = infos.get(vault);
   if (!p) {
@@ -32,7 +30,7 @@ export function companyInfo(vault: string): Promise<ChainCompany> {
   return p;
 }
 
-/** The current factory that created the vault, or null. Throws on a read error. */
+/** Null when no current factory created the vault. Throws on a read error. */
 export async function factoryOf(vault: string): Promise<string | null> {
   const rpc = await getRpc();
   const is = await Promise.all(FACTORIES.map((f) => new FactoryClient(rpc, f).isCompany(vault)));
@@ -74,7 +72,7 @@ function at(address: string): RolesState {
   return cur;
 }
 
-/** Looks again (also "Try again"). Saved companies stay on the screen meanwhile. */
+/** Saved companies stay on the screen meanwhile. */
 export function lookForRoles(address: string): void {
   if (looking === address) return;
   looking = address;
@@ -89,7 +87,7 @@ export function lookForRoles(address: string): void {
 }
 
 const looked = new Set<string>();
-/** The roles of `address`. With `look`, public data is searched once per page load. */
+/** With `look`, public data is searched once per page load. */
 export function useRoles(address: string | undefined, look = false): RolesState | null {
   const s = useSyncExternalStore(
     (cb) => {

@@ -1,4 +1,3 @@
-// Old links, and the line between the demo and the wallet area.
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
 import { areaOf, oldPath } from "../src/lib/area.ts";

@@ -90,7 +90,6 @@ async function readPay(rpc: Rpc, token: string, address: string, keys: KeyPair, 
   return { balance: r.total, rows, state: r.state };
 }
 
-/** A company and the signed offer opened with the worker's key. */
 export const jobOf = (vault: string, company: string, o?: OfferView | null): PayJob => ({ vault, company, agreementId: o?.id, salary: o?.v !== undefined && o.rA !== undefined ? { v: o.v, rA: o.rA } : undefined });
 
 /** An offer to sign or decline (also the Join flow's second screen). */
@@ -153,7 +152,7 @@ const X = ({ onClick }: { onClick: () => void }) => (
 
 type Mode = null | "send" | "withdraw" | "prove";
 
-/** A company that pays into this balance. The balance belongs to the account and token, not to a company. */
+/** The balance belongs to the account and token, not to a company. */
 export interface PayJob {
   vault: string;
   company: string;
@@ -191,7 +190,6 @@ export function MyPay({ who, keys, jobs, others, onUnlock, unlockJob, wallet, ba
       clearInterval(t);
     };
   }, [token, who.address, keys, vaults, tick, wallet]);
-  // The months each agreement was paid in, from the contract: each can be proved.
   const paidCount = pay?.rows.filter((r) => r.kind === "received").length ?? 0;
   const provable = jobs.filter((j) => j.agreementId && j.salary);
   const provableKey = provable.map((j) => `${j.vault}:${j.agreementId}`).join();

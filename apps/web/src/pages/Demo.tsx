@@ -1,5 +1,4 @@
-// The demo: temporary accounts made by this page, or a demo company that pays your wallet. The start
-// choices are kept in this tab, so a reload returns to the same place.
+// The start choices are kept in this tab, so a reload returns to the same place.
 import { useState, useSyncExternalStore } from "react";
 import { demoOpen, useBook, setBook } from "../lib/book.ts";
 import { NEW, NEW_CIRCLE } from "../config.ts";
@@ -23,7 +22,6 @@ import { TempGetPaid, WalletGetPaid } from "./payroll/WalletPayroll.tsx";
 type Task = "pay" | "paid";
 interface StartState {
   task: Task;
-  /** "Get paid" that was started: with the wallet, or with a temporary account. */
   go?: "paid" | "temp-paid";
 }
 const KEY = "payday.start.v1";
@@ -146,7 +144,6 @@ function EarlierPayroll({ raw, onDone }: { raw: string; onDone: () => void }) {
   );
 }
 
-/** The demo, and a way to a new one once it is finished. */
 export function DemoPage() {
   const book = useBook();
   const running = useFlying();

@@ -1,4 +1,3 @@
-// Old links keep working, and payrolls that were open in a tab before an update are not lost.
 import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures.ts";
 import { WALLET, walletPage } from "../wallet.ts";

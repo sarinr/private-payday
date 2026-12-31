@@ -17,7 +17,7 @@ export function WalletStatus() {
   const c = useConnection();
   const [busy, setBusy] = useState(false);
   if (!c || c.status === "ok" || c.status === "checking") return null;
-  /** Asks the wallet for access: its popup opens for this click only. */
+  /** Opens the wallet's popup: only after a click. */
   async function connect() {
     setBusy(true);
     try {

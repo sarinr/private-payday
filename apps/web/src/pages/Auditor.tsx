@@ -1,5 +1,4 @@
-// The auditor dashboard: opens access files from employers and shows what each company paid. No wallet,
-// and nothing here can pay.
+// Nothing on this page may pay.
 import { useEffect, useRef, useState } from "react";
 import { VaultClient, auditMonth, fetchSettlementEvents, paymentRecords, type AuditCheck, type AuditMonth, type PaymentRecord } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";

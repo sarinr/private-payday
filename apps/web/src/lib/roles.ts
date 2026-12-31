@@ -1,6 +1,4 @@
-// What a connected wallet is here: the companies it runs and the companies it works for. Found from
-// public data only: what this browser saved for the address, invite links opened here, and recent events.
-// Saved per address and network: vault, factory, invite id (public once used) and the last role.
+// Which companies a wallet runs or works for, found and saved as public data only.
 import { keysWith, readJson, write } from "./store.ts";
 
 export type Role = "employer" | "employee" | "auditor";
@@ -48,7 +46,6 @@ export function rememberInvite(i: Invite) {
   if (!all.some((x) => x.vault === i.vault && x.invite === i.invite)) write("local", INVITES, JSON.stringify([...all, i].slice(-50)));
 }
 
-/** The vault and invite id of an invite link, or null. */
 export function parseInvite(link: string): Invite | null {
   const at = link.indexOf("#");
   const q = new URLSearchParams(at < 0 ? "" : link.slice(at + 1).trim());
@@ -57,16 +54,15 @@ export function parseInvite(link: string): Invite | null {
   return /^C[A-Z2-7]{55}$/.test(vault) && /^[0-9a-f]{64}$/.test(invite) ? { vault, invite } : null;
 }
 
-/** Public reads the search needs. Each throws on a read error. */
+/** Each throws on a read error. */
 export interface RoleReader {
-  /** Vaults a company_created event names this address as the employer of. */
+  /** From company_created events. */
   createdBy(address: string): Promise<string[]>;
-  /** Vaults with an offer or a join request for this address in recent events. */
+  /** From recent offers and join requests. */
   worksFor(address: string): Promise<string[]>;
-  /** The one of our factories that created the vault, or null. */
+  /** Null when none of our factories created the vault. */
   factoryOf(vault: string): Promise<string | null>;
   employerOf(vault: string): Promise<string>;
-  /** The address has an agreement in the vault, or asked to join with one of these invites. */
   joined(vault: string, address: string, invites: string[]): Promise<boolean>;
 }
 
@@ -79,10 +75,7 @@ function earlierVaults(address: string): string[] {
   return [...team, ...act];
 }
 
-/**
- * Finds the wallet's companies and saves them. `complete` is false when something could not be read:
- * then an empty result means "unknown", never "none".
- */
+/** `complete` is false when something could not be read: then an empty result means "unknown", never "none". */
 export async function findRoles(reader: RoleReader, address: string): Promise<{ roles: Roles; complete: boolean }> {
   let complete = true;
   const tried = async <T>(p: Promise<T>, otherwise: T): Promise<T> => {
@@ -112,7 +105,7 @@ export async function findRoles(reader: RoleReader, address: string): Promise<{ 
       ),
     ),
   );
-  // Read again: something may have been saved meanwhile (a company just created).
+  // Read again: a company may have been created meanwhile.
   const roles = savedRoles(address);
   for (const f of found) {
     if (f?.employer) roles.employer = add(roles.employer, f.c);
@@ -122,7 +115,7 @@ export async function findRoles(reader: RoleReader, address: string): Promise<{ 
   return { roles, complete };
 }
 
-/** The dashboard to open: the only role, else the one used last, else the employer's. Null without a role. */
+/** The only role, else the one used last, else the employer's. */
 export function dashboardOf(r: Roles): "/employer" | "/employee" | null {
   const emp = r.employer.length > 0;
   const wrk = r.employee.length > 0;

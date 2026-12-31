@@ -1,18 +1,15 @@
-// What a wallet says about itself without opening a popup, and what that means for the connected account.
 // An extension gives access per account, network and site. For an account that has not approved this site,
 // and for a locked wallet, it answers with an empty address, and its "is allowed" is false for both.
 export const TESTNET = "Test SDF Network ; September 2015";
 
-/** Silent questions to a wallet. None may open a popup. */
+/** None of these may open a popup. */
 export interface Probe {
-  /** The extension is there and answers. */
   answers(): Promise<boolean>;
-  /** The current account; empty (or an error) when the wallet does not give it. */
+  /** Empty, or an error, when the wallet does not give it. */
   address(): Promise<string>;
   network(): Promise<string | undefined>;
 }
 
-/** The parts of a Stellar Wallets Kit module used here. */
 interface KitModule {
   isAvailable(): Promise<boolean>;
   getAddress(o?: { skipRequestAccess?: boolean }): Promise<{ address: string }>;
@@ -38,7 +35,7 @@ export function silentProbe(m: KitModule): Probe | null {
 export interface Seen {
   address?: string;
   network?: string;
-  /** The wallet answers but gives no address: locked, or an account that has not approved this site. */
+  /** Locked, or an account that has not approved this site. */
   noaccess?: boolean;
 }
 
@@ -68,7 +65,7 @@ export async function look(asked: Probe, pause = 300, limit = 4000): Promise<See
 
 export type Standing = "ok" | "other" | "network" | "noaccess";
 
-/** The connected account's standing, or null when `s` says nothing about it. */
+/** Null when `s` says nothing about the connected account. */
 export function standing(connected: string, s: Seen): Standing | null {
   if (s.noaccess) return "noaccess";
   if (s.address && s.address !== connected) return "other";
@@ -76,7 +73,6 @@ export function standing(connected: string, s: Seen): Standing | null {
   return s.address ? "ok" : null;
 }
 
-/** Looks every `every` ms, on focus and when the page is shown again; never twice at the same time. */
 export function watch(p: () => Probe | null, cb: (s: Seen) => void, every = 3000): () => void {
   let busy = false;
   let live = true;

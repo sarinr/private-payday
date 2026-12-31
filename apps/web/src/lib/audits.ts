@@ -1,4 +1,4 @@
-// The access files an auditor opened. In memory only: a reload asks for the files again.
+// In memory only: a reload asks for the access files again.
 import { useSyncExternalStore } from "react";
 import type { Access } from "./access-file.ts";
 import { onDisconnect } from "./wallet.ts";

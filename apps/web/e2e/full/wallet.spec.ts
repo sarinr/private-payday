@@ -6,13 +6,11 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures.ts";
 import { WALLET, expectOrError, fundIfAsked, keyMessages, shortAddress, shot, walletPage } from "../wallet.ts";
 
-// On failure, print what every open page said.
 test.afterEach(async ({ browser }, info) => {
   if (info.status === info.expectedStatus) return;
   for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) console.log(`PAGE ${i} ${p.url()}:\n${(await p.locator("body").innerText({ timeout: 5_000 }).catch(() => "")).slice(0, 1500)}\n`);
 });
 
-/** A new wallet employer, up to the company's name. */
 async function newEmployer(browser: Browser) {
   const w = await walletPage(browser);
   await w.page.goto(WALLET);
@@ -20,7 +18,7 @@ async function newEmployer(browser: Browser) {
   await w.page.getByTestId("choose-employer").click();
   await w.page.getByTestId("create-start").click();
   await fundIfAsked(w.page, "currency-go");
-  // Test dollars: the test wallet holds no Circle testnet USDC.
+  // The test wallet holds no Circle testnet USDC.
   await w.page.getByText("Test dollars from this demo's faucet").click();
   await w.page.getByTestId("currency-go").click();
   await w.page.getByTestId("create-keys").click();
@@ -110,7 +108,6 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await expectOrError(ep, "paid", 300_000);
   mark("paid");
 
-  // The dashboard after payday, and the auditor's file.
   await ep.getByRole("link", { name: "Back to the dashboard" }).click();
   await expect(ep.getByTestId("months-table")).toContainText("2 of 2", { timeout: 60_000 });
   await ep.getByTestId("access-open").click();
@@ -139,7 +136,6 @@ test("a payroll with a wallet: two sign, one declines, a reload in the middle, p
   await expect(ben.page.getByTestId("balance")).toContainText("2,500.00 PTD", { timeout: 180_000 });
   await expect(ben.page.getByTestId("state-signed")).toBeVisible();
   await shot(ben.page, "employee-paid");
-  // An invited worker can prove the month that was paid.
   await ben.page.getByTestId("prove-salary").click();
   const [dl] = await Promise.all([ben.page.waitForEvent("download"), ben.page.getByTestId("proof-download").click()]);
   const proof = (await dl.path())!;

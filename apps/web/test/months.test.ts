@@ -1,4 +1,3 @@
-// The invited company's token and unit, and the months a worker can prove.
 import assert from "node:assert/strict";
 import type { Item, Run } from "@payday/core";
 import { t } from "./harness.ts";

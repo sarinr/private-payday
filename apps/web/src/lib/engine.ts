@@ -43,10 +43,9 @@ import { fromJson, toJson } from "./keep.ts";
 
 /** The deployment of the payroll this tab works on (test dollars or Circle testnet USDC). */
 export const dep = () => depOf(getBook()?.factory);
-/** The deployment of a factory. Screens outside this tab's payroll (an invite, My pay) pass it on explicitly. */
+/** Screens outside this tab's payroll (an invite, My pay) must pass the deployment on explicitly. */
 export const depOf = (factory?: string): Deployment => (factory === NEW_CIRCLE.contracts.factory ? NEW_CIRCLE : NEW);
 export const C = () => dep().contracts;
-/** The unit of a deployment; by default, of the payroll this tab works on. */
 export const unit = (d = dep()) => d.underlying_asset?.symbol ?? "PTD";
 const big = (h: string) => BigInt("0x" + h);
 const hex32 = (x: bigint) => hex(toBytes32(x));

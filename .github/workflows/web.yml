@@ -1,4 +1,3 @@
-# Web app on every push: checks, build and about 10 quick browser tests in desktop Chrome.
 # Whole payrolls and the other browsers: full.yml, by hand before a merge to main.
 name: web
 

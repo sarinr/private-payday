@@ -1,4 +1,4 @@
-/** One CSV cell. Text that a spreadsheet would run as a formula (=, +, -, @) gets a leading apostrophe. */
+/** Text that a spreadsheet would run as a formula (=, +, -, @) gets a leading apostrophe. */
 export function csvCell(v: string | number): string {
   let s = String(v);
   if (typeof v === "string" && /^[\s]*[=+\-@\t\r]/.test(s)) s = `'${s}`;

@@ -1,4 +1,4 @@
-// One quick look at each area: employer, employee, auditor and demo. Whole payrolls are in e2e/full.
+// Whole payrolls are in e2e/full.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Browser } from "@playwright/test";
@@ -31,7 +31,6 @@ test("employer: a guest is asked to connect; the company shows from public data,
   await expect(w.page.getByTestId("months-table")).toContainText("Paid", { timeout: 60_000 });
   await expect(w.page.getByTestId("team-table").getByRole("row")).toHaveCount(6);
   await expect(w.page.getByTestId("overview")).toBeVisible();
-  // The steps have their own address, a way back, and stay after a reload.
   await w.page.getByTestId("next-step").click();
   await expect(w.page).toHaveURL(/\/employer\/payroll$/);
   await w.page.reload();
@@ -64,7 +63,6 @@ test("employee: companies with their status; a testnet that does not answer is n
   await n.ctx.unroute("https://soroban-testnet.stellar.org/**");
   await n.page.getByTestId("roles-retry").click();
   await expect(n.page.getByTestId("no-company")).toBeVisible({ timeout: 90_000 });
-  // Each page offers only its own way in.
   await expect(n.page.getByTestId("invite-open")).toBeVisible();
   await expect(n.page.getByTestId("create-start").or(n.page.getByTestId("find-company"))).toHaveCount(0);
   await n.page.getByRole("link", { name: "Employer" }).click();
@@ -100,7 +98,6 @@ test("demo: starts without a wallet, says Demo, continues after a reload, and st
   await expect(page.getByTestId("demo-label")).toHaveCount(0);
   await page.goBack();
   await expect(page.getByTestId("company-name")).toBeVisible();
-  // The demo payroll goes on from an old link.
   await page.goto("/payroll");
   await expect(page.getByTestId("company-name")).toBeVisible();
 });

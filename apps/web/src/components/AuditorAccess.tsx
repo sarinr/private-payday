@@ -1,4 +1,3 @@
-// "Give an auditor access": an encrypted file with the company auditor key and the saved payments.
 import { useState } from "react";
 import { hex, toBytes32 } from "@payday/core";
 import { MIN_PASSWORD, writeAccessFile } from "../lib/access-file.ts";

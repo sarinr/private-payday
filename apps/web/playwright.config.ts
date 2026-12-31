@@ -21,14 +21,14 @@ export default defineConfig({
     ...(process.env.WALLET_BASE_URL || !existsSync("dist-wallet-test") ? [] : [serve("dist-wallet-test", 4174)]),
   ],
   projects: [
-    // On every push: quick tests in desktop Chrome.
+    // On every push.
     { name: "quick", testDir: "e2e/quick", use: { ...devices["Desktop Chrome"] } },
-    // By hand before a merge (.github/workflows/full.yml): whole payrolls, then a short smoke test elsewhere.
+    // By hand before a merge: .github/workflows/full.yml.
     { name: "full", testDir: "e2e/full", testIgnore: "smoke.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "smoke-firefox", testDir: "e2e/full", testMatch: "smoke.spec.ts", use: { ...devices["Desktop Firefox"] } },
     { name: "smoke-safari", testDir: "e2e/full", testMatch: "smoke.spec.ts", use: { ...devices["Desktop Safari"] } },
     { name: "smoke-phone", testDir: "e2e/full", testMatch: "smoke.spec.ts", use: { ...devices["Pixel 7"] } },
-    // With a funded EVM key only: a real cross-chain transfer.
+    // Needs a funded EVM key.
     { name: "manual", testDir: "e2e/manual", use: { ...devices["Desktop Chrome"] } },
   ],
 });

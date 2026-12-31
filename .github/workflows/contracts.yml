@@ -1,4 +1,4 @@
-# Contracts on every push. No caches: every run starts cold.
+# No caches: every run starts cold.
 # On push to main and on manual runs, the rebuilt wasm is then attested
 # (SEP-55): one build provenance attestation per file.
 name: contracts

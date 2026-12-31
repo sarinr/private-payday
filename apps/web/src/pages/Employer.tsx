@@ -1,5 +1,4 @@
-// The employer dashboard: where the company is, from public data. The key message is asked for only to
-// show salaries or to take a step. The step-by-step payroll has its own address.
+// Public data only: the key message is asked for to show salaries or to take a step, never on load.
 import { useEffect, useState } from "react";
 import { VaultClient, type Run } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";
@@ -53,7 +52,6 @@ function Area({ c, steps }: { c: Connection; steps: boolean }) {
 const STATE: Record<MemberState, [string, string]> = { invited: ["Invited", "wait-t"], joined: ["Joined", ""], offered: ["Offered", "wait-t"], signed: ["Signed", "ok-t"], declined: ["Declined", "bad-t"] };
 const RUN = ["Open", "Cancelled", "Money locked", "Paid", "Closed, not everyone was paid"];
 
-/** Every opened month, read again when the current one moves. */
 function useMonths(vault: string, mark: string): Run[] | null {
   const [runs, setRuns] = useState<Run[] | null>(null);
   useEffect(() => {

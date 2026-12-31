@@ -1,4 +1,4 @@
-// The saved copies of official runs (check 6 falls back to them when RPC has dropped the events).
+// Check 6 falls back to these when RPC has dropped the events.
 import type { SavedRun } from "@payday/core";
 
 const saved = import.meta.glob("../../../../deployments/runs/*.json", { eager: true, import: "default" }) as Record<string, SavedRun>;

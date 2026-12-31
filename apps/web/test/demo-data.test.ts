@@ -1,4 +1,3 @@
-// "Start another demo" clears only a finished demo's own data from this tab.
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 import { t } from "./harness.ts";

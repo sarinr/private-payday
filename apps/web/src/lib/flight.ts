@@ -17,7 +17,6 @@ export function flying(key: string): boolean {
   return flights.has(key);
 }
 
-/** True while any such work runs in this tab. */
 export function useFlying(): boolean {
   return useSyncExternalStore(
     (cb) => {

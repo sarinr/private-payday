@@ -1,4 +1,3 @@
-// Connecting, coming back and switching account, with the test-only wallet build.
 import { Keypair } from "@stellar/stellar-sdk";
 import { expect, test } from "../fixtures.ts";
 import { WALLET, changeWallet, fundIfAsked, keyMessages, shortAddress, walletPage } from "../wallet.ts";
@@ -55,10 +54,8 @@ test("the wallet moves to an account that has not approved this site: said witho
   const status = page.getByTestId("wallet-status");
   await expect(status).toHaveAttribute("data-status", "noaccess", { timeout: 10_000 });
   await expect(status).toContainText("is locked, or it is on an account that hasn't been connected to this site.");
-  // Nothing of the old account, and nothing asked by itself.
   await expect(page.getByTestId("away")).toBeVisible();
   await expect(page.getByTestId("create-start")).toHaveCount(0);
-  // Back on the first account the page goes on by itself.
   await changeWallet(page, { secret: a.secret() });
   await expect(status).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByTestId("create-start")).toBeVisible();

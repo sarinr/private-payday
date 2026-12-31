@@ -1,5 +1,3 @@
-// What the dashboards share: the panel for guests, the first screens of a wallet without a company, and
-// /dashboard, which opens the right page.
 import { useEffect, useState, type ReactNode } from "react";
 import { FactoryClient, VaultClient } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";
@@ -19,7 +17,6 @@ import { newWalletBook } from "./payroll/WalletPayroll.tsx";
 
 const TITLE = { employer: "Pay your team", employee: "My pay" };
 
-/** A guest on a dashboard: one short panel. */
 function GuestPanel({ role }: { role: "employer" | "employee" }) {
   useTitle(TITLE[role]);
   return (
@@ -32,7 +29,7 @@ function GuestPanel({ role }: { role: "employer" | "employee" }) {
   );
 }
 
-/** A page of the wallet area: a guest sees the connect panel, and a wallet on another account sees nothing of this one. */
+/** A wallet on another account must see nothing of this one. */
 export function WalletOnly({ role, children }: { role: "employer" | "employee"; children: (c: Connection) => ReactNode }) {
   const c = useConnection();
   if (!c) return <GuestPanel role={role} />;
@@ -40,7 +37,6 @@ export function WalletOnly({ role, children }: { role: "employer" | "employee"; 
   return <div key={c.address}>{children(c)}</div>;
 }
 
-/** The wallet is not on the connected account: nothing of that account is shown. */
 export function Away({ status }: { status: Connection["status"] }) {
   const title = status === "other" ? "Your wallet is on another account" : "Your account is not open";
   useTitle(title);
@@ -52,7 +48,7 @@ export function Away({ status }: { status: Connection["status"] }) {
   );
 }
 
-/** While roles are looked up, and when that failed. Never says there is no company because of a read error. */
+/** A read error must never read as "no company". */
 export function RolesPending({ s, title }: { s: RolesState; title: string }) {
   return (
     <div className="wrap">
@@ -68,7 +64,6 @@ export function RolesPending({ s, title }: { s: RolesState; title: string }) {
   );
 }
 
-/** A wallet with no company on this page. The employer makes or finds one; an employee opens an invite. */
 export function NoCompany({ c, role }: { c: Connection; role: "employer" | "employee" }) {
   const title = TITLE[role];
   useTitle(title);
@@ -80,7 +75,6 @@ export function NoCompany({ c, role }: { c: Connection; role: "employer" | "empl
   );
 }
 
-/** A wallet with no company at all: which of the two pages it wants. */
 function ChooseRole() {
   useTitle("Get started");
   return (
@@ -104,7 +98,6 @@ function CreatePanel() {
   );
 }
 
-/** Paste an invite link to open it. */
 export function InvitePanel() {
   const [link, setLink] = useState("");
   const [bad, setBad] = useState(false);
@@ -119,7 +112,7 @@ export function InvitePanel() {
   );
 }
 
-/** A company made in another browser, or longer ago than RPC keeps events. */
+/** For a company older than RPC's events, in a browser that has not saved it. */
 function FindPanel({ c }: { c: Connection }) {
   const job = useJob("find-company");
   const [none, setNone] = useState(false);
@@ -156,13 +149,12 @@ function FindPanel({ c }: { c: Connection }) {
   );
 }
 
-/** Opens a saved company in this tab: its public details from the chain, names from this browser. */
 export async function openFromChain(address: string, c: { vault: string; factory: string }) {
   const co = await new VaultClient(await getRpc(), c.vault).company();
   setBook(newWalletBook(address, c.factory, { name: co.name, vault: c.vault, auditorId: co.auditor_id }, savedTeam(c.vault)));
 }
 
-/** /dashboard, and the old /payroll, for a connected wallet: its dashboard, or two choices when it has no company. */
+/** /dashboard, and the old /payroll with a wallet connected. */
 export function ToDashboard() {
   const c = useConnection()!;
   const s = useRoles(c.address, true)!;
@@ -174,7 +166,6 @@ export function ToDashboard() {
   return <RolesPending s={s} title="Dashboard" />;
 }
 
-/** Remembers the dashboard that was used last. */
 export function useLastRole(address: string, role: Role, has: boolean) {
   useEffect(() => {
     if (has) noteLast(address, role);

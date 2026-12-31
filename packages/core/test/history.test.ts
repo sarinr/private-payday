@@ -1,4 +1,3 @@
-// Balances after Stellar RPC drops old events (about 7 days): opened from the saved state, refused without one.
 import { Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { H, deriveKeys, randomScalar, scalarMul } from "stellar-confidential-token-sdk";
 import { check } from "./harness.ts";

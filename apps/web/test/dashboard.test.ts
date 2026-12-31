@@ -1,4 +1,3 @@
-// The employer's next step and counts, and a worker's status, from chain data.
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
 import { memberState, nextStep, paydayLine, stepOf, teamCounts } from "../src/lib/steps.ts";
