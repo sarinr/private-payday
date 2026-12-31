@@ -11,6 +11,7 @@ mod flows;
 mod funding;
 mod invariants;
 mod joins;
+mod negative;
 mod plan;
 mod plan_property;
 mod property;
