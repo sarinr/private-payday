@@ -71,7 +71,7 @@ async function join(browser: Browser, link: string, kind: "wallet" | "temp") {
   await page.getByTestId(kind === "wallet" ? "join-wallet" : "join-temp").click();
   // A wallet goes on in its dashboard, a temporary account on the invite page.
   await expectOrError(page, kind === "wallet" ? "state-waiting" : "join-waiting", 300_000);
-  return { ctx: w.ctx, page };
+  return { ctx: w.ctx, page, link };
 }
 
 test("a payroll with a wallet: a declined offer and a new amount, another browser, a tab closed after signing, payday, proof, withdrawal", async ({ browser }) => {
@@ -84,14 +84,10 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   await ep.getByTestId("create-company").click();
   await expectOrError(ep, "team", 300_000);
   mark("company");
-  const links = [await invite(ep, "Ben"), await invite(ep, "Cy"), await invite(ep, "Eve"), await invite(ep, "Dee"), await invite(ep, "Dee again")];
+  const links = [await invite(ep, "Ben"), await invite(ep, "Cy"), await invite(ep, "Eve"), await invite(ep, "Dee")];
   const [ben, cy, eve, dee] = await Promise.all([join(browser, links[0]!, "wallet"), join(browser, links[1]!, "wallet"), join(browser, links[2]!, "temp"), join(browser, links[3]!, "wallet")]);
   mark("four workers joined at once");
-  // Dee also opens a second invite, for the offer after the first is declined.
-  await dee.page.goto(links[4]!);
-  await dee.page.getByTestId("join-wallet").click();
-  await expectOrError(dee.page, "state-waiting", 300_000);
-  await expect(ep.getByTestId("confirm-join")).toHaveCount(5, { timeout: 120_000 });
+  await expect(ep.getByTestId("confirm-join")).toHaveCount(4, { timeout: 120_000 });
   for (let i = 0; i < 4; i++) await ep.getByTestId("confirm-join").first().click();
   for (const [i, s] of ["2500.00", "2600.00", "2400.00", "2700.00"].entries()) await ep.getByTestId(`salary-${i}`).fill(s);
   await ep.getByTestId("send-offers").click();
@@ -112,16 +108,31 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   };
   await answer(dee.page, "decline-offer", "2,700.00");
   await expect(dee.page.getByTestId("state-declined")).toBeVisible({ timeout: 60_000 });
-  mark("one declined");
-  await ep.getByTestId("confirm-join").click();
-  await ep.getByTestId("salary-4").fill("2750.00");
+  await answer(eve.page, "decline-offer", "2,400.00");
+  await expect(eve.page.getByTestId("declined-offer")).toBeAttached({ timeout: 60_000 });
+  mark("two declined");
+  // Offer again, with a reload before and after: the declined agreement does not come back into the row.
+  await expect(ep.getByTestId("offer-again")).toHaveCount(2, { timeout: 60_000 });
+  await ep.getByTestId("offer-again").first().click();
+  await ep.reload();
+  await expect(ep.getByTestId("salary-2")).toHaveValue("", { timeout: 60_000 });
+  await ep.getByTestId("offer-again").click();
+  await ep.reload();
+  await expect(ep.getByTestId("salary-3")).toBeVisible({ timeout: 60_000 });
+  // Longer than two reads of the chain.
+  await ep.waitForTimeout(11_000);
+  await expect(ep.getByTestId("offer-again")).toHaveCount(0);
+  await ep.getByTestId("unlock").click();
+  await ep.getByTestId("salary-2").fill("2450.00");
+  await ep.getByTestId("salary-3").fill("2750.00");
   await ep.getByTestId("send-offers").click();
   await expect(ep.getByTestId("send-offers")).toHaveCount(0, { timeout: 180_000 });
+  // The invite page shows the new offer to Eve, the dashboard to Dee.
   await answer(dee.page, "sign-offer", "2,750.00");
-  mark("a new amount offered and signed");
+  await answer(eve.page, "sign-offer", "2,450.00");
+  mark("new amounts offered and signed");
   await answer(ben.page, "sign-offer", "2,500.00");
   await answer(cy.page, "sign-offer", "2,600.00");
-  await answer(eve.page, "sign-offer", "2,400.00");
   await shot(cy.page, "employee-signed");
 
   // The employer reloads: the page is where it was, and asks for the keys only to open the salaries.
@@ -130,7 +141,7 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   await expectOrError(ep, "money", 60_000);
   expect(await keyMessages(ep)).toBe(0);
   await ep.getByTestId("unlock").click();
-  await expect(ep.getByTestId("total")).toHaveText("10,250.00", { timeout: 60_000 });
+  await expect(ep.getByTestId("total")).toHaveText("10,300.00", { timeout: 60_000 });
   await expect(ep.getByTestId("total-reveals")).toContainText("small team");
   await ep.close();
 
@@ -139,7 +150,7 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   ep = other.page;
   await ep.getByTestId("unlock").click();
   await expect(ep.getByTestId("recover-salaries")).toBeVisible({ timeout: 120_000 });
-  const typed = ["2500.00", "2600.00", "2400.00", "2700.00"];
+  const typed = ["2500.00", "2600.00", "2450.00", "2700.00"];
   const fields = ep.getByTestId("recover-salaries").locator("input");
   await expect(fields).toHaveCount(4);
   for (const [k, v] of typed.entries()) await fields.nth(k).fill(v);
@@ -148,7 +159,7 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   await expect(ep.getByText("Not the signed salary.")).toHaveCount(1, { timeout: 60_000 });
   await fields.nth(3).fill("2750.00");
   await ep.getByTestId("recover-save").click();
-  await expect(ep.getByTestId("total")).toHaveText("10,250.00", { timeout: 60_000 });
+  await expect(ep.getByTestId("total")).toHaveText("10,300.00", { timeout: 60_000 });
   mark("salaries recovered in another browser");
 
   await ep.getByText("In about 4 minutes (testnet demo)").click();
@@ -164,7 +175,7 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   expect(await keyMessages(ep)).toBe(0);
   mark("payday set from a new tab");
   await ep.getByRole("link", { name: "Back to the dashboard" }).click();
-  await expect(ep.getByTestId("locked")).toHaveText("10,250.00 PTD");
+  await expect(ep.getByTestId("locked")).toHaveText("10,300.00 PTD");
   await expect(ep.getByTestId("counts")).toContainText("4 signed");
   await shot(ep, "employer-payday-set");
   await ep.getByTestId("next-step").click();
@@ -191,7 +202,7 @@ test("a payroll with a wallet: a declined offer and a new amount, another browse
   await ap.getByTestId("access-open-password").fill("a password for the auditor");
   await ap.getByTestId("access-read").click();
   await expect(ap.getByTestId("audit-row")).toHaveCount(4, { timeout: 120_000 });
-  await expect(ap.getByTestId("audit-total")).toHaveText("10,250.00");
+  await expect(ap.getByTestId("audit-total")).toHaveText("10,300.00");
   await expect(ap.getByTestId("audit-missing")).toHaveCount(0);
   await shot(ap, "auditor-month");
   await expect(ap.getByRole("button", { name: /pay|lock|withdraw|send/i })).toHaveCount(0);
@@ -239,10 +250,10 @@ test("a wallet that signs with another account: nothing is sent", async ({ brows
   await ctx.close();
 });
 
-test("a signed payday whose payments are lost with the browser is discarded and prepared again", async ({ browser }) => {
-  test.setTimeout(1_200_000);
+/** One worker, the money locked, and a tab closed after payday was signed, with none of its payments sent. */
+async function lostPlan(browser: Browser, name: string) {
   const emp = await newEmployer(browser);
-  await emp.page.getByTestId("company-name").fill("Lost Plan Co");
+  await emp.page.getByTestId("company-name").fill(name);
   await emp.page.getByTestId("create-company").click();
   await expectOrError(emp.page, "team", 300_000);
   const w = await join(browser, await invite(emp.page, "Ann"), "temp");
@@ -255,8 +266,15 @@ test("a signed payday whose payments are lost with the browser is discarded and 
   await emp.page.getByText("In about 4 minutes (testnet demo)").click();
   await emp.page.getByTestId("lock").click();
   await expectOrError(emp.page, "payday", 300_000);
+  // Checking the vault before the lock asks the wallet for nothing.
+  expect((await emp.page.evaluate(() => window.__testWalletLog ?? [])).slice(-3)).toEqual(["tx:open_run", "tx:mint", "tx:fund_run"]);
   await closeAfterSigning(emp.page);
+  return { emp, w };
+}
 
+test("a signed payday whose payments are lost with the browser is discarded and prepared again", async ({ browser }) => {
+  test.setTimeout(1_200_000);
+  const { emp, w } = await lostPlan(browser, "Lost Plan Co");
   const { page, ctx } = await sameEmployer(browser, emp.secret);
   await expect(page.getByTestId("plan-lost")).toContainText("Payday is not set", { timeout: 120_000 });
   await page.getByTestId("unlock").click();
@@ -272,5 +290,25 @@ test("a signed payday whose payments are lost with the browser is discarded and 
   await page.getByTestId("pay-team").click();
   await expectOrError(page, "paid", 300_000);
   await expect(w.page.getByTestId("balance")).toContainText("1,200.00 PTD", { timeout: 180_000 });
+  for (const c of [emp.ctx, ctx, w.ctx]) await c.close();
+});
+
+test("a signed payday that was lost and is over: discarded, then paid the ordinary way until it is verified", async ({ browser }) => {
+  test.setTimeout(1_200_000);
+  const { emp, w } = await lostPlan(browser, "Late Plan Co");
+  const { page, ctx } = await sameEmployer(browser, emp.secret);
+  await expect(page.getByTestId("plan-lost")).toContainText("Payday has passed", { timeout: 420_000 });
+  await page.getByTestId("unlock").click();
+  await expect(page.getByTestId("prepare-again")).toHaveText(/Discard the unfinished payday/);
+  await page.getByTestId("prepare-again").click();
+  await page.getByTestId("recover-salaries").locator("input").fill("1200.00", { timeout: 180_000 });
+  await page.getByTestId("recover-save").click();
+  await expectOrError(page, "pay-ordinary", 120_000);
+  await page.getByTestId("pay-now").click();
+  await expectOrError(page, "paid", 300_000);
+  await expect(w.page.getByTestId("balance")).toContainText("1,200.00 PTD", { timeout: 180_000 });
+  const vault = new URLSearchParams(new URL(w.link).hash.slice(1)).get("v")!;
+  await page.goto(`${WALLET}/verify/${vault}`);
+  await expect(page.getByTestId("result")).toHaveAttribute("data-result", "VERIFIED", { timeout: 180_000 });
   for (const c of [emp.ctx, ctx, w.ctx]) await c.close();
 });

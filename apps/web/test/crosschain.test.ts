@@ -31,6 +31,8 @@ let logs: object[] = [];
 let circle: object = { messages: [] };
 let asked: string[] = [];
 let walletSays: (to: string) => unknown = () => undefined;
+/** A transaction that the wallet sent in place of the burn, with the same nonce. */
+let replacement: { hash: string; logs: object[]; to: string; input: string } | null = null;
 
 const burnLog = (hash: string, vault: string, amount: bigint) => ({
   address: CCTP.tokenMessenger, transactionHash: hash, blockNumber: "0x64", blockHash: pad("0x1"), logIndex: "0x0", transactionIndex: "0x0", removed: false,
@@ -41,11 +43,17 @@ const burnLog = (hash: string, vault: string, amount: bigint) => ({
   ),
 });
 const receipt = (hash: string) => ({ transactionHash: hash, status: reverted.has(hash) ? "0x0" : "0x1", blockNumber: "0x64", blockHash: pad("0x1"), transactionIndex: "0x0", from: ME, to: CCTP.tokenMessenger, logs: [], logsBloom: "0x", gasUsed: "0x1", cumulativeGasUsed: "0x1", effectiveGasPrice: "0x1", contractAddress: null, type: "0x2" });
+const tx = (hash: string, t: { to: string; input: string }, blockNumber: string | null) => ({ hash, from: ME, nonce: "0x5", to: t.to, input: t.input, value: "0x0", gas: "0x1", gasPrice: "0x1", type: "0x0", blockNumber, blockHash: blockNumber && pad("0x1"), transactionIndex: blockNumber && "0x0", v: "0x1b", r: "0x1", s: "0x1" });
 const evmRpc = (method: string, params: unknown[]): unknown => {
   if (method === "eth_blockNumber") return "0x64";
   if (method === "eth_chainId") return toHex(base.chainId);
   if (method === "eth_getTransactionCount") return toHex(nonce);
-  if (method === "eth_getTransactionReceipt") return receipt(params[0] as string);
+  if (method === "eth_getTransactionReceipt") {
+    if (!replacement) return receipt(params[0] as string);
+    return params[0] === replacement.hash ? { ...receipt(replacement.hash), logs: replacement.logs } : null;
+  }
+  if (method === "eth_getTransactionByHash") return tx(BURN, { to: CCTP.tokenMessenger, input: "0x12" }, null);
+  if (method === "eth_getBlockByNumber") return { number: "0x64", hash: pad("0x1"), timestamp: "0x1", transactions: replacement ? [tx(replacement.hash, replacement, "0x64")] : [] };
   if (method === "eth_getLogs") return logs;
   // balanceOf, then allowance.
   if (method === "eth_call") return pad((params[0] as { data: string }).data.startsWith("0x70a08231") ? toHex(10n ** 12n) : toHex(allowance));
@@ -79,6 +87,7 @@ Object.assign(window, {
 
 const start = (funding?: Book["funding"]) => {
   [bps, nonce, allowance, reverted, logs, circle, asked, walletSays] = [1.3, 5, 0n, new Set(), [], { messages: [] }, [], () => undefined];
+  replacement = null;
   sessionStorage.clear();
   newPageLoad();
   setBook({ version: 2, mode: "wallet", task: "pay", factory: NEW_CIRCLE.contracts.factory, employer: { address: me }, workers: [], team: [], period: 202701, company: { name: "Co", vault: VAULT, auditorId: 1 }, funding });
@@ -113,6 +122,26 @@ await t("a reverted burn is cleared, also one found after a reload, and a new on
   await burn();
   await confirmBurn(base, VAULT, quiet);
   assert.equal(funding().burned, true);
+});
+await t("a burn sped up in the wallet goes on with the new transaction", async () => {
+  start();
+  await burn();
+  const faster = `0x${"cc".repeat(32)}`;
+  nonce = 6;
+  replacement = { hash: faster, logs: [burnLog(faster, VAULT, 1_000_131n)], to: CCTP.tokenMessenger, input: "0x12" };
+  await confirmBurn(base, VAULT, quiet);
+  assert.deepEqual([funding().burnTx, funding().burned], [faster, true]);
+});
+await t("a burn cancelled or replaced by something else in the wallet is forgotten", async () => {
+  for (const other of [[], [burnLog("0x03", OTHER, 1_000_131n)], [burnLog("0x03", VAULT, 5n)]]) {
+    start();
+    await burn();
+    nonce = 6;
+    replacement = { hash: `0x${"dd".repeat(32)}`, logs: other, to: ME, input: "0x" };
+    const e = await confirmBurn(base, VAULT, quiet).catch((x) => x);
+    assert.match(explain(e).message, /cancelled on Base Sepolia\. Nothing was sent\./);
+    assert.deepEqual(funding(), { source: 6, fast: true, month: 202701 });
+  }
 });
 await t("a clear no in the wallet clears the burn; an unknown error does not", async () => {
   start();
