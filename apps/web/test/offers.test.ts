@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { t } from "./harness.ts";
 import { currentOffer, planBlocked } from "../src/lib/engine.ts";
-import { stepOf } from "../src/lib/steps.ts";
+import { canOfferAgain, memberState, offerAgain, stepOf } from "../src/lib/steps.ts";
 import type { Book } from "../src/lib/book.ts";
 import type { ChainState } from "../src/lib/chain-state.ts";
 
@@ -46,4 +46,21 @@ await t("a month with someone already paid can't use a prepared payday", () => {
   assert.equal(planBlocked({ settled: 0, reclaimed: 0 }, [{ status: 0 }]), null);
   assert.ok(planBlocked({ settled: 1, reclaimed: 0 }, [{ status: 0 }]));
   assert.ok(planBlocked({ settled: 0, reclaimed: 0 }, [{ status: 2 }]));
+});
+await t("Offer again: a declined row takes a new offer, and the declined agreement stays out of it", () => {
+  const b = book([{ name: "Ann", invite: "aa", worker: "A", agreementId: 1, v: "5", rA: "05" }, { worker: "B", agreementId: 2 }], { teamReady: 202612 });
+  const c = chain({ 1: 2, 2: 1 });
+  assert.equal(stepOf(b, c), 1);
+  assert.ok(canOfferAgain(b.team[0]!, c) && !canOfferAgain(b.team[1]!, c));
+  offerAgain(b, 0);
+  assert.deepEqual(b.team[0], { name: "Ann", invite: "aa", worker: "A" });
+  assert.equal(memberState(b.team[0]!, c), "joined");
+  assert.equal(stepOf(b, c), 0);
+  const later = chain({ 1: 2, 2: 1 }, { opened: true });
+  assert.equal(stepOf({ ...b, teamReady: undefined }, later), 0);
+});
+await t("Offer again is not there once the month is open", () => {
+  const b = book([{ worker: "A", agreementId: 1 }]);
+  for (const s of [0, 2, 3, 4]) assert.ok(!canOfferAgain(b.team[0]!, chain({ 1: 2 }, { run: run(s) })));
+  assert.ok(canOfferAgain(b.team[0]!, chain({ 1: 2 }, { run: run(1) })));
 });

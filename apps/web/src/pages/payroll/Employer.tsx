@@ -11,10 +11,10 @@ import { useJob, type Job } from "../../lib/job.ts";
 import { onePersonChange, openedMonths, totalReveals } from "../../lib/months.ts";
 import { syncRecords } from "../../lib/records.ts";
 import { defaultPayday } from "../../lib/payday.ts";
-import { paidOf, stepOf } from "../../lib/steps.ts";
+import { canOfferAgain, offerAgain, paidOf, stepOf } from "../../lib/steps.ts";
 import { dropPlan, missingUploads } from "../../lib/plan-store.ts";
 import { setView } from "../../lib/view.ts";
-import { C, PERIOD_NOW, dep, createCompany, discardPlan, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
+import { C, PERIOD_NOW, checkVault, dep, createCompany, discardPlan, goOffline, joinTempWorkers, lockFromStellar, openRun, payOrdinary, payTeam, paydayAfterSigning, planBlocked, prepareAndSign, recoverSalaries, resumeCompany, sendOffers, unit, uploadAndCheck } from "../../lib/engine.ts";
 import { Addr, Btn, Loading, Panel, PayrollHead, Skel, SkelLines, SkelPanel, Steps, Tx, dateTime, dayMonth, mmss, money, monthName, parseMoney, short, useCopy, useCountdown } from "../../components/kit.tsx";
 import { Cover, Go, useTitle } from "../../components/ui.tsx";
 import { ActivityDrawer } from "../../components/Activity.tsx";
@@ -93,10 +93,10 @@ function Team({ chain }: { chain: ChainState | null }) {
   }
 
   const rename = (i: number, n: string) => updateBook((b) => { b.team[i]!.name = n.trim().slice(0, 40); });
-  const status = (m: Member) => {
+  const status = (m: Member, i: number) => {
     const a = m.agreementId ? chain?.agreements[m.agreementId] : undefined;
     if (a?.status === 1) return <span className="ok-t">Signed</span>;
-    if (a?.status === 2) return <span className="bad-t">Declined</span>;
+    if (a?.status === 2) return <span><span className="bad-t">Declined</span>{canOfferAgain(m, chain) && <>{" "}<Btn kind="link" onClick={() => { setSalaries((s) => ({ ...s, [i]: "" })); updateBook((b) => offerAgain(b, i)); }} disabled={!!job.busy} testid="offer-again">Offer again</Btn></>}</span>;
     if (a?.status === 0) return <span className="wait-t">Offered, waiting for a signature</span>;
     if (m.worker) return <span>Joined, <Addr id={m.worker} /></span>;
     if (book.mode === "temp") return <span className="wait-t">Joining…</span>;
@@ -174,7 +174,7 @@ function Team({ chain }: { chain: ChainState | null }) {
                       <input className="inp num" inputMode="decimal" aria-label={`Salary for ${m.name || short(m.worker)}`} placeholder="0.00" value={salaries[i] ?? ""} onChange={(e) => { setSalaries({ ...salaries, [i]: e.target.value }); job.clear(); }} disabled={!!job.busy} data-testid={`salary-${i}`} />
                     ) : "—"}
                   </td>
-                  <td>{status(m)}</td>
+                  <td>{status(m, i)}</td>
                 </tr>
               ))}
             </tbody>
@@ -323,6 +323,7 @@ function MoneyLock({ chain }: { chain: ChainState }) {
   async function lock() {
     await job.run("Opening the month…", async (step) => {
       const rpc = await getRpc();
+      await checkVault(rpc, actors.employerKeys()!);
       await openRun(rpc, emp!, period, payBy());
       // Test dollars come from the demo faucet; Circle testnet USDC must already be in the wallet.
       if (source.kind === "stellar") await lockFromStellar(rpc, emp!, period, !dep().underlying_asset, step);

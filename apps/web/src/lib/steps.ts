@@ -27,6 +27,17 @@ export function memberState(m: Member, c: ChainState | null): MemberState {
   return m.worker || (m.invite && c?.joins[m.invite]?.length) ? "joined" : "invited";
 }
 
+/** A declined worker can get another offer until the month is opened. */
+export const canOfferAgain = (m: Member, c: ChainState | null) => !!m.worker && memberState(m, c) === "declined" && (!c!.run || c!.run.status === 1);
+
+/** The row goes back to "joined", without the declined agreement: the next offer is a new one. */
+export function offerAgain(b: Book, i: number): void {
+  const { name, invite, worker } = b.team[i]!;
+  b.team[i] = { name, ...(invite ? { invite } : {}), worker };
+  // The team is not settled any more, also for a month that was confirmed.
+  b.teamReady = undefined;
+}
+
 export function teamCounts(b: Book, c: ChainState | null): Record<MemberState, number> {
   const n = { invited: 0, joined: 0, offered: 0, signed: 0, declined: 0 };
   for (const m of b.team) n[memberState(m, c)]++;

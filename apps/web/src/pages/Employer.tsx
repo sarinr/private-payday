@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { VaultClient, type Run } from "@payday/core";
 import { NEW, NEW_CIRCLE } from "../config.ts";
-import { openCompany, setBook, useBook } from "../lib/book.ts";
+import { openCompany, setBook, updateBook, useBook } from "../lib/book.ts";
 import { useActors } from "../lib/actors.tsx";
 import { useChain } from "../lib/chain-state.ts";
 import { PERIOD_NOW, depOf, unit } from "../lib/engine.ts";
@@ -10,7 +10,7 @@ import { useJob } from "../lib/job.ts";
 import { openedMonths } from "../lib/months.ts";
 import { navigate } from "../lib/router.ts";
 import { getRpc } from "../lib/rpc.ts";
-import { memberState, nextStep, paydayLine, teamCounts, type MemberState } from "../lib/steps.ts";
+import { canOfferAgain, memberState, nextStep, offerAgain, paydayLine, teamCounts, type MemberState } from "../lib/steps.ts";
 import { noteCompany, useRoles } from "../lib/use-roles.ts";
 import type { Connection } from "../lib/wallet.ts";
 import { AuditorAccess } from "../components/AuditorAccess.tsx";
@@ -126,7 +126,7 @@ function Home({ c }: { c: Connection }) {
                 return (
                   <tr key={m.agreementId ?? m.invite ?? i}>
                     <th scope="row"><WorkerName m={m} /></th>
-                    <td className={STATE[st][1]}>{chain || !m.agreementId ? STATE[st][0] : <Skel w={70} />}</td>
+                    <td className={STATE[st][1]}>{chain || !m.agreementId ? STATE[st][0] : <Skel w={70} />}{chain && canOfferAgain(m, chain) && <>{" "}<Btn kind="link" onClick={() => { updateBook((b) => offerAgain(b, i)); navigate("/employer/payroll"); }} testid="offer-again">Offer again</Btn></>}</td>
                     <td>{!m.agreementId ? "—" : m.v ? money(BigInt(m.v)) : <Cover label="Hidden salary" />}</td>
                   </tr>
                 );
