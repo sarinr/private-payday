@@ -1,6 +1,6 @@
 // What the chain says about the payroll this tab works on, polled.
 import { useEffect, useState } from "react";
-import { VaultClient, type Agreement, type Commitment, type Item, type Plan, type Run } from "@payday/core";
+import { TxFailed, VaultClient, type Agreement, type Commitment, type Item, type Plan, type Run } from "@payday/core";
 import { getRpc } from "./rpc.ts";
 import { useBook } from "./book.ts";
 
@@ -21,22 +21,29 @@ export interface ChainState {
 
 const hexToBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 
+/** Only "no such agreement" is an answer. */
+const notFound = (e: unknown): null => {
+  if (e instanceof TxFailed && e.contractError === 4) return null;
+  throw e;
+};
+
+/** Throws on any read error: a part that is missing would show the payroll at the wrong step. */
 export async function readChain(vault: string, period: number | undefined, agreementIds: number[], invites: string[]): Promise<ChainState> {
   const vc = new VaultClient(await getRpc(), vault);
   const ids = new Set<number>([...agreementIds, ...(await vc.liveAgreements())]);
   const agreements: Record<number, Agreement> = {};
   await Promise.all([...ids].map(async (id) => {
-    const a = await vc.agreement(id).catch(() => null);
+    const a = await vc.agreement(id).catch(notFound);
     if (a) agreements[id] = a;
   }));
   const run = period ? await vc.runOrNull(period) : null;
   const items = run ? await vc.items(period!) : [];
-  const [plan, commitment, surplus, next] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus().catch(() => 0n), vc.nextPeriod().catch(() => 0)]);
+  const [plan, commitment, surplus, next] = await Promise.all([vc.plan(), period ? vc.commitment(period) : Promise.resolve(null), vc.surplus(), vc.nextPeriod()]);
   const starts = Object.values(agreements).filter((a) => a.status === 1).map((a) => Number(a.start_period));
   const nextPeriod = Number(next) || (starts.length ? Math.min(...starts) : 0);
   const joins: Record<string, string[]> = {};
   await Promise.all(invites.map(async (i) => {
-    joins[i] = await vc.joins(hexToBytes(i)).catch(() => []);
+    joins[i] = await vc.joins(hexToBytes(i));
   }));
   return { agreements, run, items, plan, commitment, joins, surplus: BigInt(surplus), nextPeriod, opened: Number(next) > 0, at: Date.now() };
 }

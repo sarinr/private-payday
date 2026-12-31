@@ -179,7 +179,7 @@ function GetPaid({ me, acct, wallet, unlock, unlockJob }: { me: Who; acct: { key
             say("Stellar testnet was busy. Going on in a few seconds…");
             // A transaction whose result is unknown settles first, so nothing is sent twice.
             const u = (e as { unsettledTx?: { hash: string; until: number } }).unsettledTx;
-            while (u && Math.floor(Date.now() / 1000) <= u.until + 10 && (await rpc.txStatus(u.hash).catch(() => "NOT_FOUND")) === "NOT_FOUND") await new Promise((r) => setTimeout(r, 4000));
+            if (u) await rpc.outcome(u.hash, u.until).catch(() => { throw e; });
             await new Promise((r) => setTimeout(r, 6000));
           }
         }

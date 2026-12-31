@@ -81,7 +81,7 @@ function Team({ chain }: { chain: ChainState | null }) {
         foot="The name is public. Salaries are not."
         action={<MainAction><Btn onClick={() => void job.run("Creating the company…", async (step) => {
           const rpc = await getRpc();
-          await createCompany(rpc, emp!, name.trim() || "Acme Studio", await actors.companyKeys());
+          if (!(await resumeCompany(rpc))) await createCompany(rpc, emp!, name.trim() || "Acme Studio", await actors.companyKeys());
           if (getBook()!.mode === "temp") await joinTempWorkers(rpc, step);
         }, { long: true, key: `setup:${getBook()?.employer.address}` })} loading={!!job.busy} disabled={!emp || !name.trim()} wallet testid="create-company">Create company</Btn></MainAction>}
       >

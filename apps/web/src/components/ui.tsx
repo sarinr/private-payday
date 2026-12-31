@@ -40,7 +40,7 @@ export function ProblemInline({ shown, testid = "error" }: { shown: Shown; testi
       <span className="pin-acts">
         {shown.retry && (
           <button type="button" className="b b-link" onClick={shown.retry} data-testid="try-again">
-            Try again
+            {p.retryText ?? "Try again"}
           </button>
         )}
         {p.details && (
@@ -70,7 +70,7 @@ export function ProblemSlot({ shown, testid = "error" }: { shown: Shown; testid?
       <div className="problem2-act">
         {shown.retry && (
           <button type="button" className="b b-quiet b-small" onClick={shown.retry} data-testid="try-again">
-            Try again
+            {p.retryText ?? "Try again"}
           </button>
         )}
         <button type="button" className="x" aria-label="Close this message" onClick={() => clearProblem(shown.scope)} data-testid="close-error">

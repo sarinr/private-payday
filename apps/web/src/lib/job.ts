@@ -1,7 +1,9 @@
 // One action at a time per panel: busy state, current step and error. After a signed transaction whose
 // result is unknown, the chain is asked before any error is shown.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { explain } from "./errors.ts";
+import { isTransient, type Rpc } from "@payday/core";
+import { sentCount } from "./activity.ts";
+import { explain, type Problem } from "./errors.ts";
 import { clearProblem, showProblem, useProblem, type Shown } from "./problem.ts";
 import { getRpc } from "./rpc.ts";
 import { shared } from "./flight.ts";
@@ -19,17 +21,23 @@ export interface Job {
   clear: () => void;
 }
 
-/** Waits for a signed transaction's outcome: true if it was included. */
-async function landed(u: { hash: string; until: number }, step: (s: string) => void): Promise<boolean> {
-  const rpc = await getRpc();
-  step("Checking on Stellar whether it went through…");
-  for (;;) {
-    const s = await rpc.txStatus(u.hash).catch(() => "NOT_FOUND" as const);
-    if (s === "SUCCESS") return true;
-    if (s === "FAILED" || Math.floor(Date.now() / 1000) > u.until + 10) return false;
-    await new Promise((r) => setTimeout(r, 4000));
-  }
+interface Unsettled {
+  hash: string;
+  until: number;
 }
+
+/** What to say about a signed transaction whose result the page did not see: the chain is asked first. */
+export async function settledProblem(outcome: () => ReturnType<Rpc["outcome"]>, u: Unsettled, p: Problem): Promise<Problem> {
+  const o = await outcome().catch(() => null);
+  if (o === "SUCCESS") return { message: "That transaction went through, but the page lost the connection after it.", next: "Try again to finish this step. Nothing is sent twice.", details: p.details, sent: "yes", retry: true };
+  if (o === "NOT_SENT") return { ...p, message: "Stellar testnet did not take the transaction. Nothing was sent.", next: "Try again.", sent: "no", retry: true };
+  if (o === "FAILED") return { ...p, message: "The transaction failed on Stellar testnet, so nothing changed.", next: "Try again.", sent: "yes", retry: true };
+  // Not sent again from here: only the question is repeated.
+  return { message: "We can't tell yet whether the transaction went through: Stellar testnet did not answer.", next: "Check again in a minute.", details: `${u.hash}\n${p.details}`, sent: "unknown", retry: true, retryText: "Check again" };
+}
+
+/** An error after a transaction that was confirmed: never "nothing was sent". */
+export const afterSent = (p: Problem): Problem => ({ ...p, message: "The last transaction went through, but Stellar testnet did not answer after it.", next: "Try again: the page goes on from what is on Stellar.", sent: "yes", retry: true });
 
 let seq = 0;
 export function useJob(scope?: string): Job {
@@ -50,28 +58,37 @@ export function useJob(scope?: string): Job {
       setBusy(first);
       setLong(!!opts?.long);
       const step = (s: string) => live.current && setBusy(s);
+      const idle = () => {
+        if (!live.current) return;
+        setBusy(null);
+        setLong(false);
+      };
+      const before = sentCount();
       try {
         await (opts?.key ? shared(opts.key, step, fn) : fn(step));
         return true;
       } catch (e) {
-        const u = (e as { unsettledTx?: { hash: string; until: number } })?.unsettledTx;
-        let p = explain(e);
+        const u = (e as { unsettledTx?: Unsettled })?.unsettledTx;
+        const why = explain(e);
+        const again = () => void run(first, fn, opts);
+        const show = (p: Problem, retry: () => void) => {
+          if (live.current && !p.cancelled) showProblem({ scope: id, p, retry: p.retry ? retry : undefined });
+        };
         if (u) {
-          const ok = await landed(u, step).catch(() => null);
-          p = ok
-            ? { message: "That transaction went through, but the page lost the connection after it.", next: "Try again to finish this step. Nothing is sent twice.", details: p.details, sent: "yes", retry: true }
-            : ok === false
-              ? { ...p, message: "Stellar testnet did not take the transaction. Nothing was sent.", next: "Try again.", sent: "no", retry: true }
-              : p;
+          const ask = async () => {
+            clearProblem();
+            step("Checking on Stellar whether it went through…");
+            const p = await settledProblem(() => getRpc().then((rpc) => rpc.outcome(u.hash, u.until)), u, why);
+            show(p, p.sent === "unknown" ? () => void ask().finally(idle) : again);
+          };
+          await ask();
+          return false;
         }
-        if (opts?.retry && !p.declined) p = { ...p, retry: true };
-        if (live.current && !p.cancelled) showProblem({ scope: id, p, retry: p.retry ? () => void run(first, fn, opts) : undefined });
+        const p = sentCount() > before && isTransient(e) ? afterSent(why) : why;
+        show(opts?.retry && !p.declined ? { ...p, retry: true } : p, again);
         return false;
       } finally {
-        if (live.current) {
-          setBusy(null);
-          setLong(false);
-        }
+        idle();
       }
     },
     [id],

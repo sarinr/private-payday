@@ -12,6 +12,8 @@ export interface Problem {
   sent?: "no" | "yes" | "unknown";
   /** "Try again" is offered: the step can run again without sending anything twice. */
   retry?: boolean;
+  /** The button's text, when it does not repeat the action. */
+  retryText?: string;
   /** The person declined in their wallet. */
   declined?: boolean;
   /** Not an error: a short note about what happened (closable, like an error). */

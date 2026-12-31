@@ -67,7 +67,7 @@ export async function runDemoCompany(
   // Hiring: the two workers join first (every join settles before the next step), then the
   // visitor alone, so nothing competes with the visitor for the shared auditor id: one join
   // transaction, and one approval for a wallet.
-  const asked = await vc.joins(invite).catch(() => [] as string[]);
+  const asked = await vc.joins(invite);
   const joinedVisitor = asked.includes(p.visitor.address) || getBook()!.team[0]!.agreementId !== undefined;
   say("hiring", "Workers 2 and 3 join the company…");
   const joins = await Promise.allSettled(

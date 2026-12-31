@@ -1,6 +1,6 @@
 // Creating hidden-amount keys from the connected wallet: one fixed message,
 // signed twice and compared. Keys stay in this module's memory only.
-import { confidentialAccount, pointBytes, type Rpc } from "@payday/core";
+import { accountOrNull, pointBytes, type Rpc } from "@payday/core";
 import { WalletKeys, keyMessage, sameBytes, signatureBytes } from "./keys.ts";
 import { getConnection, isAway, messageSignedBy, onAway, onDisconnect, signMessageWith, signedByOther, type Connection } from "./wallet.ts";
 import { read, write } from "./store.ts";
@@ -85,13 +85,13 @@ export async function keysOfCompany(c: Connection, token: string, exists: (keys:
 }
 
 async function registeredWith(rpc: Rpc, token: string, address: string, keys: WalletKeys): Promise<boolean> {
-  const acct = await confidentialAccount(rpc, token, address).catch(() => null);
+  const acct = await accountOrNull(rpc, token, address);
   return !!acct && Buffer.from(pointBytes(acct.spendingKey)).equals(Buffer.from(pointBytes((await keys.account()).Y)));
 }
 
 /** Stops if the account is already registered on the token with other keys: never registers over it. */
 export async function checkExistingAccount(rpc: Rpc, token: string, address: string, keys: WalletKeys): Promise<"new" | "same"> {
-  const acct = await confidentialAccount(rpc, token, address).catch(() => null);
+  const acct = await accountOrNull(rpc, token, address);
   if (!acct) return "new";
   const mine = await keys.account();
   const same = Buffer.from(pointBytes(acct.spendingKey)).equals(Buffer.from(pointBytes(mine.Y)));

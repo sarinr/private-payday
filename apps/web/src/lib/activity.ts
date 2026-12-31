@@ -22,7 +22,12 @@ function rows(vault: string): ActivityRow[] {
   return cache.get(vault)!;
 }
 
+let sent = 0;
+/** How many confirmed transactions this page has recorded. */
+export const sentCount = () => sent;
+
 export function logActivity(vault: string | undefined, account: string, what: string, by: string, hash: string, ok = true): void {
+  if (hash) sent++;
   try {
     if (!vault || !hash) return;
     const cur = rows(vault);

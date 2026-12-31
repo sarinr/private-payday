@@ -46,7 +46,7 @@ const rpc = {
     }
     throw new Error(fn);
   },
-  txStatus: async () => "NOT_FOUND",
+  outcome: async () => "NOT_SENT",
   send: async (s: { publicKey: string }, op: unknown, label: string, _a: unknown, opts?: { onSigned?: (h: string, u: number) => void }) => {
     const call = (op as { body: { invokeHostFunctionOp: { hostFunction: { invokeContract: { args: Parameters<typeof scValToNative>[0][] } } } } }).body.invokeHostFunctionOp.hostFunction.invokeContract;
     const args = call.args.map((a) => scValToNative(a)) as unknown[];

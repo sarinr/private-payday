@@ -3,6 +3,7 @@
 import { Contract, Keypair } from "@stellar/stellar-sdk";
 import {
   FactoryClient,
+  accountOrNull,
   TxFailed,
   VaultClient,
   auditorKey,
@@ -152,6 +153,12 @@ export async function ensureFeeAccount(rpc: Rpc): Promise<Who> {
 export async function createCompany(rpc: Rpc, who: Who, name: string, keys: { salt: Uint8Array; vaultKeys?: (v: string) => Promise<KeyPair>; auditor?: (v: string) => Promise<bigint> }): Promise<string> {
   const factory = new FactoryClient(rpc, C().factory);
   const vault = await factory.vaultAddress(who.address, keys.salt);
+  // A wallet's company has one address: it exists already when only the reads after its creation failed.
+  if (keys.vaultKeys && (await factory.isCompany(vault))) {
+    const co = await new VaultClient(rpc, vault).company();
+    updateBook((b) => (b.company = { name: co.name, vault, auditorId: co.auditor_id }));
+    return vault;
+  }
   const vaultRoot = keys.vaultKeys ? undefined : randomScalar();
   const auditorSecret = keys.auditor ? await keys.auditor(vault) : randomScalar();
   if (vaultRoot) {
@@ -162,12 +169,12 @@ export async function createCompany(rpc: Rpc, who: Who, name: string, keys: { sa
   const vk = keys.vaultKeys ? await keys.vaultKeys(vault) : newAccountKeys(C().token, vaultRoot!);
   const registration = await buildRegistration(workerProvers, vk, vault);
   const sent = await factory.createCompany(who.signer, { employer: who.address, salt: keys.salt, name, auditorPoint: scalarMul(auditorSecret, H), registerData: registration });
+  note(who, "Company created", sent.hash, vault);
   const company = await new VaultClient(rpc, vault).company();
   updateBook((b) => {
     b.company = { name, vault, auditorId: company.auditor_id, createdTx: sent.hash, ...(vaultRoot ? { vaultRoot: hex32(vaultRoot), auditorSecret: hex32(auditorSecret) } : {}) };
     b.pendingCompany = undefined;
   });
-  note(who, "Company created", sent.hash, vault);
   return vault;
 }
 
@@ -201,7 +208,7 @@ export async function findWalletCompany(rpc: Rpc, employer: string, keys: Wallet
 export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret: bigint, vault: string, inviteId: Uint8Array, factory = C().factory): Promise<string> {
   const vc = new VaultClient(rpc, vault);
   // Registered already (an earlier attempt went through): only the join request may be missing.
-  const registered = await confidentialAccount(rpc, depOf(factory).contracts.token, who.address).then(() => true, () => false);
+  const registered = await accountOrNull(rpc, depOf(factory).contracts.token, who.address);
   if (!registered) {
     const reg = await buildRegistration(workerProvers, keys, who.address);
     try {
@@ -212,7 +219,7 @@ export async function joinVault(rpc: Rpc, who: Who, keys: KeyPair, auditorSecret
       if (!(e instanceof TxFailed && e.contractError === 1 && /\bjoin\b/.test(e.message))) throw e;
     }
   }
-  if ((await vc.joins(inviteId).catch(() => [] as string[])).includes(who.address)) return "";
+  if ((await vc.joins(inviteId)).includes(who.address)) return "";
   return (await rpc.send(who.signer, vc.requestJoinOp(who.address, inviteId), "request_join")).hash;
 }
 
@@ -227,7 +234,7 @@ export async function joinTempWorkers(rpc: Rpc, onStep: (s: string) => void): Pr
   onStep(left.length === 1 ? `Worker ${left[0]!.i + 1} joins…` : `${left.length} workers join at once…`);
   await Promise.all(
     left.map(async ({ w, i }) => {
-      const already = await confidentialAccount(rpc, C().token, w.address).then(() => true, () => false);
+      const already = await accountOrNull(rpc, C().token, w.address);
       if (!already) {
         const hash = await joinVault(rpc, tempWho(w.secret!, `Worker ${i + 1}`), newAccountKeys(C().token, big(w.root)), big(w.auditor), vault, invite);
         logActivity(vault, w.address, `Worker ${i + 1} joined`, `Worker ${i + 1}`, hash);
@@ -563,15 +570,10 @@ export async function prepareAndSign(rpc: Rpc, who: Who, keys: EmployerKeys, per
   note(who, "Payday prepared and signed", sent.hash);
 }
 
-/** Whether a signed plan transaction went through: asks until it is found or its time limit has passed. */
+/** Whether a signed plan transaction went through. Throws when the chain can't say: then no new plan is made. */
 async function planSignLanded(rpc: Rpc, tx: { hash: string; until: number }, onStep: (s: string) => void): Promise<boolean> {
   onStep("Checking on Stellar whether the signed plan went through…");
-  for (;;) {
-    const s = await rpc.txStatus(tx.hash).catch(() => "NOT_FOUND" as const);
-    if (s === "SUCCESS") return true;
-    if (s === "FAILED" || Math.floor(Date.now() / 1000) > tx.until + 10) return false;
-    await new Promise((r) => setTimeout(r, 4000));
-  }
+  return (await rpc.outcome(tx.hash, tx.until)) === "SUCCESS";
 }
 
 /** Anyone: uploads what is missing and checks the plan until it is armed. Resumes after a reload. */

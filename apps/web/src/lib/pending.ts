@@ -1,6 +1,6 @@
 // A signed withdrawal or send whose result this page has not seen. The chain settles it before the action
 // can run again. Kept: hash, deadline, and the public commitments before and after. No amount.
-import { confidentialAccount, pointBytes, type Rpc } from "@payday/core";
+import { accountOrNull, pointBytes, type Rpc } from "@payday/core";
 import { readJson, remove, write } from "./store.ts";
 
 export interface Pending {
@@ -37,34 +37,20 @@ const hex = (u: Uint8Array) => Array.from(u, (b) => b.toString(16).padStart(2, "
  * Past its deadline and older than RPC keeps: the spendable commitment on
  * chain decides (the one it would leave: done; the one before it: not sent);
  * otherwise unknown. Nothing is said to be unsent unless that is certain.
+ * When the chain can't be read it throws, and the record stays for the next try.
  */
 export async function settlePending(rpc: Rpc, token: string, account: string, onWait?: (p: Pending) => void): Promise<PendingOutcome> {
   const p = readPending(token, account);
   if (!p) return { state: "none" };
-  for (;;) {
-    const info = await rpc.txInfo(p.hash);
-    if (info.status === "SUCCESS") {
-      clearPending(token, account);
-      return { state: "done", p };
-    }
-    if (info.status === "FAILED") {
-      clearPending(token, account);
-      return { state: "not-sent", p };
-    }
-    const now = Math.floor(Date.now() / 1000);
-    if (p.until > 0 && now > p.until + 10) {
-      if (info.oldestTime > 0 && p.until >= info.oldestTime) {
-        clearPending(token, account);
-        return { state: "not-sent", p };
-      }
-      const acct = await confidentialAccount(rpc, token, account).catch(() => null);
-      const cur = acct ? hex(pointBytes(acct.spendable)) : "";
-      clearPending(token, account);
-      if (cur && cur === p.after) return { state: "done", p };
-      if (cur && cur === p.before) return { state: "not-sent", p };
-      return { state: "unknown", p };
-    }
-    onWait?.(p);
-    await new Promise((r) => setTimeout(r, 4000));
+  const o = await rpc.outcome(p.hash, p.until, () => onWait?.(p));
+  if (o === "TOO_OLD") {
+    const acct = await accountOrNull(rpc, token, account);
+    const cur = acct ? hex(pointBytes(acct.spendable)) : "";
+    clearPending(token, account);
+    if (cur && cur === p.after) return { state: "done", p };
+    if (cur && cur === p.before) return { state: "not-sent", p };
+    return { state: "unknown", p };
   }
+  clearPending(token, account);
+  return { state: o === "SUCCESS" ? "done" : "not-sent", p };
 }

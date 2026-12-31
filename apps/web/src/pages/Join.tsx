@@ -2,13 +2,12 @@
 // then a wallet goes on in the employee dashboard; a temporary account stays here, also after a reload.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
-import { FactoryClient, VaultClient, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
+import { VaultClient, hex, keypairSigner, newAccountKeys, toBytes32 } from "@payday/core";
 import { randomScalar, type KeyPair } from "stellar-confidential-token-sdk";
-import { NEW, NEW_CIRCLE } from "../config.ts";
 import { getRpc } from "../lib/rpc.ts";
 import { useJob } from "../lib/job.ts";
 import { parseInvite, rememberInvite } from "../lib/roles.ts";
-import { noteCompany, noteLast } from "../lib/use-roles.ts";
+import { companyInfo, factoryOf, noteCompany, noteLast } from "../lib/use-roles.ts";
 import { navigate } from "../lib/router.ts";
 import { readJson, write } from "../lib/store.ts";
 import { fundWithFriendbot } from "../lib/cheat.ts";
@@ -64,6 +63,9 @@ export function JoinPage() {
   const [company, setCompany] = useState<{ name: string; token: string; factory: string } | null>(null);
   const [me, setMe] = useState<{ who: Who; keys: KeyPair } | null>(null);
   const [checked, setChecked] = useState(false);
+  // Stellar did not answer, so nothing is known about this invite yet.
+  const [unread, setUnread] = useState(false);
+  const [reads, setReads] = useState(0);
   const [offer, setOffer] = useState<OfferView | null | undefined>(undefined);
   // The offer's state is public: shown without the key message.
   const [pub, setPub] = useState<{ id: number; status: number } | null | undefined>(undefined);
@@ -74,15 +76,17 @@ export function JoinPage() {
   useEffect(() => {
     if (!inv) return;
     (async () => {
-      const rpc = await getRpc();
-      const c = await new VaultClient(rpc, inv.vault).company();
       // Only a current factory takes joins.
-      let factory = "";
-      for (const d of [NEW, NEW_CIRCLE]) if (!factory && (await new FactoryClient(rpc, d.contracts.factory).isCompany(inv.vault).catch(() => false))) factory = d.contracts.factory;
-      if (factory) rememberInvite(inv);
+      const factory = await factoryOf(inv.vault);
+      if (!factory) {
+        setChecked(true);
+        return setCompany({ name: "This company", token: "", factory: "" });
+      }
+      rememberInvite(inv);
+      const c = await companyInfo(inv.vault);
       setCompany({ name: c.name, token: c.token, factory });
-    })().catch(() => setCompany({ name: "This company", token: "", factory: "" }));
-  }, [inv]);
+    })().catch(() => setUnread(true));
+  }, [inv, reads]);
 
   // Who this page is after a reload: a temporary account from this tab, or a wallet that already joined.
   useEffect(() => {
@@ -96,16 +100,16 @@ export function JoinPage() {
       } else if (conn && conn.status !== "missing") {
         const rpc = await getRpc();
         const vc = new VaultClient(rpc, inv.vault);
-        const asked = await vc.joins(hexToBytes(inv.invite)).catch(() => [] as string[]);
-        const joined = asked.includes(conn.address) || (await agreementsOf(rpc, inv.vault, conn.address).catch(() => [])).length > 0;
+        const asked = await vc.joins(hexToBytes(inv.invite));
+        const joined = asked.includes(conn.address) || (await agreementsOf(rpc, inv.vault, conn.address)).length > 0;
         if (live && joined) return toDashboard(conn.address, inv.vault, company.factory);
       }
       if (live) setChecked(true);
-    })().catch(() => live && setChecked(true));
+    })().catch(() => live && setUnread(true));
     return () => {
       live = false;
     };
-  }, [inv, company, conn]);
+  }, [inv, company, conn, reads]);
 
   useEffect(() => {
     if (!me || !inv) return;
@@ -132,6 +136,16 @@ export function JoinPage() {
   }, [me, inv, tick]);
 
   if (!inv) return <div className="wrap"><h1 className="h1">This invite link is not complete</h1><p className="soft">Ask the employer to copy it again.</p></div>;
+  if (unread) {
+    return (
+      <div className="wrap join">
+        <h1 className="h1">Join a payroll</h1>
+        <Panel title="Stellar testnet did not answer" testid="join-unread" foot="Your invite is not lost." action={<Btn onClick={() => { setUnread(false); setReads((n) => n + 1); }} testid="join-reread">Try again</Btn>}>
+          <p className="soft">The page couldn't read this invite's company.</p>
+        </Panel>
+      </div>
+    );
+  }
   if (!company || !checked) return <div className="wrap"><JoinSkeleton /></div>;
   const known = !!company.factory;
   // The invited company fixes the token: never the payroll this tab may also have open.
@@ -145,7 +159,7 @@ export function JoinPage() {
       const who: Who = { address: c.address, signer: walletSigner(c), label: "you" };
       // Joined before, in another browser: the dashboard asks for the keys only if there is something to open.
       const mine = await agreementsOf(rpc, inv!.vault, c.address);
-      if (mine.length || (await new VaultClient(rpc, inv!.vault).joins(hexToBytes(inv!.invite)).catch(() => [] as string[])).includes(c.address)) {
+      if (mine.length || (await new VaultClient(rpc, inv!.vault).joins(hexToBytes(inv!.invite))).includes(c.address)) {
         return toDashboard(c.address, inv!.vault, company!.factory);
       }
       step("Approve the key message in your wallet…");
@@ -157,7 +171,7 @@ export function JoinPage() {
       const keys = await wk.account();
       // Joined already (before a reload, in a browser that could not keep the connection): nothing to send.
       const vc = new VaultClient(rpc, inv!.vault);
-      const asked = await vc.joins(hexToBytes(inv!.invite)).catch(() => [] as string[]);
+      const asked = await vc.joins(hexToBytes(inv!.invite));
       if (asked.includes(c.address) || mine.length) {
         return toDashboard(c.address, inv!.vault, company!.factory);
       }
