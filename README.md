@@ -10,7 +10,7 @@ Each worker signs their salary in advance, and the contract accepts only a payme
 
 [Live app](https://private-payday.pages.dev) · [Check the official payroll](https://private-payday.pages.dev/verify/CC7WD4O3HI44SQBERPQTQB5THPBLACNAAQLI2JBYK3FMMLU7D5ZBXYZE/202612) · [Architecture](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Evidence](docs/EVIDENCE.md)
 
-![The home page: the official payroll, checked live, 7 of 7](docs/screenshot.png)
+![The home page: the official payroll, checked live and verified, with every worker paid in full and the salaries covered](docs/screenshot.png)
 
 Private Payday runs on Stellar testnet with test money. The code is unaudited; see [Limitations](#limitations).
 
@@ -315,9 +315,8 @@ docs/           architecture, privacy, evidence
 ```
 
 ```sh
-pnpm test                                        # unit tests of every package
+pnpm test                                        # unit tests of every package, and the MCP server as an agent starts it
 pnpm test:live                                   # verification against testnet
-pnpm --filter @payday/mcp test                   # the MCP server, as an agent starts it
 pnpm test:contracts                              # needs Rust 1.100.1 and Stellar CLI 30.0.1
 pnpm check:wasm                                  # committed builds match the deployments
 pnpm --filter @payday/web dev                    # web app on http://localhost:5173
@@ -373,7 +372,6 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 - Only Varial was tried by hand. The other wallets listed under [Wallets](#wallets) were not.
 - The key message must be signed as SEP-53 describes. A wallet that signs it another way can't make keys for a new account; it can still open an account whose keys are already registered.
 - Most wallets can't tell the page about an account switch without opening a popup. For those, the page finds out when it checks a signature, before anything is sent. Of the offered wallets, the modules of Varial, Cactus Link, D'CENT and Scopuly can; only Varial was tried.
-
 - "Find my company" finds the first company of a wallet in each currency; the app makes one per currency.
 
 **Auditor access**
