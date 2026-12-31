@@ -349,6 +349,7 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 **Funding**
 
 - Funding from another chain depends on Circle. Real transfers were made from Base Sepolia. The other routes use the same Circle contracts and were checked on-chain, without a transfer. Circle lists EDGE and Injective, but they are not offered; for Arc only the contracts were checked.
+- If the page reloads before it saves the hash of a transfer from another chain, and that transfer then fails, the page keeps saying that the transfer isn't visible yet. No money is lost.
 - Circle can freeze Circle testnet USDC (its issuer has `auth_revocable` set) but can't claw it back today. A frozen token balance would stop deposits and withdrawals for every vault.
 - Getting Circle testnet USDC needs a manual faucet step with a captcha, again after any testnet reset.
 
@@ -387,7 +388,8 @@ pnpm --filter @payday/web test:full              # whole payrolls on testnet, ab
 
 - Stellar RPC keeps events for about 7 days. After that, check 6 needs a saved copy of the run.
 - The web app keeps each balance and the vault's state in the browser after every read, and offers **Download backup** and **Load backup**. A browser with neither a kept state nor a backup can't open money whose events RPC has dropped: the money stays on chain, but the app can't move it until a state is loaded.
-- Anyone can send money to a vault. The app counts it apart and it changes nobody's pay. But if a private transfer to the vault is older than about 7 days, and the employer's browser did not read the vault in that time, the app can't open the balance after the next funding.
+- Anyone can send money to a vault. It changes nobody's pay, but the browser must read a private transfer before Stellar RPC drops it, after about 7 days. A wallet employer who opens the unlocked payroll at least once a week keeps the balance readable. Before it locks any money, the app checks that it can read everything in the vault, and stops when it can't.
+- If the app can't read a vault and no employer backup opens it, that company can't lock another month from the app. The CLI keeps no state between runs, so it can prepare a payday only while RPC still has every event it needs.
 - A temporary account's backup holds its test keys in plain text. A worker in an all-temporary payroll can't continue in another browser: that payroll lives in one tab.
 - Contract storage on Stellar has a lifetime. The entries the official runs need were extended on 27 December 2026 to at least 25 February 2027 ([EVIDENCE.md](docs/EVIDENCE.md#deployment)); after that they are archived, and anyone can restore them.
 
